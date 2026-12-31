@@ -484,7 +484,7 @@ describe('[05 §8; §6.12, §3.3] close', () => {
       '1 item needs a weight: Fish',
       'Tax is not set for the service charge — ask the owner',
       'A discount is waiting for approval',
-      'Buyer details needed above Rs 50,000.00',
+      'Bill above Rs 50,000.00: add the buyer details or skip',
       'Take Rs 6,624.00 in cash or Rs 5,996.00 by card',
     ]);
   });
@@ -801,7 +801,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
       billing: { payment_modes: MODES, jurisdiction: { jurisdiction_id: 'PK-PB', adapter_key: 'PRA', currency_code: 'PKR', currency_exponent: 2, rules: [{ effective_from: '2026-01-01', buyer_id: { threshold_minor: 5_000_000, accepted_types: [{ type: 'CNIC', label: 'CNIC', pattern: '^[0-9]{13}$', strip: '-' }] } }] } },
     });
     const v = await show(s);
-    expect(text(v, '.b5-buyer b')).toBe('Buyer details needed above Rs 50,000.00');
+    expect(text(v, '.b5-buyer b')).toBe('Bill above Rs 50,000.00');
     expect(v.button('Close bill').getAttribute('aria-disabled')).toBe('true');
     v.click(v.button('Add buyer'));
     await flush();
@@ -849,7 +849,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     await flush();
     expect(v.container.querySelector('.dlg .msg')?.textContent).toBe('Check the ID number');
     expect(inp('ID number')?.value).toBe('');
-    expect(text(v, '.b5-buyer b')).toBe('Buyer details needed above Rs 50,000.00');
+    expect(text(v, '.b5-buyer b')).toBe('Bill above Rs 50,000.00');
   });
 
   // task 37 buyer review: retry, drop after the answer, Change, a lifted need, the .type / .name refusals, not_required
@@ -889,7 +889,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     expect(second![1]).toEqual(expect.objectContaining({ buyer: BUYER }));
     expect((second![2] as { commandId?: string }).commandId).toBe((first![2] as { commandId?: string }).commandId);
     // answered: gone from memory and from the row
-    expect(text(v, '.b5-buyer b')).toBe('Buyer details needed above Rs 50,000.00');
+    expect(text(v, '.b5-buyer b')).toBe('Bill above Rs 50,000.00');
   });
 
   it('[B19] Change drops the held buyer and opens an empty sheet (the value is never shown again)', async () => {
@@ -899,7 +899,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     await flush();
     expect(v.container.querySelector('.dlg')).not.toBeNull();
     expect(inp('ID number')?.value).toBe('');
-    expect(text(v, '.b5-buyer b')).toBe('Buyer details needed above Rs 50,000.00');
+    expect(text(v, '.b5-buyer b')).toBe('Bill above Rs 50,000.00');
     expect(v.button('Close bill').getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -944,22 +944,22 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['CNIC']);
   });
 
-  it('Customer refuses answered not_required: the row reads "Not needed for this bill"', async () => {
+  it('Skip answered not_required: the row reads "Not needed for this bill"', async () => {
     const s = setup({ views: [needy(), bill({ buyer: { required: false, threshold_minor: 5_000_000, waived: false } })], answers: [{ ok: true, data: { bill_id: 'B7', changed: false, reason: 'not_required' } }], grants: { 'close-without-buyer-id': { grant: 'allowed', scope: 'branch' } } });
     (s.shell.config as { snapshot: () => unknown }).snapshot = () => BUYER_SNAPSHOT;
     const v = await show(s);
     v.click(v.button('Add buyer'));
     await flush();
-    v.click(v.button('Customer refuses'));
+    v.click(v.button('Skip'));
     await flush();
     expect(v.container.querySelector('.dlg')).toBeNull();
     expect(text(v, '.b5-buyer b')).toBe('Not needed for this bill');
     expect(text(v, '.b5-buyer span')).toBe('The total fell under the threshold.');
   });
 
-  it('a waived bill\'s row reads "Customer refused buyer details"', async () => {
+  it('a waived bill\'s row reads "Buyer details skipped"', async () => {
     const v = await show(setup({ views: [bill({ buyer: { required: true, threshold_minor: 5_000_000, waived: true } })] }));
-    expect(text(v, '.b5-buyer b')).toBe('Customer refused buyer details');
+    expect(text(v, '.b5-buyer b')).toBe('Buyer details skipped');
     expect(v.buttons().some((b) => b.textContent === 'Add buyer')).toBe(false);
   });
 });

@@ -62,7 +62,7 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       approvedByManager('void-item'),
       allowed('move-item-to-stock'),
       // ⚠️ Changed by 05 (row B-2), 01b v1.10 §6.15: take-payment (branch), shift, drawer and petty cash allowed (the petty
-      // limit still applies); discount, service-charge removal, reopen, comp removal, buyer-id waiver need the Manager.
+      // limit still applies); discount, service-charge removal, reopen, comp removal need the Manager.
       allowed('take-payment'),
       allowed('manage-own-shift'),
       allowed('open-cash-drawer'),
@@ -70,7 +70,9 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       approvedByManager('remove-service-charge'),
       approvedByManager('reopen-bill'),
       approvedByManager('remove-comp'),
-      approvedByManager('close-without-buyer-id'),
+      // ⚠️ 05 v1.0.114 BD-3 (owner 2026-12-31): skipping the buyer's details needs no approval by default.
+      // Existing tenants get it from 0048_buyer_skip.sql.
+      allowed('close-without-buyer-id'),
       // ⚠️ Changed by 01b v1.8.1 (owner ruling 2026-11-12, Q-23): the kiosk serves its counter takeaways.
       // Existing tenants get it from 0020_cashier_mark_served.sql (Q-34).
       allowed('mark-served'),
@@ -104,6 +106,8 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       // ⚠️ Changed by 05 (row B-2), 01b v1.10 §6.15
       allowed('take-payment', 'own_tables'),
       allowed('manage-own-shift'),
+      // ⚠️ 05 v1.0.114 BD-3: whoever takes a payment can skip the buyer's details (0048_buyer_skip.sql)
+      allowed('close-without-buyer-id'),
     ],
   },
   // 02a v1.0 B-1: clean-table, not take-order (D-12).

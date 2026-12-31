@@ -164,7 +164,7 @@ export async function listJurisdictions(deps: BillingSettingsDeps, jurisdictionI
  * 05 §4.5 row A-1 (5) (01a v2.6 §4.3): the snapshot's optional `billing` key for a branch, or undefined when the
  * branch has no saved document (the hub then uses its built-in defaults, which equal the default document).
  * `jurisdiction.rules`: every effective_from row with the branch overrides applied (price mode, rounding step /
- * mode / applies_to) and `receipt_fiscal` mapped by `snapshotReceipt` (G-3). `tax_profiles`, per tax class given:
+ * mode / applies_to, ⚠️ 05 v1.0.114 BD-2 the buyer details' amount) and `receipt_fiscal` mapped by `snapshotReceipt` (G-3). `tax_profiles`, per tax class given:
  * a jurisdiction with no profile rows → one `RATE_BP_TAX_CODE` tax at the class's rate_bp (§3.4); else the class's
  * `fiscal_category` profile list with its catalog rates (none for an unmapped class: the hub blocks it, §3.3 3a).
  * Rate overrides beat the catalog (#14) from their date on: for each (class, tax_code, payment_class,
@@ -194,7 +194,8 @@ export async function buildBillingSnapshot(
     rounding_mode: settings.rounding_method ?? r.rounding_mode,
     rounding_applies_to: settings.rounding_applies_to ?? r.rounding_applies_to,
     mixed_class_rule: 'higher_rate' as const,
-    buyer_id: r.buyer_id,
+    // ⚠️ 05 v1.0.114 BD-2: the branch's own amount beats the rule's; a rule with no ID types never asks
+    buyer_id: r.buyer_id.accepted_types.length === 0 ? r.buyer_id : { ...r.buyer_id, threshold_minor: settings.buyer_id_threshold_minor ?? r.buyer_id.threshold_minor },
     receipt: snapshotReceipt(r.receipt_fiscal),
     catch_up_window_ms: r.catch_up_window_ms === null ? null : Number(r.catch_up_window_ms),
     credit_support: r.credit_support,

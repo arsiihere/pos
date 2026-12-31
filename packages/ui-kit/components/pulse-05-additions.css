@@ -132,3 +132,6 @@
   :where(.b5-tk, .b5-adv) > .a { margin-inline-start: auto; }
   :where(.b5-tk) > .b5-by { flex: 1 0 100%; }
 }
+/* BD-1: the buyer's details on the Cash desk: one focus ring, on the box; the row above Final bill as a card */
+:where(.pu) .b5-in.text > input:focus-visible { outline: 0; box-shadow: none; } /* the box around it has the ring */
+:where(.pu) .dk-buyer.dk-buyer { border: 0; border-radius: 14px; min-height: 56px; font-size: 16px; margin-bottom: 8px; }

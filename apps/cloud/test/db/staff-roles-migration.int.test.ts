@@ -246,7 +246,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
     // ⚠️ 01b v1.13 (owner 2026-11-28 Q7): + 0024's cashier boost-order (own test: cashier-boost-order-migration.int.test.ts)
     expect(added.rows.map((row) => row.line)).toEqual([
       'cashier:boost-order:allowed',
-      'cashier:close-without-buyer-id:requires_approval',
+      'cashier:close-without-buyer-id:allowed', // ⚠️ 05 v1.0.114 BD-3: 0048 (own test: buyer-skip-migration.int.test.ts)
       'cashier:dispatch-delivery:allowed', // ⚠️ 12 v1.3 B-1: 0034 (own test: rider-role-migration.int.test.ts)
       'cashier:edit-customer:allowed', // ⚠️ 13 v1.0 B-1: 0033 (own test: customer-delivery-grants-migration.int.test.ts)
       'cashier:manage-own-shift:allowed',
@@ -260,6 +260,7 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'cashier:settle-rider-cash:allowed', // ⚠️ 12 v1.3 B-1: 0034
       'cashier:take-payment:allowed',
       'cashier:void-item:requires_approval',
+      'order_taker:close-without-buyer-id:allowed', // ⚠️ 05 v1.0.114 BD-3: 0048
       'order_taker:manage-own-shift:allowed',
       'order_taker:move-item-to-stock:allowed',
       'order_taker:take-payment:allowed',

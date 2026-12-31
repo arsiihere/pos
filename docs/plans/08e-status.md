@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 17 (this commit; before it 16, 15, 14, 13), after `bf72e7343`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: THE FIXER BUILDS, the small round before the trial (2026-12-31).** The Urdu round is DONE and on `main` (PR #763, `b83163297`). The lane holds `main` and `claude/08e-desk-buyer` (P9-43 and P9-56: the buyer's details, skippable, the amount a setting; 05 v1.0.114, 01 v2.27, 01b v1.27; cloud migration 0048). The fixer brings: P9-57 first (`claude/08e-token-root`), then P9-44, P9-45, P9-48, P9-54, P9-55, P9-59, P9-62 and the rest of P9-50 and P9-51. One build for all, then KIT READY and one QA round. Then READY FOR MERGE, one PR lane to `main`, one full CI. A new branch database step: cloud 0048 only; no hub migration, no event.
 
 | Phase | State |
 |---|---|
@@ -87,7 +87,7 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-40 | A, Urdu | MAJOR, build 14 | "Wants to pay: card" and "Paid by card" had the same Urdu (QR ordering, switched off) |
 | P9-41 | A, Urdu | MAJOR, build 14 | A request's answer stood at the end of its card and was cut off, so a no looked like a yes; in Urdu the answer now comes first |
 | P9-42 | A, Urdu | MAJOR, build 14 | The discount card showed its two amounts in the wrong order; the same rule now for every line of words with numbers in it (`num--line`). The reason is the Urdu word the cashier tapped |
-| P9-43 | A, older than 08e, both languages | MAJOR, OPEN: own PR after the Urdu, waits for the owner's OK on the pictures | A bill above the buyer limit cannot be closed at the cash desk: it has no way to give the buyer's details. Build 14 only says the limit as an amount. The lead builds it. Does not hold up the Urdu round (lead) |
+| P9-43 | A, older than 08e, both languages | MAJOR, built by the lead, on the lane: for QA. The owner approved pictures 106 to 109 (`docs/design/08e/desk-buyer/`) on 2026-12-31 | A bill above the buyer limit cannot be closed at the cash desk: it has no way to give the buyer's details. Build 14 only says the limit as an amount. The lead builds it. Does not hold up the Urdu round (lead) |
 | P9-44 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | "Not printed" lies on the counter's page, the Send button too, as long as the printer is off. Not the mouse (QA looked with the pointer away): `followCheckBill` shows it anew at every read, every 2 s. Say it once per check bill, and again only for a different state |
 | P9-45 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | The delivery board on a counter of 1280 px: "ready to go" is 14 px wide, as a kiosk always takes the 1920 layout. Below about 1,600 px take `dl--l`; look at 1568 x 711 too |
 | P9-46 | A, Urdu | MAJOR, build 14 | A delivery's "bring Rs 200" change read as "take Rs 200 back" |
@@ -100,14 +100,14 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-53 | A, Urdu | MAJOR, build 15 | A rider's debt read with the words of what we owe. Now "ان کے ذمے"; test first |
 | P9-54 | A, older, both languages | MINOR, open: the small PR after the Urdu, with P9-44 | A pop-up alert makes room on the wrong side and the page jumps |
 | P9-55 | A, older, both languages | MINOR, open: the small PR after the Urdu | Delivery board on a phone: the row on top is wider than the screen |
-| P9-56 | A, older, both languages | MINOR, the lead, `claude/08e-desk-buyer` (after the Urdu) | The desk's "taken" line and the change stay after the payment is removed |
+| P9-56 | A, older, both languages | MINOR, repaired by the lead, on the lane: for QA | The desk's "taken" line and the change stay after the payment is removed |
 | P9-57 | A, older, both languages | MAJOR, OPEN: the FIRST item of the small PR after the Urdu, before the trial (lead, 2026-12-31) | Two takeaways with the same token on one date share one card, at the counter and on the Pass. `root_order_id` on both hub answers, spec first (02b v1.0.75, 03b v1.0.54) |
 | P9-58 | A, Urdu | MAJOR, build 16 | A rider's paid-back debt read as still owed. Now "واجب رقم واپس ملی"; test first |
 | P9-59 | A, older, both languages | MINOR, open: the small PR after the Urdu | Activity log's Actions filter on a phone: its buttons are below the screen |
 | P9-60 | A, Urdu | MAJOR, build 16 | Day report: "2 bills · 2,990" read as 22,990. A value with a word in it is one piece now; the minus of a cash difference too |
 | P9-61 | A, older, both languages | MAJOR, build 16 | Cancel this table's order: of a dish with count 2 only one was taken off, the other stayed, cooking and billed. The sheet sent the first of the lines that the row stands for; now every one (04 §8). Test first, and a browser test on the hub (`05-manager-qa26`) |
 | P9-62 | A, older, both languages | MINOR, small PR after the merge | New order at the Store offers Parking, which that device's profile does not have: Next jumps to Inventory and no order starts |
-| P9-63 | A, older | MAJOR, build 17 | Live stock on a phone: in Urdu the longer Add button left the count 36 px, so 125 read as 12. The count keeps the room of four digits; where that does not fit beside Add, Add stands under it (Urdu at 390, both languages at 360; English at 390 as before). Test first (`02b-tk-d7`) |
+| P9-63 | A, older | MAJOR, build 17, closed | Live stock on a phone: in Urdu the longer Add button left the count 36 px, so 125 read as 12. The count keeps the room of four digits; where that does not fit beside Add, Add stands under it (Urdu at 390, both languages at 360; English at 390 as before). Test first (`02b-tk-d7`) |
 
 Build 17, 2026-12-31: P9-63 only, a layout rule of the kit's `bundle.css`, with a failing browser test first. Checks: typecheck; lint; the client's admin, forms and component tests 262; browser `02b-tk-d7`, tablet and kiosk, 12. No CI ran.
 
@@ -930,3 +930,5 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
 - Before the first owner who has only one branch: which rows of `GET …/stock-items/:id/inventory` (`prices`, `menu_cost`) that owner sees; today all of them (08a §12.4, QA P6-09).
 - Hub admin: the first page, Screens and phones, Signed in now and Locked are in English; their words are in the hub's own list (`apps/hub/src/lib/strings.ts`). Meant so for now (lead, 2026-12-31).
+
+**The buyer's details, the owner's decision, 2026-12-31, in the lead's chat:** the form is not mandatory; the cashier, the takeaway counter and the order taker may skip it by default, without an approval (an owner can take the right away or let it ask); the amount above which it shows is a setting of the branch, because the government may change it (30,000 or 100,000). Do not ask it again.

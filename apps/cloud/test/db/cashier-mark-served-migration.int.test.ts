@@ -88,7 +88,8 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     // ⚠️ 14 v0.3 R-1 (01b v1.23): + 1 by 0040 on each tenant with an active Owner or Manager (manage-suppliers; its own test:
     // suppliers-migration.int.test.ts)
     // 15 v0.3 R-1: + 1 more by 0041 (order-stock on the same roles; ordering-migration.int.test.ts)
-    expect((await versions()).tA).toBe(before.tA! + 10);
+    // ⚠️ 05 v1.0.114 BD-3: + 1 by 0048 on tA (buyer-skip-migration.int.test.ts)
+    expect((await versions()).tA).toBe(before.tA! + 11);
     // 0020 adds only mark-served; boost-order is 0024's, on the active default cashiers only
     expect((await q(`SELECT role_id FROM role_permissions WHERE permission = 'boost-order' ORDER BY role_id`)).rows).toEqual([{ role_id: 'rA-cash' }, { role_id: 'rB-cash' }]);
     // ⚠️ 01b v1.12 §5.1c: 0022's hand-over-unpaid row on the manager is left out.

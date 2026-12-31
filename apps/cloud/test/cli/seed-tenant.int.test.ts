@@ -100,7 +100,7 @@ describe('seed-tenant', () => {
       { permission: 'apply-discount', grant_type: 'requires_approval', approver: 'Manager' },
       { permission: 'boost-order', grant_type: 'allowed', approver: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver: null },
-      { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver: 'Manager' }, // 05 B-2 (01b v1.10)
+      { permission: 'close-without-buyer-id', grant_type: 'allowed', approver: null }, // ⚠️ 05 v1.0.114 BD-3 (was the Manager's approval)
       { permission: 'dispatch-delivery', grant_type: 'allowed', approver: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'edit-customer', grant_type: 'allowed', approver: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver: null },
@@ -120,7 +120,7 @@ describe('seed-tenant', () => {
       { permission: 'void-item', grant_type: 'requires_approval', approver: 'Manager' }, // 04 B-1 (01b v1.9)
     ]);
     expect((byRole.get('Order taker') ?? []).map((grant) => grant.permission).sort()).toEqual([
-      'apply-comp', 'boost-order', 'clean-table', 'manage-own-shift', 'mark-item-returned', 'mark-served', 'move-item-to-stock', 'take-order',
+      'apply-comp', 'boost-order', 'clean-table', 'close-without-buyer-id' /* ⚠️ 05 v1.0.114 BD-3 */, 'manage-own-shift', 'mark-item-returned', 'mark-served', 'move-item-to-stock', 'take-order',
       'take-payment', 'view-customer-contact', // 05 B-2 (01b v1.10): manage-own-shift, take-payment
       'void-item', // 04 B-1 (01b v1.9)
     ]);
@@ -243,7 +243,7 @@ describe('seed-tenant', () => {
       { permission: 'apply-discount', grant_type: 'requires_approval', approver_role_id: roleId('manager') },
       { permission: 'boost-order', grant_type: 'allowed', approver_role_id: null }, // 01b v1.13 (owner 2026-11-28 Q7)
       { permission: 'clean-table', grant_type: 'allowed', approver_role_id: null },
-      { permission: 'close-without-buyer-id', grant_type: 'requires_approval', approver_role_id: roleId('manager') }, // 05 B-2 (01b v1.10)
+      { permission: 'close-without-buyer-id', grant_type: 'allowed', approver_role_id: null }, // ⚠️ 05 v1.0.114 BD-3
       { permission: 'dispatch-delivery', grant_type: 'allowed', approver_role_id: null }, // ⚠️ 12 v1.3 B-1 (12-Q26)
       { permission: 'edit-customer', grant_type: 'allowed', approver_role_id: null }, // 13 v1.0 B-1
       { permission: 'manage-own-shift', grant_type: 'allowed', approver_role_id: null },
@@ -268,6 +268,7 @@ describe('seed-tenant', () => {
       { permission: 'apply-comp', grant_type: 'requires_approval', scope: 'branch' },
       { permission: 'boost-order', grant_type: 'allowed', scope: 'branch' },
       { permission: 'clean-table', grant_type: 'allowed', scope: 'branch' },
+      { permission: 'close-without-buyer-id', grant_type: 'allowed', scope: 'branch' }, // ⚠️ 05 v1.0.114 BD-3
       { permission: 'manage-own-shift', grant_type: 'allowed', scope: 'branch' }, // 05 B-2 (01b v1.10)
       { permission: 'mark-item-returned', grant_type: 'allowed', scope: 'branch' },
       { permission: 'mark-served', grant_type: 'allowed', scope: 'branch' },
@@ -306,7 +307,6 @@ describe('seed-tenant', () => {
         { role_id: roleId('cashier'), permission: 'void-item', approver_role_id: roleId('manager') },
         { role_id: roleId('order_taker'), permission: 'void-item', approver_role_id: roleId('manager') },
         // 05 B-2 (01b v1.10)
-        { role_id: roleId('cashier'), permission: 'close-without-buyer-id', approver_role_id: roleId('manager') },
         { role_id: roleId('cashier'), permission: 'remove-comp', approver_role_id: roleId('manager') },
         { role_id: roleId('cashier'), permission: 'remove-service-charge', approver_role_id: roleId('manager') },
         { role_id: roleId('cashier'), permission: 'reopen-bill', approver_role_id: roleId('manager') },

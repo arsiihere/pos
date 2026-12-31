@@ -146,8 +146,10 @@ describe('[05 #90] [B-2] cloud migration 0015_billing_defaults_backfill.sql', ()
 
   it('[05 #90] seed-tenant writes exactly the B-2 table (the new-tenant half agrees with the backfill)', async () => {
     const tenant = await seed('fresh@example.com');
-    expect(await grants(tenant)).toEqual(TABLE);
-    expect(await approvers(tenant)).toEqual(APPROVERS);
+    // ⚠️ 05 v1.0.114 BD-3 (0048, own test: buyer-skip-migration.int.test.ts): the backfill's row, then allowed; + the Order taker's
+    const now = [...TABLE.filter((l) => !l.startsWith('cashier:close-without-buyer-id:')), 'cashier:close-without-buyer-id:allowed:branch:-', 'order_taker:close-without-buyer-id:allowed:branch:-'].sort();
+    expect(await grants(tenant)).toEqual(now);
+    expect(await approvers(tenant)).toEqual(APPROVERS.filter((l) => l !== 'cashier:close-without-buyer-id:manager'));
   });
 
   it('[05 #90] writes the B-2 table by default_key with Manager approver rows, bumps directory_version by 1, and a second run changes nothing', async () => {

@@ -162,8 +162,9 @@ function countHandler(path: string): void {
   };
 }
 
-async function start(o: { threshold?: number | null } = {}): Promise<void> {
-  hub = await startBilling({ open: false });
+/** ⚠️ 05 v1.0.114 BD-3: the Cashier asks the Manager and the Order taker has no grant here, unless `defaults` (both allowed) */
+async function start(o: { threshold?: number | null; defaults?: boolean } = {}): Promise<void> {
+  hub = await startBilling({ open: false, buyer_asks: o.defaults !== true });
   openDay(hub, { menu: menu(billingDoc(o)), stock: { [FX.stock]: 0, [VX.naanStock]: 0 } });
   // the counter kiosk: the cashier's drawer shift and the receipt route
   const kiosk = drawerDevice(hub, 'Counter kiosk');
@@ -299,6 +300,17 @@ describe('[05 §6.11, B19, #42] WaiveBuyerId — direct (grant allowed: the Mana
     const v = await view({ seating_id });
     expect(v.buyer).toEqual({ required: true, threshold_minor: THRESHOLD, waived: true });
     expect(v.blocks.map((b) => b.reason)).not.toContain('buyer_id_required');
+  });
+
+  it('[05 v1.0.114 BD-3] by default the Cashier and the Order taker skip at once: BuyerIdWaived under their own name, no request', async () => {
+    await start({ defaults: true });
+    for (const [who, staff, table_id] of [[cashier, STAFF.cashier, VX.tables.T4], [waiter, STAFF.orderTaker, VX.tables.T5]] as const) {
+      const { bill_id } = await billOf(3, 0, table_id);
+      const r = await waive(who, { bill_id });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      expect(r.result).toEqual({ bill_id, changed: true });
+      expect(r.events.map((e) => [e.event_type, e.payload])).toEqual([['BuyerIdWaived', { bill_id, has_note: false, note_id: null, requester_staff_id: staff, approver_staff_id: null, alert_id: null }]]);
+    }
   });
 
   it('[05 §6.11, H3-5] a note goes to bill_texts under a minted note_id; the event carries has_note / note_id only', async () => {

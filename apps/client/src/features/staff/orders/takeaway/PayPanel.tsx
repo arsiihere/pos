@@ -13,10 +13,12 @@ import { pendingOf, waitFinalPermit } from '../../../billing/final-permit';
 import { useFinalChoice } from '../../../billing/useFinalChoice';
 import { BILL_LIST_FRAMES } from '../../../billing/frames';
 import { useLiveRefetch } from '../lists/OpenOrders';
-import { activeModes, duesOf, refusalText, type Mode } from '../../../billing/BillScreen';
+import { activeModes, buyerIssue, duesOf, refusalText, type Mode } from '../../../billing/BillScreen';
+import { BuyerSheet, type BuyerEntry, type BuyerIssue } from '../../../billing/BillSheets';
 import type { BillView, BillViewSplit } from '../../../billing/contracts';
 import { billMoney, parseMinor } from '../../../billing/money';
 import { useShell } from '../../shell/hooks';
+import { PopupLayer } from '../../shell/popup-layer';
 import { MONEY_DIR, money } from '../money';
 import './styles';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from '../../../billing/reference';
@@ -179,6 +181,16 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
   const [confirmTender, setConfirmTender] = useState<{ tendered_minor: number; change_minor: number } | null>(null);
   const busy = useRef(false);
   const orderId = target.order_id;
+  // ⚠️ 05 v1.0.114 BD-1: the buyer's details are asked before the money, as at the Cash desk. What was typed is held in
+  // memory for one close of this bill only (B19: never stored, logged or shown again)
+  const [askBuyer, setAskBuyer] = useState<{ error: BuyerIssue | null; accepted: string[] | null } | null>(null);
+  const buyer = useRef<BuyerEntry | null>(null);
+  const [buyerIn, setBuyerIn] = useState(false);
+  const holdBuyer = useCallback((entry: BuyerEntry | null) => {
+    buyer.current = entry;
+    setBuyerIn(entry !== null);
+  }, []);
+  const closeBuyer = useCallback(() => setAskBuyer(null), []);
 
   const request = useRef(0);
   const load = useCallback(async (): Promise<BillView | null> => {
@@ -199,6 +211,15 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
   }, [load]);
 
   useLiveRefetch(shell.live, () => void load(), BILL_LIST_FRAMES);
+
+  const needsBuyer = bill !== null && bill.state !== 'closed' && bill.buyer?.required === true && !bill.buyer.waived;
+  useEffect(() => {
+    if (bill !== null && !needsBuyer) holdBuyer(null);
+  }, [bill, needsBuyer, holdBuyer]);
+  const openBuyer = (error: BuyerIssue | null = null, accepted: string[] | null = null) => {
+    holdBuyer(null); // "Change" starts from an empty form
+    setAskBuyer({ error, accepted });
+  };
 
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the done screen's receipt line ends in the printer's answer — "Printed on X"
   // or "Not printed · X" (then Printed once the printer is back) — by THE receipt follow (desk = takeaway); never a
@@ -262,7 +283,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
   // ⚠️ 05 v1.0.81 QA21-17: Send & pay › Cash opens with "Customer gave" ready for typing (as on the cash desk), never
   // waiting for a tap; again on a switch back to Cash — whatever the tab was doing before (a background tab included)
   const givenRef = useRef<HTMLInputElement | null>(null);
-  const givenOpen = phase.kind === 'form' && online && cash && due !== null && due > 0;
+  const givenOpen = phase.kind === 'form' && askBuyer === null && online && cash && due !== null && due > 0;
   useEffect(() => {
     if (givenOpen) givenRef.current?.focus({ preventScroll: true });
   }, [givenOpen, mode?.mode_id]);
@@ -287,7 +308,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
   };
 
   const close = async (b: BillView, s: BillViewSplit, expected: number, report?: PayPanelProps['onClosed'], approval_alert_id?: string): Promise<void> => {
-    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...fiscalizeField(chosen.current), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
+    const answer = await api.closeSplit({ bill_ref: billRef, split_no: s.split_no, expected_total_minor: expected, ...(buyer.current === null ? {} : { buyer: buyer.current }), ...fiscalizeField(chosen.current), ...(approval_alert_id === undefined ? {} : { approval_alert_id }) });
     // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; wait, then close once with the permit
     const asked = answer.ok ? pendingOf(answer.data) : null;
     if (asked !== null) {
@@ -300,6 +321,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
       if (outcome === 'refused') setPhase({ kind: 'not_closed', text: t('billing.final.refused'), expected });
       return;
     }
+    if (answer.ok || answer.error.kind !== 'network') holdBuyer(null); // B19: only a lost answer keeps it, for the same close
     if (!answer.ok) {
       const e = answer.error;
       if (e.kind === 'api' && (e.code === 'BILL_TOTAL_CHANGED' || e.code === 'BILL_BALANCE_DUE')) {
@@ -319,6 +341,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
       if (e.kind === 'api') {
         ownChange.current = true;
         void load();
+        const listed = e.details['accepted_types'];
+        if (e.code === 'BUYER_ID_REQUIRED' || buyerIssue(e) !== null) openBuyer(buyerIssue(e), Array.isArray(listed) && listed.every((x) => typeof x === 'string') ? (listed as string[]) : null);
       }
       return;
     }
@@ -346,6 +370,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
     // FB-12: a tapped button, or Enter's primary; a tender confirmation keeps the one chosen; a greyed one does nothing
     const b = button ?? (confirmed ? chosen.current : pickFinal(finals, null)) ?? null;
     if (b !== null && b.disabled_reason !== null) return;
+    if (needsBuyer && buyer.current === null) return openBuyer(); // BD-1: before any money
     chosen.current = b;
     busy.current = true;
     setBanner(null);
@@ -421,6 +446,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
 
   const retryClose = async (expected: number) => {
     if (busy.current || bill === null || split === undefined) return;
+    if (needsBuyer && buyer.current === null) return openBuyer();
     busy.current = true;
     setPhase({ kind: 'busy' });
     try {
@@ -431,14 +457,15 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
   };
 
   // Enter = Paid on the pad, Next customer when paid (frames PayCash, PayDone; a focused button takes its own Enter)
-  const keys = useRef({ pay, onDone, phase, ready });
-  keys.current = { pay, onDone, phase, ready };
+  const keys = useRef({ pay, onDone, phase, ready, form: askBuyer !== null });
+  keys.current = { pay, onDone, phase, ready, form: askBuyer !== null };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.target instanceof HTMLTextAreaElement) return;
       // a tapped note or mode keeps the focus: its Enter is Paid ("Exact ⏎", TAPS row 1); any other button its own
       if (e.target instanceof HTMLButtonElement && e.target.closest('.tk-notes, .tk-modes') === null) return;
       const k = keys.current;
+      if (k.form) return; // the buyer form is over the panel
       if (k.phase.kind === 'done') {
         e.preventDefault();
         k.onDone();
@@ -652,6 +679,19 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
             <span>{banner}</span>
           </div>
         )}
+        {bill !== null && bill.buyer?.required === true && (
+          <div className="tk-msg tk-pay__pad" role="status" data-buyer={bill.buyer.waived ? 'waived' : buyerIn ? 'added' : 'needed'}>
+            <Ico name={buyerIn ? 'check' : 'info'} />
+            <span className="grow">
+              {bill.buyer.waived ? t('billing.buyer.waived') : buyerIn ? t('billing.buyer.added') : fill(t('billing.buyer.needed'), { threshold: bill.buyer.threshold_minor === null ? '' : money(bill.buyer.threshold_minor) })}
+            </span>
+            {!bill.buyer.waived && online && (
+              <button type="button" className="tk-btn" onClick={() => openBuyer()}>
+                {t(buyerIn ? 'billing.buyer.change' : 'billing.buyer.add')}
+              </button>
+            )}
+          </div>
+        )}
         <div className="tk-modes">
           {modes.map((m) => (
             <button key={m.mode_id} type="button" className={m.mode_id === mode.mode_id ? 'tk-mode is-sel' : 'tk-mode'} aria-pressed={m.mode_id === mode.mode_id} onClick={() => pickMode(m)}>
@@ -807,6 +847,26 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
           {primary}
         </div>
       </div>
+      {askBuyer !== null && bill !== null && (
+        <PopupLayer>
+          <BuyerSheet
+            key={askBuyer.error ?? 'new'}
+            bill={bill}
+            orderId={orderId}
+            error={askBuyer.error}
+            accepted={askBuyer.accepted}
+            onUse={(entry) => {
+              holdBuyer(entry);
+              setAskBuyer(null);
+            }}
+            onWaived={(r) => {
+              if (r !== 'pending') setAskBuyer(null);
+              void load();
+            }}
+            onClose={closeBuyer}
+          />
+        </PopupLayer>
+      )}
     </section>
   );
 }

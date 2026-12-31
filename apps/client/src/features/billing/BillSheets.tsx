@@ -13,7 +13,7 @@ import { billingApi } from './api';
 import type { BillRef, BillView, BillViewSplit, ReopenResult, SheetResult } from './contracts';
 import { discountRight, pinOk } from './discount-right';
 import { billingErrorKey } from './errors';
-import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText } from './money';
+import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText, wholeMoney } from './money';
 import './styles';
 
 // 05 v1.0.14 §8 (discount sheet, service charge row with Remove / Add back), §6.6–§6.8, B7, B8 (plan §3.1 task 37;
@@ -584,11 +584,12 @@ export type BuyerOutcome = 'waived' | 'not_required' | 'pending' | 'withdrawn';
 /**
  * 05-D04 Buyer details (§8, §6.12, B19; frames Buyer, BuyerWaiveWaiting, BuyerUrdu): name, an ID type from the
  * jurisdiction, the ID number. **Use for this close** hands it to the close (`onUse`) and clears the field — the ID is
- * never stored (no storage, no log, the browser told not to remember it) and never shown again. **Customer refuses**
+ * never stored (no storage, no log, the browser told not to remember it) and never shown again. **Skip** (was Customer refuses)
  * (`close-without-buyer-id`, approvable) sends `WaiveBuyerId`. `error` reopens it after a close refused the buyer.
  */
 export function BuyerSheet({
   bill,
+  orderId = null,
   error,
   accepted = null,
   onUse,
@@ -596,6 +597,8 @@ export function BuyerSheet({
   onClose,
 }: {
   bill: BillView;
+  /** §6.11: a bill not opened yet is opened by the waiver itself, by its order */
+  orderId?: string | null;
   /** the close's refusal on the buyer: `payload.buyer.tax_id.value` → 'value', `.type` → 'type', `.name` → 'name' */
   error: BuyerIssue | null;
   /** the type codes of a `BUYER_ID_REQUIRED` refusal's `details.accepted_types` (else the bill's block's) */
@@ -642,10 +645,11 @@ export function BuyerSheet({
     onUse(entry);
   };
   const waive = async () => {
-    if (busy || bill.bill_id === null || done) return;
+    const ref = bill.bill_id !== null ? { bill_id: bill.bill_id } : orderId !== null ? { order_id: orderId } : null;
+    if (busy || ref === null || done) return;
     setBusy(true);
     setMsg(null);
-    const answer = await api.waiveBuyerId({ bill_id: bill.bill_id });
+    const answer = await api.waiveBuyerId(ref);
     setBusy(false);
     if (!answer.ok) {
       setMsg(errorText(answer.error, bill.currency.code));
@@ -671,7 +675,7 @@ export function BuyerSheet({
     setLocal({ ...waiting, seq: bill.as_of_seq, done: true });
     onWaived('withdrawn');
   };
-  const sub = bill.buyer.threshold_minor === null ? undefined : fill(t('billing.buyer.sub'), { threshold: billMoney(bill.buyer.threshold_minor, bill.currency.code) });
+  const sub = bill.buyer.threshold_minor === null ? undefined : fill(t('billing.buyer.sub'), { threshold: wholeMoney(bill.buyer.threshold_minor, bill.currency.code) });
   if (waiting !== null)
     return (
       <Frame bill={bill} title={t('billing.buyer.title')} onClose={onClose}>
@@ -700,8 +704,8 @@ export function BuyerSheet({
       </div>
       {msg !== null && <Msg text={msg} />}
       <div className="acts">
-        {/* §6.11 takes a bill_id and never opens a bill: a bill not opened yet has no refusal to record */}
-        {canWaive && bill.bill_id !== null ? (
+        {/* §6.11: a bill not opened yet is skipped by its order; with neither there is nothing to write on */}
+        {canWaive && (bill.bill_id !== null || orderId !== null) ? (
           <button type="button" className="btn btn--tone c-warn" aria-disabled={busy} onClick={() => void waive()}>
             {t('billing.buyer.refuses')}
             {askWaive && <span className="ntag">{t('billing.sheet.needs')}</span>}

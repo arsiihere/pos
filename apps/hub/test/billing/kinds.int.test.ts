@@ -294,7 +294,7 @@ describe('[05 §3.14, rows B-2 / D-1] approvals route to the B-2 approver roles'
   });
 
   async function seated(): Promise<{ hub: TestHub; cashier: Who }> {
-    const hub = await startBilling();
+    const hub = await startBilling({ buyer_asks: true }); // ⚠️ 05 v1.0.114 BD-3: a Cashier role set to ask
     hubs.push(hub);
     signIn(hub, OWNER);
     signIn(hub, STAFF.manager);

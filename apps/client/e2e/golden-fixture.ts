@@ -242,6 +242,12 @@ async function rushDirectory(): Promise<DirectoryInput> {
   return { ...base, roles: [...base.roles.map((r) => ({ ...r, session_idle_ttl_ms: 8 * 3_600_000 })), senior], staff };
 }
 
+/** the two ID types of the PK-PB tax rule (05 B19) */
+const BUYER_TYPES = [
+  { type: 'CNIC', label: 'CNIC', pattern: '^[0-9]{13}$', strip: '-' },
+  { type: 'NTN', label: 'NTN', pattern: '^[A-Za-z0-9]{7,9}$', strip: '' },
+];
+
 export interface GoldenDevice {
   token: string;
   device_id: string;
@@ -257,6 +263,8 @@ export interface GoldenHub {
   /** ⚠️ 05 v1.0.67 SM-5: a SHARED counter (access: everyone — 05a M-1 downgrades its money grants) */
   counter3: GoldenDevice;
   tablet: GoldenDevice;
+  /** ⚠️ 05 v1.0.114 BD-2: the branch's amount for the buyer's details, as the cloud's next snapshot brings it */
+  setBuyerLimit(threshold_minor: number): Promise<void>;
   imranPhone: GoldenDevice;
   kds: GoldenDevice;
   /** the hub's document print jobs after `mark`, as the paper reads */
@@ -497,6 +505,11 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at, doc: p.doc };
       }),
     setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
+    setBuyerLimit: (threshold_minor) =>
+      applyConfig((cur) => {
+        const b = cur.billing!;
+        return { billing: { ...b, jurisdiction: { ...b.jurisdiction, rules: b.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { threshold_minor, accepted_types: BUYER_TYPES } })) } } };
+      }),
     setBilling: (patch) => applyConfig((cur) => ({ billing: { ...cur.billing!, ...patch } as BranchConfig['billing'] })),
     printing: () => {
       const deps = hub.deps;
