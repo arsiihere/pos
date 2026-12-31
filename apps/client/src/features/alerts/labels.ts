@@ -557,12 +557,17 @@ export function closedText(
   }
 }
 
+/** ⚠️ 12r: the refusals whose reason the answer window says since the rider app */
+const RIDER_APP_REFUSALS: ReadonlySet<string> = new Set(['DELIVERY_BILL_FROZEN', 'DELIVERY_STATE_CHANGED', 'PAYMENT_REFERENCE_DUPLICATE']);
+
 /** §8.1 / brief §6: the answer sheet's error text for a code and its details. 'NETWORK' = socket down. */
 export function answerErrorText(
   code: string,
   details: Record<string, unknown>,
-  request: { requester_name?: string | null | undefined; kind?: string } = {},
+  request: { requester_name?: string | null | undefined; kind?: string; /** ⚠️ 12r v0.12 SW-3: the switch */ rider_app?: boolean } = {},
 ): string {
+  // ⚠️ 12r v0.12 §3.1a SW-3 (12-Q72, QA R-55, R-66): off = the words before the rider app; an open door payment is still finished with its own (SW-4)
+  if (request.rider_app === false && request.kind !== 'door_payment_return' && RIDER_APP_REFUSALS.has(code)) return t('answer.error.failed');
   const name = typeof details.answered_by_name === 'string' ? details.answered_by_name : null;
   switch (code) {
     case 'REQUEST_NOT_PENDING': {

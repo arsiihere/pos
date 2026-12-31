@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Reply } from '../customers/fixtures';
 import { setRiderApp } from '../helpers/rider-device';
-import { BILAL, CARD, JC, ok, OWAIS, startDoor, ulid, type DoorHub } from './door-fixtures';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { ALI, BILAL, CARD, JC, MANAGER, ok, OWAIS, startDoor, ulid, type DoorHub } from './door-fixtures';
 
 let d: DoorHub;
 beforeEach(async () => {
-  d = await startDoor({ more_grants: ['remove-service-charge'] });
+  d = await startDoor({ more_grants: ['remove-service-charge'], ali_asks: ['remove-service-charge'] });
   await d.shift();
 });
 afterEach(() => d.stop());
@@ -116,7 +117,7 @@ describe("[12r SW-4, the lead's additions] one rider's open door payment, anothe
 });
 
 describe("[12r SW-5] repairs main's spec asks for stay with the rider app off", () => {
-  it('[12 v1.7 CH-5, QA R-55; PAISA] RemoveServiceCharge is refused while the delivery is out, and while it is delivered and not settled', async () => {
+  it('[12 v1.7 CH-5, QA R-55] RemoveServiceCharge is refused while the delivery is out, and while it is delivered and not settled', async () => {
     const b = await d.out();
     setRiderApp(false);
     const remove = () => d.h.call(d.counter(), 'RemoveServiceCharge', { bill_ref: { order_id: b.order_id }, reason_code: 'customer_request' });
@@ -128,6 +129,34 @@ describe("[12r SW-5] repairs main's spec asks for stay with the rider app off", 
     before = events();
     expect((await remove()).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN', details: { order_id: b.order_id, state: 'delivered' } });
     expect(events()).toBe(before);
+  });
+});
+
+describe("[12r SW-5, the lead's addition] RemoveServiceCharge asked before he left", () => {
+  it('[12 v1.7 CH-5, QA R-55] the approval is refused while the delivery is out; the request stays open and nothing is written', async () => {
+    const cfg = branchConfig()!;
+    swapBranchConfig({ config: { ...cfg, billing: { ...cfg.billing!, service_charge_on: true, service_charge_bp: 1_000, service_charge_scope: 'every_bill' } }, snapshotHash: 'c'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: d.h.hub.clock.branchNow() });
+    setRiderApp(false);
+    const o = await d.placed();
+    const events = () => d.db().prepare('SELECT COUNT(*) FROM events').pluck().get();
+    const ali = d.counter(ALI);
+    const ask = () => d.h.call(ali, 'RemoveServiceCharge', { bill_ref: { order_id: o.order_id }, reason_code: 'customer_request' });
+    // 12 BL-7: a delivery never carries a service charge, also with "every bill", so nobody can ask this
+    let before = events();
+    expect((await ask()).error?.code).toBe('SERVICE_CHARGE_NOT_APPLIED');
+    expect(events()).toBe(before);
+    // the guard itself, on a charge put there by hand
+    ok(await d.h.call(d.counter(), 'PrintCheckBill', { bill_ref: { order_id: o.order_id } }));
+    expect(d.db().prepare('UPDATE bills SET sc_bp = 1000 WHERE table_key = ?').run(`delivery:${o.order_id}`).changes).toBe(1);
+    const alert_id = (ok(await ask()).result as { pending: { alert_id: string } }).pending.alert_id;
+    // he cannot leave while a request is open (dispatch: cancel_pending), so the row is put on the road by hand too
+    d.ready(o.order_id);
+    d.db().prepare("UPDATE delivery_keys SET state = 'out', trip_id = ? WHERE root_order_id = ?").run(ulid(), o.order_id);
+    const who = d.h.who(MANAGER); // signed in before the count
+    before = events();
+    expect((await d.answer(alert_id, { who })).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN', details: { order_id: o.order_id, state: 'out' } });
+    expect(events()).toBe(before);
+    expect(d.db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(alert_id)).toBe('open');
   });
 });
 

@@ -50,7 +50,7 @@ import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { DoorReturnWatch } from './orders/delivery/cash/DoorReturnWatch';
-import { useRiderAppOf } from './orders/delivery/shared/rider-app';
+import { riderAppOn, useRiderAppOf } from './orders/delivery/shared/rider-app';
 import { createEnqueue, queueOf } from './orders/queue/enqueue';
 import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
@@ -1275,6 +1275,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       createAnswerSender({
         link: conn,
         fetch: hubFetch,
+        riderApp: () => riderAppOn(shellConfig.snapshot()), // ⚠️ 12r v0.12 SW-3
         // task 40's context(), filled from the staff sign-in and the page (H-10: memory only)
         context: () => {
           const token = api.sessionToken();
@@ -1283,7 +1284,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           return { deviceToken: device.token, sessionToken: token, tenantId: meta.tenantId, branchId: meta.branchId, deviceId: device.id, staffId: who.staffId };
         },
       }),
-    [conn, hubFetch, api, device, meta],
+    [conn, hubFetch, api, device, meta, shellConfig],
   );
 
   // --------------------------------------------------------------------------------------------- ui state

@@ -119,6 +119,8 @@ export interface AnswerSenderDeps {
   baseUrl?: string;
   newCommandId?: () => string;
   now?: () => number;
+  /** ⚠️ 12r v0.12 SW-3: the rider app's switch now; absent = on */
+  riderApp?: () => boolean;
 }
 
 export interface AnswerSender {
@@ -131,7 +133,7 @@ export interface AnswerSender {
   answer(input: AnswerInput, pad?: PinPad, request?: { requester_name?: string | null; kind?: string }): Promise<AnswerOutcome>;
 }
 
-function failure(code: string, details: Record<string, unknown> = {}, request: { requester_name?: string | null; kind?: string } = {}): AnswerOutcome {
+function failure(code: string, details: Record<string, unknown> = {}, request: { requester_name?: string | null; kind?: string; rider_app?: boolean } = {}): AnswerOutcome {
   return { ok: false, code, details, message: answerErrorText(code, details, request) };
 }
 
@@ -194,7 +196,7 @@ export function createAnswerSender(deps: AnswerSenderDeps): AnswerSender {
     const error = (reply.body as { error?: { code?: unknown; details?: unknown } } | null)?.error;
     const code = typeof error?.code === 'string' ? error.code : 'INTERNAL_ERROR';
     const details = typeof error?.details === 'object' && error.details !== null ? (error.details as Record<string, unknown>) : {};
-    return failure(code, details, request);
+    return failure(code, details, { ...request, rider_app: deps.riderApp?.() ?? true });
   }
 
   return {

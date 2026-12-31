@@ -209,6 +209,24 @@ describe('online-only answers', () => {
     noStorageWrites();
   });
 
+  it('[12r v0.12 SW-3, QA R-55, R-66] the reason of a refused yes on a delivery: with the rider app on; off = the general words, an open door payment keeps its own', async () => {
+    const link = fakeLink(true);
+    const said = async (code: string, on: boolean, kind = 'remove_service_charge'): Promise<string> => {
+      const pad = createPinPad(link);
+      type(pad, '4711');
+      const sender = createAnswerSender({ link, context: () => CTX, fetch: vi.fn(async () => reply(409, { error: { code, message: 'x', details: { state: 'came_back' } } })), riderApp: () => on });
+      const out = await sender.answer({ alert_id: 'A1', decision: 'approve', method: 'pin' }, pad, { kind });
+      return out.ok ? 'ok' : out.message;
+    };
+    const general = await said('SOMETHING_ELSE', true);
+    expect(await said('DELIVERY_BILL_FROZEN', true)).toBe('Say first if the bag is here.');
+    for (const code of ['DELIVERY_BILL_FROZEN', 'DELIVERY_STATE_CHANGED', 'PAYMENT_REFERENCE_DUPLICATE']) {
+      expect(await said(code, true), code).not.toBe(general);
+      expect(await said(code, false), code).toBe(general);
+      expect(await said(code, false, 'door_payment_return'), code).toBe(await said(code, true, 'door_payment_return'));
+    }
+  });
+
   it('[01d §6.2] a PIN outside 4–6 digits or a missing session never leaves the device', async () => {
     const link = fakeLink(true);
     const pad = createPinPad(link);
