@@ -1,6 +1,6 @@
 import { Agent, request, type IncomingMessage, type RequestOptions } from 'node:http';
 import { connect, type Socket } from 'node:net';
-import type { PhoneNumbers } from './measure';
+import { bigsDue, type Bigs, type PhoneNumbers } from './measure';
 import { BIG_CART, CODES, DEAL_ID, ITEMS, PHONE_TABLES, rng } from './restaurant';
 import { count, every, newId, now, round, sleep } from './util';
 
@@ -183,9 +183,9 @@ export interface Control {
   numbers(n: PhoneNumbers): Promise<void>;
 }
 
-export async function runPhones(way: Way, many: number, minutes: number, control: Control, say: (s: string) => void): Promise<void> {
+export async function runPhones(way: Way, many: number, minutes: number, bigs_wanted: Bigs, control: Control, say: (s: string) => void): Promise<void> {
   const n: PhoneNumbers = {
-    where: way.relay === null ? 'this PC' : 'a second computer', wanted: many, joined: 0, streams_open_min: many, streams_lost: 0, scans: 0, videos: 0, big_sends: 0, cart: [], quote: [], send: [],
+    where: way.relay === null ? 'this PC' : 'a second computer', wanted: many, joined: 0, streams_open_min: many, streams_lost: 0, scans: 0, videos: 0, big_sends: 0, wanted_bigs: bigs_wanted === 'three' ? 3 : null, cart: [], quote: [], send: [],
     wanted_taps: minutes * 60 * TAPS_A_SECOND, wanted_sends: minutes * SENDS_A_MINUTE, taps: 0, sends: 0, sent_ok: 0, calls: 0, bills: 0, refused: {}, broken: {},
   };
   const tables: Table[] = PHONE_TABLES.map((id) => ({ id, phones: [], lines: [], rounds: 0, busy: false, adding: false }));
@@ -268,9 +268,9 @@ export async function runPhones(way: Way, many: number, minutes: number, control
     t.busy = false;
     return false;
   };
-  const sendOne = async (): Promise<void> => {
+  const sendOne = async (at: number): Promise<void> => {
     const big = bigs[turn % bigs.length]!;
-    if (big.lines.length === BIG_CART.length && !big.busy && !big.adding) {
+    if (big.lines.length === BIG_CART.length && !big.busy && !big.adding && n.big_sends < bigsDue(bigs_wanted, at, minutes * 60_000)) {
       turn += 1;
       if (await send(big)) {
         n.big_sends += 1;
@@ -292,7 +292,7 @@ export async function runPhones(way: Way, many: number, minutes: number, control
   await every(100, forMs, (at) => {
     if (at % (1000 / TAPS_A_SECOND) === 0) go(tap(k++));
     // the first after 3 s, so that there is something in the carts; the last one as long before the end
-    if (at % (60_000 / SENDS_A_MINUTE) === 0) go(sendOne());
+    if (at % (60_000 / SENDS_A_MINUTE) === 0) go(sendOne(at));
     // the first minute: 60 scans; the second: 60 videos, by the same phones
     if (at < 60_000 && at % 1000 === 0) go(enter(late[at / 1000]!).then((ok) => void (n.scans += Number(ok))));
     if (at >= 60_000 && at < 120_000 && at % 1000 === 0) {

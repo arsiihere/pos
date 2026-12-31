@@ -287,6 +287,8 @@ export interface BillView {
   as_of_seq: number;
   /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE hub bill summary (as the bill stands) and per mode (the rest paid by it) */
   summary?: BillSummary;
+  /** the hub's (§6.1): the tax is inside the prices (G-24); ⚠️ 05 v1.0.113 TI-1 reads it */
+  prices_include_tax?: boolean;
   summary_by_mode?: Record<string, BillSummary>;
   /** ⚠️ 05 v1.0.58 QA6-27 (R6-27): a token's stored ready / pickup time (null: dine-in, parking, none) */
   ready_at_ms?: number | null;

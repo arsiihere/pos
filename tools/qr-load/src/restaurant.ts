@@ -22,7 +22,7 @@ export function rng(seed: number): () => number {
 
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 const FLOORS = range(4).map((f) => ({ floor_id: `F${f + 1}`, name: `Floor ${f + 1}`, sort_order: f, tables: range(22).map((t) => `T${f + 1}${String(t + 1).padStart(2, '0')}`) }));
-const TABLES = FLOORS.flatMap((f) => f.tables);
+export const TABLES = FLOORS.flatMap((f) => f.tables);
 /** guests with phones sit on the first tables of every floor, the staff's other guests on the rest */
 export const PHONE_TABLES = FLOORS.flatMap((f) => f.tables.slice(0, 13));
 export const STAFF_TABLES = FLOORS.flatMap((f) => f.tables.slice(13));
@@ -82,8 +82,10 @@ function billing(): Record<string, unknown> {
     tax_profiles: b.tax_profiles.map(({ tax_profile_id, taxes }) => ({ tax_class_id: tax_profile_id, taxes })),
   };
 }
+/** the places of the stations in the rush without phones (rush.ts): a kitchen that keeps up with that evening */
+const RUSH_PLACES = [100, 100, 60, 100, 60];
 /** snapshot schema 4, as the cloud builds it */
-export function demoSnapshot(media: readonly Media[]): Record<string, unknown> {
+export function demoSnapshot(media: readonly Media[], rush = false): Record<string, unknown> {
   return {
     snapshot_schema_version: 4,
     config_version: 1,
@@ -95,7 +97,7 @@ export function demoSnapshot(media: readonly Media[]): Record<string, unknown> {
     floors: FLOORS.map(({ tables, ...f }) => ({ ...f, zones: [], tables: tables.map((t, i) => ({ table_id: t, name: t, seats: 4, sort_order: i, zone_id: null })) })),
     points: [{ point_id: POINT, name: 'Pass', sort_order: 0, is_archived: false }],
     stations: STATIONS.map((s, i) => ({
-      ...s, location_label: null, station_type: 'slot', capacity: i === 4 ? 40 : 12, freshness_window_ms: null, completion_mode: 'two_tap', is_archived: false, programs: [], point_id: POINT, policy: 'waada_guard',
+      ...s, location_label: null, station_type: 'slot', capacity: rush ? RUSH_PLACES[i]! : i === 4 ? 40 : 12, freshness_window_ms: null, completion_mode: 'two_tap', is_archived: false, programs: [], point_id: POINT, policy: 'waada_guard',
       freeze_ms: 2 * MIN, min_slack_keep_ms: MIN, promise_padding_ms: null, pressure_window_ms: 15 * MIN, pressure_amber_bp: 8000, pressure_red_bp: 10_000, pressure_alert_ms: 5 * MIN, pause_enabled: false, lane_units: null, reserve_units: 0, alternates: [], carry_times: [],
     })),
     tax_classes: TAX_CLASSES,

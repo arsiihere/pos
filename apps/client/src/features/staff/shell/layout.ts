@@ -13,8 +13,6 @@ const matches = (q: string): boolean => typeof window.matchMedia === 'function' 
 /** The table sheet is a bottom sheet (phone, or a tablet in portrait), not the side panel. */
 export const bottomSheetLayout = (): boolean => matches(PHONE_QUERY) || matches(PORTRAIT_QUERY);
 
-export const lowTablet = (): boolean => matches(LOW_QUERY);
-
 export function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (fn) => {
