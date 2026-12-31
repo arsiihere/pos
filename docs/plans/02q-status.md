@@ -39,6 +39,25 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## QA CLEAN, small batch 4, 31 Dec 2026, 07:09, at `6ddca8966` (`fix/small-4`)
+
+All nine lines OK in one round, no new bug; S-7, S-8 and M-2 closed. Kit: Phase 13, 10 results, 0 not OK.
+
+- **Money, all = QA's own sum:** tax inside, service 10 %: 1,342; with Rs 100 off 1,233 cash, 1,232 card; split 616 + 617; the paper the same. Tax added: 8,198 cash, 7,420 card. Card bill paid: 772.
+- **M-2 with real sign-ins:** at once, table and dishes named, there after 8 minutes and after a reload, gone when served.
+- **Not looked at by QA:** with the waiter signed in, the manager's quiet to the end of the second window (watched about one minute, twice).
+- **FOR THE LEAD:** `fix/small-4` is ready for your PR into `main`. The full CI has not run on it. New Urdu for the owner's eye: "سروس چارج {n}، ٹیکس سمیت" and "، قیمتوں میں پہلے سے شامل".
+
+**This line stops here and waits for your word** (your point 3 of 04:35).
+
+### After the trial
+
+No repair, no new round (the lead, 31 Dec, 04:35). New lines go under these.
+
+- The order panel, before Send: a deal stands under "From the counter, Now", with no time (QA, batch 4).
+- The Urdu alert card: a long list of dishes is cut at its beginning, the first dish is missing there; the inbox has them all (QA, batch 4).
+- The older bill screen (`features/billing/BillScreen.tsx`): with the tax inside the prices, its tax rows do not say so (the fixer, read in the code).
+
 ## Batch 4, the fixer, 31 Dec 2026, 06:40: KIT READY for QA, `6ddca8966` on `fix/small-4`
 
 All five are in; `main` (`08ec46bb6`) is merged in; your numbers are taken: 01d v1.3.51 (AR-1, FB-3), 05 v1.0.113 (TI-1), 02b v1.0.74 (LF-8 to LF-10). No 03c or 12 was needed.
