@@ -10,6 +10,7 @@ import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { PIN } from '../helpers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
+import { append } from '../kds/fixtures';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 
 const DELIVERY: SnapshotDelivery = {
@@ -404,6 +405,25 @@ describe('[12 v1.5 test 66, DR-6] rider slip reprint', () => {
     expect(ok(await h.call(cashier, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
     const disp = signInOn(h.hub, 'S_D_DISPONLY', kioskFor('Counter 4')) as unknown as Who;
     expect(ok(await h.call(disp, 'ReprintRiderSlip', { order_id: d.order_id, reprint_id: ulid() })).result).toEqual({ changed: true, printed: true });
+  });
+
+  it('[12 v1.8.1 SD-1; QA P9-57] the slip of a delivery carried from an earlier day of the SAME date names the date, reprinted and at the dispatch; one of this day has none', async () => {
+    printer();
+    const old = await root();
+    const date = h.hub.deps.state.get().business_day!.business_date;
+    append(h.hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    h.hub.clock.advance(60_000);
+    openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+    expect(h.hub.deps.state.get().business_day!.business_date).toBe(date);
+    h.hub.clock.advance(60_000);
+    const fresh = await root();
+    ok(await reprint(old.order_id));
+    ok(await reprint(fresh.order_id));
+    ready(old.order_id);
+    ready(fresh.order_id);
+    ok(await dispatch([old.order_id, fresh.order_id]));
+    const D = /\bD\d+(?: \d{4}-\d\d-\d\d)?/;
+    expect(slips().map((x) => D.exec(x)![0].replace(/^D\d+/, 'D'))).toEqual([`D ${date}`, 'D', `D ${date}`, 'D']);
   });
 
   it('before dispatch: REPRINT, NOT SENT YET, no rider; after: the rider and bag; retransmit → one job; CANCELLED → NOT_EDITABLE; audit row', async () => {

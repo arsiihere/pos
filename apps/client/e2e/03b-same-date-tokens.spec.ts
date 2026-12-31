@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { EventDraft } from '@pos/events';
 import { openDay } from '../../hub/test/orders/fixtures';
-import { takeawayTab } from './02b-support';
-import { bootDineHub, dineMenu, itemId, PEOPLE, type DineHub } from './02-dine-fixture';
+import { menuTile, takeawayTab } from './02b-support';
+import { bootDineHub, dineMenu, PEOPLE, type DineHub } from './02-dine-fixture';
 import { Api, paidToken } from './03b-qa23-support';
 import * as ui from './helpers/dine-ui';
 
@@ -55,7 +55,7 @@ test('[02b v1.0.75, 03b v1.0.54 TR-1; QA P9-57] two Token 1s of one date stay ap
   const newCard = pass.locator(`article.pc[data-order="${fresh.order_id}"]`);
   await expect(pass.locator('article.pc')).toHaveCount(2, { timeout: 20_000 });
   const [, , day] = date.split('-');
-  await expect(oldCard, 'the carried one keeps its date').toContainText(new RegExp(`\\b${Number(day)} [A-Z][a-z]{2}`));
+  await expect(oldCard, 'the carried one keeps its date').toContainText(new RegExp(`^Token 1\\s*${Number(day)} [A-Z][a-z]{2}`));
   await expect(newCard.locator('.pc__n')).toHaveText(/^\D*1$/);
   await expect(oldCard).not.toContainText('Kheer');
 
@@ -81,9 +81,13 @@ test('[02b v1.0.75, 03b v1.0.54 TR-1; QA P9-57] two Token 1s of one date stay ap
   await expect(oldCard).toContainText('Chicken Handi');
   await expect(oldRow).toHaveCount(1);
 
-  // Add items on the carried row goes to the carried token (02b §3.7)
-  const added = await sana.command(request, 'SubmitOrder', { order_id: 'TR1-ADD', order_type: 'takeaway', adds_to_order_id: old.order_id, lines: [{ order_item_id: 'TR1-ADD-0', item_id: itemId('Garlic Naan'), quantity: 1 }] });
-  expect(added).toBeDefined();
+  // Add items on the carried row goes to the carried token (02b §3.7), with a new Token 1 of the same date behind it
+  await oldRow.click();
+  await counter.locator('section.tk-drawer').getByRole('button', { name: /^Add items/ }).click();
+  await counter.getByRole('button', { name: 'Tandoor', exact: true }).click();
+  await menuTile(counter, 'Garlic Naan').click();
+  await counter.getByRole('button', { name: /^Add to token 1/ }).click();
+  await expect.poll(() => g.hub.deps.db.prepare('SELECT bill_key FROM orders ORDER BY placed_at DESC LIMIT 1').pluck().get(), { timeout: 15_000 }).toBe(`takeaway:${old.order_id}`);
   await expect(oldCard).toContainText('Garlic Naan', { timeout: 15_000 });
   await expect(pass.locator('article.pc')).toHaveCount(1);
 });
