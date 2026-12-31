@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE, step 2 of the last scope, the last one, build 22, `3756790ac` (2027-01-01), branch `claude/08e-old-faults`.** QA CLEAN on that commit; after it only this file. Built by the lead, spec 05 v1.0.117: CT-1 (R-85, more card money after the slip total was typed), RL-1 (R-99, the desk's "To pay" list at 1280 × 800), R-90 (only a test; P9-57 had repaired it), SB-1 (P9-82, the send bar on a phone). QA tested these four and one day close with more card money after the slip total in it: day DR-0071 is 6,290 (cash 3,380, card 2,910, 6 bills), equal to QA's own sum on the desk, the shift (difference 0), the paper and the owner app. Next: one PR to `main`, one full CI; after that the fixer and QA stop. No migration, no event.
+**State: DONE (2027-01-01).** The last scope is on `main`: step 1 with PR #766 (`adc5c6c69`), step 2 with PR #767 (`ff5af3df1`, spec 05 v1.0.117: CT-1 (R-85), RL-1 (R-99), R-90, SB-1 (P9-82)). QA CLEAN on `219906aae` and `3756790ac`; after them two small repairs the full CI asked for, named below. No bug is open by the owner's rule; everything else is under "After the trial". The fixer and QA stop. No new build. The restaurant trial starts only on the owner's word (`docs/plans/08e-trial.md`); a merge is not an install.
 
 **After QA CLEAN, one line of style, by the lead for the red CI of PR #767:** Close the day in English at 1280: on a day with many rows a row was pressed to 58 px and its text crossed the border. The rule Urdu already had (QA P9-50) holds in every language now. No amount and no button touched.
 
