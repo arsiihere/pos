@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 16 (this commit; before it 15, 14, 13), after `bf72e7343`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR QA, the Urdu round.** Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 17 (this commit; before it 16, 15, 14, 13), after `bf72e7343`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -106,6 +106,10 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-59 | A, older, both languages | MINOR, open: the small PR after the Urdu | Activity log's Actions filter on a phone: its buttons are below the screen |
 | P9-60 | A, Urdu | MAJOR, build 16 | Day report: "2 bills · 2,990" read as 22,990. A value with a word in it is one piece now; the minus of a cash difference too |
 | P9-61 | A, older, both languages | MAJOR, build 16 | Cancel this table's order: of a dish with count 2 only one was taken off, the other stayed, cooking and billed. The sheet sent the first of the lines that the row stands for; now every one (04 §8). Test first, and a browser test on the hub (`05-manager-qa26`) |
+| P9-62 | A, older, both languages | MINOR, small PR after the merge | New order at the Store offers Parking, which that device's profile does not have: Next jumps to Inventory and no order starts |
+| P9-63 | A, older | MAJOR, build 17 | Live stock on a phone: in Urdu the longer Add button left the count 36 px, so 125 read as 12. The count keeps the room of four digits; where that does not fit beside Add, Add stands under it (Urdu at 390, both languages at 360; English at 390 as before). Test first (`02b-tk-d7`) |
+
+Build 17, 2026-12-31: P9-63 only, a layout rule of the kit's `bundle.css`, with a failing browser test first. Checks: typecheck; lint; the client's admin, forms and component tests 262; browser `02b-tk-d7`, tablet and kiosk, 12. No CI ran.
 
 Build 16, 2026-12-31: P9-58, P9-60, P9-61, the rest of P9-50 and P9-51. P9-58 and P9-61 with a failing test first. Also in it, tests only: the lead's two repairs of the desk's sign-in wait (`05-desk-qa19`, `05-desk-pc-close-blocked`), no assertion changed. Checks: typecheck; lint; the whole client suite 6,618; the ui-kit's 25; browser, one worker: the counter's desk files 101, tablet 61 (manager tools, delivery, tables, orders, takeaway, the Pass) and `05-manager-qa26` 7. Left for the small PR: on a phone the Pass's red strip shows few words, in English too; "1" with a plural noun on Live stock. After this build only a MAJOR goes into the lane (lead); QA's last round runs on the final build.
 
