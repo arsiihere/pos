@@ -492,7 +492,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     );
 
   return (
-    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg dl-door-dlg">
+    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg dl-door-dlg dl-count-dlg">
       <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">

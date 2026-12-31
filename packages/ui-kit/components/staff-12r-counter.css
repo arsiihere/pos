@@ -91,11 +91,12 @@
 .pu .dl-ver .dl-ask > .tk-btn--primary[aria-pressed="true"] { box-shadow: 0 3px 0 var(--action-edge); }
 [dir="rtl"] .pu .dl-ret__q, .pu[dir="rtl"] .dl-ret__q, .pu [dir="rtl"] .dl-ret__q { line-height: 2; padding-bottom: 8px; }
 
-/* 12r QA R-48: the settle while notes are counted (use-held-place.ts): it keeps its place, and grows downwards only */
-.pu .dlg.dl-door-dlg > * { flex: none; }
-.pu .dlg.dl-door-dlg { overflow-anchor: none; } /* QA R-87: use-held-place.ts keeps the place, not the browser beside it */
-.pu .scrim:not(.scrim--sheet) > .dlg.dl-door-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: min(var(--held-max, 100dvh), calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px)); }
-.pu .scrim--sheet > .dlg.dl-door-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
+/* 12r QA R-48: the settle while notes are counted (use-held-place.ts): it keeps its place, and grows downwards only. Both windows:
+   `.dl-count-dlg` = ours and `main`'s own, the app off (owner, 1 January 2027) */
+.pu .dlg.dl-count-dlg > * { flex: none; }
+.pu .dlg.dl-count-dlg { overflow-anchor: none; } /* QA R-87: use-held-place.ts keeps the place, not the browser beside it */
+.pu .scrim:not(.scrim--sheet) > .dlg.dl-count-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: min(var(--held-max, 100dvh), calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px)); }
+.pu .scrim--sheet > .dlg.dl-count-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
 
 /* 12r QA R-56: a cash return's answer waits at the bottom (DoorReturnWatch): every window ends above it */
 :root[data-said] .pu .scrim { padding-bottom: calc(var(--said-h) + 12px); }

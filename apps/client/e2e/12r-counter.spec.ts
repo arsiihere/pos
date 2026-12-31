@@ -304,16 +304,21 @@ for (const lang of ['en', 'ur'] as const)
       const plus = (n: number) => settle(page).locator('.dk-cnt').nth(n).getByRole('button').last();
       const minus = (n: number) => settle(page).locator('.dk-cnt').nth(n).getByRole('button').first();
       const tops = () => settle(page).locator('.dk-cnt').evaluateAll((rows) => rows.map((x) => Math.round(x.getBoundingClientRect().top)));
+      /** from where they stood before the first note; a pixel of rounding (half pixels of a centred window) is no move, as in R-87 */
+      const stay = (now: number[], was: number[], what: string) => {
+        expect(now.length, what).toBe(was.length);
+        expect(Math.max(...now.map((y, k) => Math.abs(y - was[k]!))), `${what}: ${was.join()} -> ${now.join()}`).toBeLessThanOrEqual(1);
+      };
       for (const size of [{ width: 1280, height: 800 }, { width: 1316, height: 898 }, { width: 1920, height: 1080 }, { width: 800, height: 1280 }]) {
         await page.setViewportSize(size);
         await plus(5).evaluate((el) => el.scrollIntoView({ block: 'center' }));
         const before = await tops();
         for (const n of [3, 3, 4, 6]) {
           await plus(n).click();
-          expect(await tops(), `${size.width} after note ${n}`).toEqual(before);
+          stay(await tops(), before, `${size.width} after note ${n}`);
         }
         for (const n of [3, 3, 4, 6]) await minus(n).click();
-        expect(await tops(), `${size.width} at none`).toEqual(before);
+        stay(await tops(), before, `${size.width} at none`);
       }
       await page.setViewportSize(VIEWPORT.kiosk);
       await count(page, '260');
