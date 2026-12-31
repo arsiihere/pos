@@ -3568,7 +3568,12 @@ export function DeskScreen(p: DeskScreenProps) {
             setFlow(null);
             setErr(null);
           }}
-          onWaived={(r) => {
+          onWaived={(r, alert_id) => {
+            // 08e QA P9-68: the waiting row names its bill
+            if (alert_id !== undefined) {
+              reqBill.current.set(alert_id, idName(bill.identifier));
+              void loadMine();
+            }
             if (r !== 'pending') setFlow(null);
             void reread();
           }}

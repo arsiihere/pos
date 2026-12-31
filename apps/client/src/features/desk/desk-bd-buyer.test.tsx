@@ -147,7 +147,13 @@ describe('[05 v1.0.114 BD-1] the buyer\'s details before the money', () => {
   });
 
   it('a role set back to "needs approval" asks: the form waits, nothing is paid', async () => {
-    const { d } = await desk({ grant: 'requires_approval', waive: () => ({ bill_id: T7, pending: { alert_id: 'A1' } }) });
+    const { d, command } = await desk({ grant: 'requires_approval', waive: () => ({ bill_id: T7, pending: { alert_id: 'A1' } }) });
+    const mine = d.myRequests!.bind(d);
+    // the hub's row has no table code
+    d.myRequests = async () => {
+      const r = await mine();
+      return r.ok && command.mock.calls.length > 0 ? { ...r, data: [{ alert_id: 'A1', kind: 'close_without_buyer_id', raised_at: clock, text: '— · Close without buyer ID · Usman' }] } : r;
+    };
     await open('T7');
     await cashExact();
     await paid();
@@ -156,6 +162,8 @@ describe('[05 v1.0.114 BD-1] the buyer\'s details before the money', () => {
     await flush(10);
     expect(sheet()).toBe('Buyer details');
     expect(sent(d, 'AddPayment')).toHaveLength(0);
+    // 08e QA P9-68: the waiting row names the bill
+    expect($('[data-mine]')?.textContent).toMatch(/T7 · Close without buyer ID/);
   });
 
   it('typed on T7, another bill opened: T7\'s entry is dropped and never goes with the other', async () => {

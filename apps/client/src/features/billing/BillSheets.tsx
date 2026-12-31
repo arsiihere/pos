@@ -604,7 +604,8 @@ export function BuyerSheet({
   /** the type codes of a `BUYER_ID_REQUIRED` refusal's `details.accepted_types` (else the bill's block's) */
   accepted?: readonly string[] | null;
   onUse: (buyer: BuyerEntry) => void;
-  onWaived: (r: BuyerOutcome) => void;
+  /** `alert_id` with `pending`: the request just sent */
+  onWaived: (r: BuyerOutcome, alert_id?: string) => void;
   onClose: () => void;
 }) {
   const shell = useShell();
@@ -658,7 +659,7 @@ export function BuyerSheet({
     const r = answer.data;
     if ('pending' in r) {
       setLocal({ alert_id: r.pending.alert_id, line: t('billing.buyer.waiting_line'), seq: bill.as_of_seq, done: false });
-      onWaived('pending');
+      onWaived('pending', r.pending.alert_id);
       return;
     }
     onWaived('reason' in r && r.reason === 'not_required' ? 'not_required' : 'waived');

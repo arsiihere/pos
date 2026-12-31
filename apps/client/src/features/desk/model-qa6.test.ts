@@ -41,7 +41,7 @@ describe('[05 v1.0.58 QA6-20] stableOrder', () => {
   });
 });
 
-import { bestMatch } from './model';
+import { bestMatch, searchRows } from './model';
 describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match across tabs', () => {
   const o = (identifier: string) => ({ identifier });
   it('an exact name wins on either tab', () => {
@@ -56,6 +56,29 @@ describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match acr
     expect(bestMatch('1', [], [o('#14')], 'pay')).toBeNull();
     expect(bestMatch('1', [], [], 'pay')).toBeNull();
     expect(bestMatch('', [o('#1')], [], 'pay')).toBeNull();
+  });
+  it('[08e QA P9-66] today\'s token 3 and a carried 3 in one tab: Enter opens neither, both stand on top of the list; one alone opens as before', () => {
+    const now = o('#3');
+    const old = o('#3 2027-03-07');
+    expect(bestMatch('3', [old, now], [], 'pay')).toBeNull();
+    expect(bestMatch('token 3', [now, old], [], 'pay')).toBeNull();
+    expect(bestMatch('3', [], [now, old], 'paid')).toBeNull();
+    expect(bestMatch('d1', [o('DELIVERY D1'), o('DELIVERY D1 2027-03-07')], [], 'pay')).toBeNull();
+    expect(bestMatch('3', [old], [], 'pay')).toEqual({ tab: 'pay', row: old });
+    expect(bestMatch('3', [o('#13'), now], [], 'pay')).toEqual({ tab: 'pay', row: now });
+    expect(bestMatch('3', [], [now, { ...now }], 'paid')).toEqual({ tab: 'paid', row: now }); // two bills of one token: as before
+    // two carried ones, of two dates or of a day that began twice on one date
+    expect(bestMatch('3', [old, o('#3 2027-03-06')], [], 'pay')).toBeNull();
+    expect(bestMatch('3', [old, { ...old }], [], 'pay')).toBeNull();
+    // the number with its day, as the list shows it, still opens that one
+    for (const q of ['3 · 7 Mar', '3 7 mar', 'Token 3 · 7 Mar']) {
+      expect(bestMatch(q, [now, old, o('#3 2027-03-06')], [], 'pay'), q).toEqual({ tab: 'pay', row: old });
+      expect(searchRows([now, old].map((r) => ({ ...r, order_type: 'takeaway', place_name: null, phone_last4: null }) as unknown as DeskRow), q).hits.map((r) => r.identifier), q).toEqual([old.identifier]);
+    }
+    const d1 = o('DELIVERY D1 2027-03-07');
+    expect(bestMatch('D1 · 7 Mar', [o('DELIVERY D1'), d1], [], 'pay')).toEqual({ tab: 'pay', row: d1 });
+    const rail = ['#13', '#3 2027-03-07', '#30', '#3'].map((identifier) => ({ identifier, order_type: 'takeaway', place_name: null, phone_last4: null }) as unknown as DeskRow);
+    expect(searchRows(rail, '3').hits.map((r) => r.identifier)).toEqual(['#3 2027-03-07', '#3', '#13', '#30']);
   });
   it('[05 v1.0.68 QA11-1 (R11-1)] a paid bill by its WHOLE receipt number; a part of it opens nothing', () => {
     const paid = { identifier: '#3', invoices: [{ invoice_ref: 'QAS000009', fiscal_number: null }] };

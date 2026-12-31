@@ -1,6 +1,7 @@
 import { lineShareOf, summarizeView, type BillSummary, type LineShare } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { withShortDate } from '../../i18n/token-label';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -155,6 +156,13 @@ export const isLongId = (identifier: string) => identifier.includes('+');
 
 const digits = (s: string) => s.replace(/\D/g, '');
 
+/** the day the hub writes behind a carried token or delivery: "#3 2027-03-07" (05 v1.0.114 TR-1) */
+const EARLIER_DAY = /\s+\d{4}-\d{2}-\d{2}$/;
+
+/** ⚠️ 08e QA P9-66: the typed text is a carried bill's name with its day, as the list shows it: "3 · 7 Mar", "token 3 7 mar", "D1 · 7 Mar" */
+const bare = (s: string) => s.toLowerCase().replace(/^(token|tok|ٹوکن|delivery|ڈیلیوری)\s*/, '').replace(/[\s·#]+/g, '');
+const saysDay = (identifier: string, q: string): boolean => EARLIER_DAY.test(identifier) && !/^\s*\d+\s*$/.test(q) && bare(withShortDate(identifier)) === bare(q.trim());
+
 /** DU-3: the search over the rail rows — identifier / place (contains, frame DeskSearch: "7" finds T7, LEA 4471, 57; case- and space-insensitive), else ≥ 4 digits
  *  matching no identifier look at `phone_last4` (last 4, 03xx…, +92… all end in the same 4). */
 export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow[]; phone: string | null } {
@@ -168,13 +176,18 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   if (word !== null) return { hits: rows.filter((r) => r.order_type !== 'dine_in' && r.order_type !== 'parking' && r.identifier.replace(/^#/, '').split(' ')[0] === query), phone: null };
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
+    if (saysDay(r.identifier, q)) return true;
     const id = norm(r.identifier);
     // ⚠️ 05 v1.0.81 QA21-3: the customer name the row shows ("Hamza" finds Token 4 · Hamza); a name is letters only
     const named = /\p{L}/u.test(query) && r.who_name != null && r.who_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(query) || norm(r.who_name!).startsWith(query));
     return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query)) || named;
   });
-  // exact identifier first, then the rest in rail order
-  byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
+  // exact identifier first (a carried token's number with its day too: 08e QA P9-66), then the rest in rail order
+  const first = (r: DeskRow) => {
+    const id = norm(r.identifier.replace(EARLIER_DAY, ''));
+    return id === query || id.replace(/^t/, '') === query || id.replace(/^#/, '') === query;
+  };
+  byId.sort((a, b) => Number(first(b)) - Number(first(a)));
   const d = digits(q);
   // ⚠️ 05 v1.0.70 QA12-5: a phone-shaped query only — a bill number's digits ("QAS000001") are not a phone
   if (byId.length === 0 && d.length >= 4 && /^[\d\s+()-]+$/.test(q.trim())) {
@@ -212,8 +225,27 @@ export function bestMatch<O extends { identifier: string }, P extends { identifi
     return n === want || n.replace(/^t(?=\d)/, '') === want;
   };
   const billNo = (r: P) => (r.invoices ?? []).some((x) => x.invoice_ref.toLowerCase() === want || (x.fiscal_number != null && x.fiscal_number.toLowerCase().replace(/\s+/g, '') === want));
+  // ⚠️ 08e QA P9-66: today's token 3 and a carried "3 · 7 Mar" are both "3" to the cashier, and two customers: Enter picks neither
+  const twoDays = (rows: ReadonlyArray<{ identifier: string }>) => {
+    const ids = [...new Set(rows.filter((r) => exact(r.identifier)).map((r) => r.identifier))];
+    return ids.some((a) => EARLIER_DAY.test(a) && ids.some((b) => a !== b && a.replace(EARLIER_DAY, '') === b.replace(EARLIER_DAY, '')));
+  };
+  // the number with its day, as the list shows it ("3 · 7 Mar"), is that bill
+  const dated = (rows: ReadonlyArray<{ identifier: string }>) => rows.filter((r) => saysDay(r.identifier, q));
+  const od = dated(open);
+  const pd = dated(paid);
+  if (od.length + pd.length > 0) {
+    const inPay = tab === 'pay' ? od.length > 0 : pd.length === 0;
+    if (inPay) return od.length === 1 ? { tab: 'pay', row: od[0] as O } : null;
+    return new Set(pd.map((r) => r.identifier)).size === 1 ? { tab: 'paid', row: pd[0] as P } : null;
+  }
+  // two open bills written the same (a day that began twice on one date) are two customers as well
+  const openHere = open.filter((r) => exact(r.identifier)).map((r) => r.identifier.replace(EARLIER_DAY, ''));
+  if (tab === 'pay' && new Set(openHere).size < openHere.length) return null;
+  if (twoDays(tab === 'pay' ? open : paid)) return null;
   const o = open.find((r) => exact(r.identifier));
   const p = paid.find((r) => exact(r.identifier)) ?? paid.find(billNo);
+  if ((tab === 'pay' ? o : p) === undefined && twoDays(tab === 'pay' ? paid : open)) return null;
   if (tab === 'pay' && o !== undefined) return { tab: 'pay', row: o };
   if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
   if (o !== undefined) return { tab: 'pay', row: o };
