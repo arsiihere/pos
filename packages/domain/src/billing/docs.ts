@@ -1365,6 +1365,19 @@ function deliveryLines(
   return [...(riders.length === 0 ? [] : [...section('RIDERS'), ...riders]), ...(door.length === 0 ? [] : [...section('DOOR PAYMENTS'), ...door]), ...(open.length === 0 ? [] : [...section('DELIVERY OPEN'), ...open])];
 }
 
+/**
+ * ⚠️ 05 v1.0.119 CD-1 (QA R-85): the card differences of the close, for the paper and the closed day on the screen: each method whose
+ * typed total differs. The slip total is ours + the difference, so a typed refunds line (R3-28a) is in it. None on Today so far.
+ */
+export function cardSlipDifferences(report: Pick<ReportDocInput, 'kind' | 'card_methods'>): Array<{ mode_id: string; name: string; slip_minor: number; ours_minor: number; difference_minor: number }> {
+  if (report.kind !== 'z') return [];
+  return (report.card_methods ?? []).flatMap((c) =>
+    c.typed_total_minor === null || c.difference_minor === null || c.difference_minor === 0
+      ? []
+      : [{ mode_id: c.mode_id, name: c.name, slip_minor: c.pos_total_minor + c.difference_minor, ours_minor: c.pos_total_minor, difference_minor: c.difference_minor }],
+  );
+}
+
 export function buildReportDoc(
   report: ReportDocInput,
   staff_names: Readonly<Record<string, string>>,
@@ -1445,6 +1458,19 @@ export function buildReportDoc(
     ...report.carried_forward.flatMap((c) => row(`Carried forward ${slipMethodName(c.mode_name)} ${name(c.staff_id)}`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
+    // ⚠️ 05 v1.0.119 CD-1 (QA R-85): beside the money, in no sum; no difference = no line
+    ...((list) =>
+      list.length === 0
+        ? []
+        : [
+            ...section('CARD SLIP'),
+            ...list.flatMap((c) => [
+              ...(list.length === 1 ? [] : [{ text: slipMethodName(c.name) }]),
+              ...row('Slip total', m(c.slip_minor)),
+              ...row('Our total', m(c.ours_minor)),
+              ...row(c.difference_minor < 0 ? 'Short' : 'Extra', m(Math.abs(c.difference_minor))),
+            ]),
+          ])(cardSlipDifferences(report)),
     ...section('TAKINGS BY TAKER'),
     // ⚠️ 05 v1.0.71 QA13-20: "Ali" = what he took in, "Ali (cash back)" = what he paid out (his drawer); Σ = the net
     ...report.takings_by_taker.flatMap((t) =>

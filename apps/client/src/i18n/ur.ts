@@ -7067,6 +7067,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.credits': 'کریڈٹ نوٹ · {count}',
   'billing.report.full_refunds': 'پوری رقم واپس · {count}',
   'billing.report.payments': 'طریقے کے حساب سے ادائیگیاں',
+  'billing.report.card_slip': 'کارڈ کی سلپ', // ⚠️ 05 v1.0.119 CD-1
   'billing.report.mode_in': '{mode} · آئے',
   'billing.report.mode_back': '{mode} · واپس دیے',
   'billing.report.mode_change': '{mode} کے کھلے پیسے واپس دیے · ”آئے“ میں سے پہلے ہی نکلے ہوئے ہیں (جمع نہیں کیے)',

@@ -5897,6 +5897,7 @@ export const en = {
   'billing.report.returns_by': 'approved by {name} · {count}',
   'billing.report.returns_approved': 'approved by {names}',
   'billing.report.payments': 'Payments by mode',
+  'billing.report.card_slip': 'Card slip', // ⚠️ 05 v1.0.119 CD-1
   'billing.report.mode_in': '{mode} · in',
   'billing.report.mode_back': '{mode} · back',
   'billing.report.mode_change': '{mode} change given · already out of “in” (not added)', // ⚠️ 05 v1.0.73 QA15-17: a memo, never a line that adds

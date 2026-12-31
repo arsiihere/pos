@@ -5,7 +5,7 @@ import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
 import { riderLineText, riderMoneyLines } from './rider-lines';
 import { defaultBillingSettings } from '@pos/events';
-import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown, RETURN_REASONS } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ, cardSlipDifferences, currencyExponent, reportRoundingShown, RETURN_REASONS } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -14,6 +14,7 @@ import { timeText } from '../alerts/labels';
 import { Ico } from '../alerts/ui';
 import { dayText, shortDayText } from '../audit/days';
 import { billText } from '../audit/labels';
+import { dt } from '../desk/i18n';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
@@ -378,6 +379,7 @@ function Card({ title, icon, children }: { title: string; icon: 'bill' | 'cash' 
 export function ReportBody({ report: r, names, offset, retry }: { report: ReportDocInput; names: Record<string, string>; offset: number; retry: { busy: boolean; run: () => void } | null }) {
   const code = r.currency_code;
   const amt = (m: number) => wholeAmount(m, code);
+  const cardSlip = cardSlipDifferences(r);
   const neg = (m: number) => (m === 0 ? amt(0) : `−${amt(m)}`); // ⚠️ R5-46: one minus sign
   const name = (id: string | null) => (id === null ? '—' : (names[id] ?? '—'));
   const discountLabel = useDiscountLabels(code);
@@ -502,6 +504,21 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row key={`c${i}`} cls="ind" k={`${seedName(x.mode_name)} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
             ))}
           </Card>
+          {/* ⚠️ 05 v1.0.119 CD-1 (QA R-85): a card difference of the close, in the words of Close the day; in no sum, absent when none */}
+          {cardSlip.length > 0 && (
+            <div data-card-slip="">
+              <Card title={t('billing.report.card_slip')} icon="card">
+                {cardSlip.map((c) => (
+                  <Fragment key={c.mode_id}>
+                    {cardSlip.length > 1 && <Row k={seedName(c.name)} v="" />}
+                    <Row k={t('billing.card_check.typed')} v={amt(c.slip_minor)} />
+                    <Row k={t('billing.card_check.pos')} v={amt(c.ours_minor)} />
+                    <Row cls="b" k={dt(c.difference_minor < 0 ? 'shift.short' : 'shift.over')} v={amt(Math.abs(c.difference_minor))} />
+                  </Fragment>
+                ))}
+              </Card>
+            </div>
+          )}
           <Card title={t('billing.report.shifts')} icon="cash">
             {r.shifts.map((s, i) => {
               const state: { key: MessageKey; tone: string } | { text: string; tone: string } = s.skipped
