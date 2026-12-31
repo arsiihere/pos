@@ -202,7 +202,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 04:53, commit under test 44c7db397. open: A 5 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER: the switch part 3b is in: with the rider app off Close the day, Money trail, the activity log, Devices and the pairing page are main's, and Customers is gone. R-68: on a phone 'Matches' and 'Short' now stand beside Save, no longer under it (main's spec 05 v1.0.90 QA25-11). QA: not in your kit yet, go on as you are. LEAD: still waiting for the APK, R-81, R-78 and R-80.
+Kit at 2026-12-31 05:25, commit under test 44c7db397. open: A 5 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER: the switch part 3b is in: with the rider app off Close the day, Money trail, the activity log, Devices and the pairing page are main's, and Customers is gone. R-68: on a phone 'Matches' and 'Short' now stand beside Save, no longer under it (main's spec 05 v1.0.90 QA25-11). QA: not in your kit yet, go on as you are. LEAD: still waiting for the APK, R-81, R-78 and R-80.
 
 ### Open
 
