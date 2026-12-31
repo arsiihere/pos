@@ -875,8 +875,9 @@
 [dir=rtl] .dl-bag__t em{line-height:1.7}
 [dir=rtl] .dl-who small.dl-nm{line-height:1.9;padding-block:3px}
 [dir=rtl] .dl-who .dl-addr{font-family:var(--font-sans);line-height:1.4;padding-block-end:2px}
-/* …upright, the top bar has room for the board's mark only (the tab says "Delivery"); who has the alerts stands in the person menu */
-@media (orientation:portrait) and (min-width:761px) and (max-width:1000px){.pu.staff:has(.dl-s--board,.dl-s--map) .top .tk-ctx__ic+div{display:none}}
+/* …upright with up to three tabs, the top bar has room for the board's mark only (the tab says "Delivery"); with four or more its name
+   stands above the tabs (08e QA P9-50, staff-02-additions.css); who has the alerts stands in the person menu */
+@media (orientation:portrait) and (min-width:761px) and (max-width:1000px){.pu.staff:has(.dl-s--board,.dl-s--map) .top:not(:has(.tabs-top > :nth-child(4))) .tk-ctx__ic+div{display:none}}
 [dir=rtl] .dl-g__h b{line-height:1.8;padding-block:4px 7px}
 /* …there on the menu's light ground: the bar's pale words would not be read (also on the Pass) */
 .pu.staff .tk-pop__alerts :is(.bind,.bind b,.bind .num){color:var(--ink)}

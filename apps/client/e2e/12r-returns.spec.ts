@@ -535,7 +535,7 @@ for (const lang of ['en', 'ur'] as const)
         await info.attach(`12r-r60-${width}-${lang}-${info.project.name}`, { body: pic, contentType: 'image/png' });
         expect(bad, `${width} ${lang}`).toEqual([]);
       }
-      await m.page.getByRole('button', { name: lang === 'en' ? 'Carry to tomorrow' : 'کل پر منتقل' }).last().click();
+      await m.page.getByRole('button', { name: lang === 'en' ? 'Carry to tomorrow' : 'اگلے دن میں منتقل' }).last().click();
       await whole(m.page, '.dk-root .tk-dlg', 'day');
 
     } finally {
