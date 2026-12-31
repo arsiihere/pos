@@ -11,6 +11,7 @@ import { VoidFacts } from '../voids/VoidFacts';
 import { day } from '../suppliers/format';
 import { GiveBackMethod, RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
+import { billLabel } from '../../i18n/token-label';
 
 // 01d §8.1, §6.2 (D01–D03, B02–B04; frames Answer, AnswerAccept, AnswerDone, AnswerPortrait, AnswerKiosk,
 // Pin*, AnswerReadOnly, AnswerInformed, AnswerOffline, AnswerOwn, AnswerTaken).
@@ -583,7 +584,7 @@ export function NoticeSheet({ row, utcOffsetMs, sheet, onClose }: { row: RowLike
           {(d?.lines ?? []).map((l, i) => (
             <div key={`l${i}`} className="fact fact--line">
               <span>
-                <bdi>{l.name}</bdi>
+                <bdi>{row.kind === 'station_not_started' ? (billLabel(l.name) ?? l.name) : l.name}</bdi>
               </span>
               <b className="num">×{l.quantity}</b>
             </div>

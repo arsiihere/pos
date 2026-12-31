@@ -51,6 +51,9 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
     expect(withShortDate('T7')).toBe('T7');
     expect(shownId('#2 2026-12-11')).toBe('2 · 11 Dec');
     expect(shownId('#2')).toBe('2');
+    // 08e QA P9-65: with what the notice names behind it (an item, the customer)
+    expect(billLabel('#2 8 Mar · Chicken tikka')).toBe('Token 2 · 8 Mar · Chicken tikka');
+    expect(billLabel('#2 · Ali')).toBe('Token 2 · Ali');
   });
 });
 

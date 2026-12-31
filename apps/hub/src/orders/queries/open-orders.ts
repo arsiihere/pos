@@ -1,3 +1,4 @@
+import { rootPlacedAtSql } from '../../kds/token-date.js';
 import { rootOrderIdOf } from '../root-order.js';
 import { DomainError } from '@pos/domain';
 import { sentHeldReady } from './seating-orders.js';
@@ -60,12 +61,13 @@ export interface OpenOrderRow {
   unpaid_handover_approved_due_minor: number | null;
   unpaid_handover_pending: number;
   ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
+  root_placed_at: number; // ⚠️ 02b v1.0.75 TR-1 (QA P9-70): when its token began
 }
 
 const COLS = `o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type,
        o.order_note, o.placed_by, o.placed_at, o.follow_up, o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
        o.customer_name, o.phone, o.billed_at, o.held, o.bill_key, o.pickup_at_ms, o.pickup_boosted, o.ready_at_ms,
-       o.unpaid_handover_approved_at, o.unpaid_handover_approved_due_minor,
+       o.unpaid_handover_approved_at, o.unpaid_handover_approved_due_minor, ${rootPlacedAtSql('o')} AS root_placed_at,
        -- ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open request holds the bill (01d alerts_open_dedupe)
        (o.bill_key IS NOT NULL AND EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'hand_over_unpaid' AND a.state = 'open'
                                              AND a.dedupe_key = 'hand_over_unpaid:bill:' || o.bill_key)) AS unpaid_handover_pending`;
@@ -249,7 +251,8 @@ export function openOrdersBody(
   // ⚠️ 02b v1.0.28 QR2-3 (owner 2026-11-28 QA-R2, BUG-10; DC-2): an order placed before the open day began was carried
   // over a close — also when the day reopened on the same date (§3.11) — and keeps its date until handed over
   const openedAt = today === null ? null : day!.opened_at;
-  const fromDate = (r: { business_date: string; placed_at: number }) => (r.business_date === today && r.placed_at >= openedAt! ? null : r.business_date);
+  // ⚠️ 02b v1.0.75 TR-1 (QA P9-70): by its token's first order, so an addition made today to a carried token is carried too
+  const fromDate = (r: { business_date: string; root_placed_at: number }) => (r.business_date === today && r.root_placed_at >= openedAt! ? null : r.business_date);
   const out: OpenOrder[] = [];
   const config = branchConfig(); // ⚠️ 05 v1.0.88 QA24-14: the stations (memory)
   const billOf = new Map<string, OpenOrderRow>(); // takeaway / parking rows listed

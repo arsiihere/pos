@@ -415,6 +415,22 @@ describe('[02b v1.0.29 owner 2026-11-28 QA-R2] manager card names who asked and 
     expect(JSON.parse(raisedOf(b).details_json)).toMatchObject({ identifier: '#2' });
   });
 
+  it('[03b v1.0.54 TR-1; QA P9-65] the request of a carried token names its day, also for an addition made today', async () => {
+    const { sara } = await start();
+    const old = takeaway();
+    const date = hub.deps.db.prepare('SELECT business_date FROM orders WHERE order_id = ?').pluck().get(old) as string;
+    append(hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    hub.clock.advance(60_000);
+    openDay(hub);
+    hub.clock.advance(60_000);
+    const [, m, d] = date.split('-').map(Number) as [number, number, number];
+    const day = `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]}`;
+    const added = takeaway(undefined, { adds_to_order_id: old });
+    hub.deps.db.prepare('UPDATE orders SET billed_at = 1 WHERE order_id = ?').run(old); // only today's addition is left to pay
+    const a = (await ask(sara, added)).result!.alert_id as string;
+    expect(JSON.parse(raisedOf(a).details_json)).toMatchObject({ identifier: `#1 ${day}` });
+  });
+
   it('#106 (BUG-27): an open request on the bill → every row of that bill has unpaid_handover_pending, for any counter; closed → false; same statement count', async () => {
     const { ali, sara } = await start();
     const root = takeaway();

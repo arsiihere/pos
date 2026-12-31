@@ -5,6 +5,8 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { defineAlertKind } from '../alerts/kinds.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { identifierText } from '../voids/identifier.js';
+import { rootPlacedAtSql, tokenDate } from '../kds/token-date.js';
 
 // 03a §6.4: the three kinds 03a registers, at module load (index.ts imports this file statically, so the kinds exist
 // before boot replays the `alerts` projection, 01d §3.5 / P-8). §3.8 slip_warning, §3.10 station_overload, AD-8
@@ -62,6 +64,16 @@ export function dayCutoff(state: EngineState): number {
   if (day === null) return 0;
   return day.closed_at ?? day.opened_at;
 }
+type IdentRow = { car: string } | { token: number; business_date: string; root_placed_at: number };
+/**
+ * ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): a carried token names its day ("#2 8 Mar"), as the Pass and the ready call do. Once
+ * the day is closed its tokens are an earlier day's: a notice raised between the close and the next start stays open.
+ */
+function identOf(state: EngineState, r: IdentRow): string {
+  if ('car' in r) return r.car;
+  const closed = state.business_day !== null && state.business_day.closed_at !== null;
+  return identifierText({ kind: 'token', token: r.token, date: closed ? r.business_date : tokenDate(state, r) });
+}
 export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string>; dayClosed: Set<string>; idents: Map<string, string> } {
   const rows = db
     .prepare(
@@ -70,8 +82,10 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
               json_extract(payload, '$.category_id') AS category_id,
               (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
               (SELECT CASE WHEN o.day_closed_at IS NOT NULL THEN -1 ELSE o.placed_at END FROM orders o WHERE o.order_id = events.stream_id) AS placed_at,
-              (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL THEN '#' || o.token
-                           WHEN o.order_type = 'parking' THEN o.car_number END FROM orders o WHERE o.order_id = events.stream_id) AS ident
+              (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL
+                           THEN json_object('token', o.token, 'business_date', o.business_date, 'root_placed_at', ${rootPlacedAtSql('o')})
+                           WHEN o.order_type = 'parking' AND o.car_number <> '' THEN json_object('car', o.car_number) END
+                 FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
        WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
        ORDER BY seq`,
@@ -95,7 +109,7 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
   for (const r of rows) {
     if (r.billed_at !== null) billed.add(r.stream_id);
     if (r.placed_at !== null && r.placed_at < cutoff) dayClosed.add(r.stream_id);
-    if (r.ident !== null && r.ident !== '') idents.set(r.stream_id, r.ident);
+    if (r.ident !== null && !idents.has(r.stream_id)) idents.set(r.stream_id, identOf(state, JSON.parse(r.ident) as IdentRow));
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
   }

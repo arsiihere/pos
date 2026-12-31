@@ -26,15 +26,20 @@ export function shortDate(iso: string): string {
 const ISO_DAY = / (\d{4}-\d{2}-\d{2})$/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** the kitchen's form of a carried token or delivery: "#12 10 Nov", "D12 10 Nov" */
-const KITCHEN_DAY = new RegExp(`^(#\\d+|D\\d+) (\\d{1,2}) (${MONTHS.join('|')})$`);
+const KITCHEN_DAY = new RegExp(`^(#\\d+|D\\d+) (\\d{1,2}) (${MONTHS.join('|')})(?= · |$)`);
 
 /** ⚠️ 05 v1.0.84 QA22-10: an identifier's earlier-day date as a person reads it — "#7 2026-11-30" → "#7 · 30 Nov" (the
  *  screens that show the hub's identifier as it is: the bill, its sheets, open bills, the day close, the counter rail). */
 export function withShortDate(identifier: string): string {
   // ⚠️ 08e QA P9-64: the kitchen's own form "#2 7 Mar" (03b §3.1, Ready to serve): the two numbers must not read as one
   const short = KITCHEN_DAY.exec(identifier);
-  if (short !== null) return `${short[1]!} · ${fill(t('audit.date_short'), { d: short[2]!, month: t('alerts.months').split(',')[MONTHS.indexOf(short[3]!)] ?? '' })}`;
+  if (short !== null) return `${short[1]!} · ${fill(t('audit.date_short'), { d: short[2]!, month: t('alerts.months').split(',')[MONTHS.indexOf(short[3]!)] ?? '' })}${identifier.slice(short[0].length)}`;
   return identifier.replace(ISO_DAY, (_all, iso: string) => ` · ${shortDate(iso)}`);
+}
+
+/** ⚠️ 08e QA P9-72: `withShortDate` with the English month, whatever the screen's language: a cashier types "2 · 8 Mar" on an Urdu desk too */
+export function withEnglishDate(identifier: string): string {
+  return identifier.replace(ISO_DAY, (_all, iso: string) => ` · ${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`);
 }
 
 /** The hub's bill identifier as a person reads it: "#7" → "Token 7", "#7 2026-11-30" → "Token 7 · 30 Nov" (⚠️ 05 v1.0.84

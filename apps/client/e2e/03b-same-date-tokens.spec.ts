@@ -145,6 +145,13 @@ test('[02b v1.0.75, 03b v1.0.54 TR-1; QA P9-57] two Token 1s of one date stay ap
   await oldCard.locator('.pc__f .btn--ready').click();
   await expect(counter.locator('.abns .abn', { hasText: 'Bag ready' })).toContainText(new RegExp(`Token ${dated.source}`), { timeout: 15_000 });
   await counter.screenshot({ path: test.info().outputPath('carried-call.png') });
+  // ⚠️ QA P9-70: its first order handed over, today's addition is what is left: still the carried token, with its day
+  await new Api(g, 'imran', g.imranPhone).command(request, 'MarkServed', { lines: [{ order_id: old.order_id, order_item_ids: lines.filter((l) => l.order_id === old.order_id).map((l) => l.id) }] });
+  await expect.poll(() => served(old.order_id)).toBe(1);
+  await expect(counter.locator('.tk-qr', { hasText: 'Garlic Naan' })).toHaveCount(1, { timeout: 20_000 });
+  await expect(counter.locator('.tk-qr', { hasText: 'Garlic Naan' })).not.toContainText('Chicken Handi');
+  await expect(oldRow, 'under From earlier days, with its date').toHaveCount(1);
+  await expect(oldRow).toContainText(dated);
   await oldRow.click();
   await counter.locator('section.tk-drawer').getByRole('button', { name: /^Hand over all/ }).click();
   await expect(counter.locator('.tk-toast--ok')).toContainText(dated);

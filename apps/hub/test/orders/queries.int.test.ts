@@ -417,6 +417,13 @@ describe('open-orders (§6.16)', () => {
     hub.deps.db.prepare("UPDATE orders SET billed_at = 1 WHERE order_id = 'OLD'").run(); // paid, waiting to be handed over
     const rows = (await query<Open>(signIn(CASHIER), 'open-orders')).data.orders;
     expect(Object.fromEntries(rows.map((o) => [o.order_id, o.root_order_id]))).toEqual({ OLD: 'OLD', NEW: 'NEW', OLDADD: 'OLD', ADDADD: 'OLD', CAR: null });
+    // ⚠️ QA P9-70: an addition made today is of the carried token's day, also when it is the only one left
+    const dates = (xs: Open['orders']) => Object.fromEntries(xs.map((o) => [o.order_id, o.from_date]));
+    const old = day.business_date;
+    expect(dates(rows)).toEqual({ OLD: old, NEW: null, OLDADD: old, ADDADD: old, CAR: null });
+    hub.deps.db.prepare("UPDATE order_lines SET served_at = 1 WHERE order_id = 'OLD'").run(); // handed over: it leaves the list
+    const left = (await query<Open>(signIn(CASHIER), 'open-orders')).data.orders;
+    expect(dates(left)).toEqual({ NEW: null, OLDADD: old, ADDADD: old, CAR: null });
   });
 
   it('[02b §6.16 R2] an order with no engine lines (only no-station / ready / zone-served lines) is never in the abandoned list', async () => {
