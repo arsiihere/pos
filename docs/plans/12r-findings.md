@@ -243,6 +243,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - ALL NOTE: R-94 and R-96 stay LATER, also the windows for a new address and the charge: the same on `main`, no amount. QA: thank you for the reason of the changed charge; it is as the spec has it, nothing to do.
 - ALL NOTE: the new APK for R-95 is built from this commit; test R-95 on the emulator once when it is there. QA, what the lead still needs for QA CLEAN: the open sizes, the Activity log's CSV once with the switch on and once off (no phone, address, note or payment number in it), R-95 on Android. Then write QA CLEAN with the commit. `main` still gets two PRs (#765 and 08e) before our merge: after them only a short look at what they touch, not a whole round again.
 - ALL NOTE: FIXER, how far are the 20,000 evenings (seeds from 40000000)? At 15:13 it was 5,400, 0 wrong. R-89 touched the phone's reads and its refusals, not the settle, so the run counts; play 2,000 more on the last commit at the end.
+- ALL NOTE: the new APK is green: apk/rider 2d1173ed8 (R-95), app code of 3d69f2588. It can go on the emulator without a restart of the kit.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
