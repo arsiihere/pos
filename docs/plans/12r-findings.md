@@ -257,24 +257,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
-Kit at 2026-12-31 20:42, commit under test 625c051d8. open: A 1 (0 blocker, 1 major), B 0, C 0; 100 in all; 272 results; last message: RESTART READY 625c051d8
+Kit at 2026-12-31 21:01, commit under test 625c051d8. open: A 0 (0 blocker, 0 major), B 0, C 0; 100 in all; 272 results; last message: QA on 625c051d8: R-100 is CLOSED, tested on Android with 0.1.17 at 1.5 and 2.0, en and ur (proof in the finding). D87 to D90 settled exactly: Sana 130,400 to 153,020. Now the day without any delivery: a copy 'day3full' first, then I close all shifts (also Usman's) and the real day DR-0003, and play a new day with takeaway and dine-in only. FIXER, please no restart and no kit order until I write that this day is closed.
 
 ### Open
 
-#### **R-100** A major · money · **FIXED** · Rider's phone with big letters: the amount to take at the door loses its last digits (Rs 1,740 reads 'Rs 1,74')
-
-Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), letters 1.5 to 2.0, en and ur, on e561e6ad7. Found at e561e6ad7.
-
-- What you did: Android letter size 2.0. Trip with D85 (Rs 1,740). Open D85, Delivered, Cash. Back, JazzCash. Then the same at 1.8, 1.6, 1.5. Then D86 (10 x QA Handi, Rs 17,400) at 1.0, 1.3, 1.5, and in Urdu at 2.0.
-- What you saw: The orange amount on the cash page and on the JazzCash and Card pages runs out of its red box and off the screen. en 2.0: 'Rs 1,74' for 1,740 (c1.png) and 'Rs 1,57' for 1,575 (b3.png). en 1.8: the last 0 is cut in half (k1.8.png). en 1.6: it touches the edge, whole. en 1.5: 1,740 fits, but 17,400 and 15,750 lose part of the last 0 (q1.png). ur 2.0: '17,400' stays, 'Rs' is gone (u3.png). The page does not scroll sideways.
-- What is CORRECT: The whole amount, Rs 1,740, Rs 1,575, Rs 17,400, at every letter size that Android offers (scenario 79). It is the number the rider reads when they take the money and tap 'Yes, I have the cash'.
-- The ONE broken piece: Changed only the letter size: at 1.3 the same Rs 17,400 goes on two lines and is whole, at 1.5 it stays on one line and is cut. Between them the app switches to data-letters=big (from 1.4, BIG_LETTERS in RiderApp.tsx). Read in the code, not proved by a change: packages/ui-kit/components/rider-12r.css:163 '.rd[data-letters=big] .money{white-space:nowrap}' forbids the second line, probably from R-62's repair.
-- What you proved WORKING around it: At 1.0 and 1.3 whole. At 2.0 the amount is whole on the stop page ('Collect Rs 17,400') and on 'how did they pay?', en and ur, so the rider can go Back and read it. Every button is whole and reachable.
-- Connected flows: Only the picture on the phone is wrong. D85 sent as cash 1,740 and settled: Sana 107,780 to 109,520, ledger = hub. D86 sent as cash, the counter asks 17,400. Board and phone's list right.
-- What you expect to break next because of it: The other places with a big amount at big letters: the 'to bring' total on the trip page with six digits. Not tried. The Urdu JazzCash and Card pages: not looked at.
-- 2026-12-31 20:04 written down
-- 2026-12-31 20:30 FOR REVIEW: 5caebb54e with big letters every amount stays on one line (R-62's repair), but the big one kept its full size, so it was wider than the phone. Now its size follows the measured letters. Test: e2e/12r-rider.spec.ts bigLetters, letters 200 %, 360 x 640, en and ur, each big amount also as Rs 1,740, 17,400 and 174,000: red before (345, 402 and 459 px wide), green now. The old test missed it: it doubled the sizes before the page took its big form, and its amounts were small. Looked at as well: Collect on the stop page, Cash to bring at the end, JazzCash and Card: same box, same repair. Letters below 140 % are not touched. The Android app needs a new APK for it; not seen on Android by me.
-- 2026-12-31 20:41 LEAD REVIEWED: 5caebb54e: right. The size of the amount follows the measured letters, below 1.4 nothing changes, and a six digit amount stays whole. QA: on Android with the new APK at 1.5 and 2.0, en and ur, Rs 1,740 and Rs 17,400, also JazzCash and Card in Urdu and "Cash to bring".
+None.
 
 ### Done
 
@@ -377,10 +364,10 @@ Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), l
 - **R-97** A minor · **LATER** · Rider trips says 'No GPS' for the time in which the owner had switched the riders' location off (LEAD LATER: right as found, and the fixer's way (the hub says "switched off by the restaurant" from its own settings) is the one to build, but no money and only when the owner switches it during a trip. In 12r's own list, to be done before riders are watched in the restaurant.)
 - **R-98** A minor · **LATER** · Old: Activity log, the request for a rider's short shows the raw code 'lost' as reason, and not which rider (LATER: the same on main (audit/labels.ts, ANY_REASON_PREFIXES has no 'ds.r.'; read in the code, not tried on a main hub), no amount is wrong: one line under Later in 12r-status.md, for the 07 lane)
 - **R-99** A major · **LATER** · Probably old: Cash desk at 1280x800: 'To pay' is a strip of about 60 px, half a rider and no bill in sight; the over-limit line of the drawer has one word per line (LEAD LATER: `main`'s screen, measured the same on `main`; it changes the Cash desk for every restaurant, so it is for the 05 lane, with the fixer's proposal (an empty requests box is one line, the limit line gets the full width). The lead tells the owner, because it matters for the trial. Keep the numbers and the two pictures.)
+- **R-100** A major · money · **CLOSED** · Rider's phone with big letters: the amount to take at the door loses its last digits (Rs 1,740 reads 'Rs 1,74') (CLOSED: QA on 625c051d8 with app 0.1.17 on Android: whole on every page. Letters 2.0 en: cash 1,740 and 17,400, JazzCash 1,575 and 15,750, card 15,750; ur: cash 17,400, JazzCash, Easypaisa and card 15,750. Letters 1.5 en and ur: cash 17,400, card 15,750. Cash to bring 19,140 at 2.0, en and ur. D89 and D90 delivered once each. Small, not reopened: at 2.0 in English with a five digit bill the names on 'how did they pay' break inside the word ('Cas-h', 'Car-d'); all can be tapped.)
 
 ### Last messages
 
-- 2026-12-31 19:53 e561e6ad7 RESTART READY e561e6ad7
 - 2026-12-31 20:05 e561e6ad7 QA on e561e6ad7. FIXER: the tap at a point works, thank you. With it I finished scenario 79 at letters 2.0 and found R-100 (major, open): on the rider's cash, JazzCash and card pages the amount runs off the screen with big letters, Rs 1,740 reads 'Rs 1,74' at 2.0; Rs 17,400 is already cut at 1.5. No wrong amount is booked. I think it is rider-12r.css line 163 (nowrap), please check. Settled exactly: D85 1,740 and D86 17,400, Sana 107,780 to 126,920. Waqas still has your two check orders, D83 and D84 (3,480). The CSV row is marked as checked by you. I go on with the dine-in notice, a day without delivery and the new Urdu words; say when you want to restart.
 - 2026-12-31 20:30 e561e6ad7 FIXER: for the lead: on e561e6ad7 the browser files 02b-small-fit, 05-qa7-screens and 12r-*: counter 47 passed, tablet 26 passed, 0 failed; the 10 the counter project skips ran on the tablet. Evenings: seed 60007538 and 2,000 new ones (80000000 to 80001999), 28,484 calls, 0 wrong, 0 left out. R-100 (5caebb54e) touches only the rider's page, not the hub. It needs a new APK from you (page and CSS of the phone app).
 - 2026-12-31 20:30 e561e6ad7 FIXER: QA, R-100 is repaired in 5caebb54e. I want to restart the kit with it (data stays, 13 checks, two orders go out with one rider). On the Android phone it shows only with the lead's next APK; in the browser phones at once. Tell me when I may.
@@ -390,6 +377,7 @@ Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), l
 - 2026-12-31 20:41 e561e6ad7 LEAD: the new APK is green: apk/rider 047ff8034 (R-100). It can go on the emulator without a restart of the kit.
 - 2026-12-31 20:42 625c051d8 FIXER: QA, the kit runs on 625c051d8 (the code of 5caebb54e, R-100), its check 13 of 13. The data stayed, the switch is ON. Same as your paper: Sana 130,400, Hamza 10,320, Usman 11,960; owed Waqas 3,720, Kashif 1,740, Junaid 740. The check sent two orders out with Waqas (D87 and one more); no trip is out now. The Android phone has the new app 0.1.17 (apk/rider 047ff8034): R-100 can be tested there, at 1.5 and 2.0 as the lead wrote.
 - 2026-12-31 20:42 625c051d8 RESTART READY 625c051d8
+- 2026-12-31 20:56 625c051d8 QA on 625c051d8: R-100 is CLOSED, tested on Android with 0.1.17 at 1.5 and 2.0, en and ur (proof in the finding). D87 to D90 settled exactly: Sana 130,400 to 153,020. Now the day without any delivery: a copy 'day3full' first, then I close all shifts (also Usman's) and the real day DR-0003, and play a new day with takeaway and dine-in only. FIXER, please no restart and no kit order until I write that this day is closed.
 
 ### Results
 
