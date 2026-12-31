@@ -160,7 +160,7 @@ const TOKEN_SQL = `SELECT n.order_type, n.cancelled_at AS n_cancelled_at, n.bill
        t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
   FROM orders n
   LEFT JOIN orders t ON n.order_type = 'takeaway' AND t.order_type = 'takeaway'
-                    AND t.business_date = n.business_date AND t.token = n.token
+                    AND t.business_date = n.business_date AND t.token = n.token AND t.bill_key IS n.bill_key -- ⚠️ 02b v1.0.75 TR-1
  WHERE n.order_id = ?`;
 
 interface TokenRow extends Partial<TokenOrder>, Partial<TokenOrderSlipPart> {

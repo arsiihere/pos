@@ -122,11 +122,22 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
 /** A live line for day close, ready n / m and abandon: deal headers are left out (their parts count, §3.4). */
 const counted = (l: LineView): boolean => l.line_kind !== 'deal' && l.live_units > 0;
 
+/**
+ * ⚠️ 02b v1.0.75 TR-1 (QA P9-57): the order a token belongs to, from `bill_key` ('takeaway:<root>', an addition carries its root's; a
+ * delivery's 'delivery:<root>'), also once paid. Parking (one key per plate and date) and dine-in: null.
+ */
+export function rootOrderIdOf(bill_key: string | null): string | null {
+  const m = /^(?:takeaway|delivery):(.+)$/.exec(bill_key ?? '');
+  return m === null ? null : m[1]!;
+}
+
 export interface OpenOrder {
   order_id: string;
   order_type: OrderType;
   table_key: string;
   token: number | null;
+  /** ⚠️ 02b v1.0.75 TR-1 (QA P9-57): the order whose token this is — itself, or the root of an addition; parking / dine-in null */
+  root_order_id: string | null;
   car_number: string | null;
   car_type: CarType | null;
   has_phone: boolean;
@@ -265,6 +276,7 @@ export function openOrdersBody(
       order_type: r.order_type,
       table_key: r.table_key,
       token: r.token,
+      root_order_id: rootOrderIdOf(r.bill_key),
       car_number: r.car_number,
       car_type: r.car_type,
       has_phone: r.has_phone === 1,

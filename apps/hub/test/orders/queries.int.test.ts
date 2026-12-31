@@ -404,6 +404,21 @@ describe('open-orders (§6.16)', () => {
     expect(rows.find((o) => o.order_id === 'CB')).toMatchObject({ business_date: day.business_date, from_date: null });
   });
 
+  it('[02b v1.0.75 TR-1] root_order_id: the order whose token it is — itself, or the root of an addition (after payment too); parking null', async () => {
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLD', lines: [{ order_item_id: 'OLD1', item_id: FX.naan }] });
+    closeDay();
+    hub.clock.advance(60_000);
+    openDay(hub);
+    hub.clock.advance(60_000);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'NEW', lines: [{ order_item_id: 'NEW1', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLDADD', adds_to_order_id: 'OLD', lines: [{ order_item_id: 'OLDADD1', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'ADDADD', adds_to_order_id: 'OLDADD', lines: [{ order_item_id: 'ADDADD1', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'parking', order_id: 'CAR', lines: [{ order_item_id: 'CAR1', item_id: FX.naan }] });
+    hub.deps.db.prepare("UPDATE orders SET billed_at = 1 WHERE order_id = 'OLD'").run(); // paid, waiting to be handed over
+    const rows = (await query<Open>(signIn(CASHIER), 'open-orders')).data.orders;
+    expect(Object.fromEntries(rows.map((o) => [o.order_id, o.root_order_id]))).toEqual({ OLD: 'OLD', NEW: 'NEW', OLDADD: 'OLD', ADDADD: 'OLD', CAR: null });
+  });
+
   it('[02b §6.16 R2] an order with no engine lines (only no-station / ready / zone-served lines) is never in the abandoned list', async () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     openSeating(hub, { table_id: FX.zoneTable, seating_id: 'SEAT2' });

@@ -173,6 +173,21 @@ describe('[03b v1.0.16 §3.5, R8 / D8] order-level counter alert', () => {
     expect(epoch(dine)).toBeUndefined();
   });
 
+  it('[03b v1.0.54 TR-1; QA P9-57] a carried Token 1 still cooking and a new Token 1 of the same date are two bags: the new one is announced when it is ready', async () => {
+    const { p1 } = await start();
+    device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
+    const old = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    cook(old, ['A1'], { done: false });
+    const fresh = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'B1', item_id: FX.naan }] }).order_id;
+    // a day started again on the same date begins again at Token 1 (02b v1.0.58 O12-QA22)
+    hub.deps.db.prepare('UPDATE orders SET token = 1 WHERE order_id = ?').run(fresh);
+    cook(fresh, ['B1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id: fresh, point_id: 'P1' })).status).toBe(200);
+    expect(counterAlerts(fresh)).toHaveLength(1);
+    expect(epoch(fresh)).toBeDefined();
+    expect(epoch(old)).toBeUndefined();
+  });
+
   it('#99 statements: the Ready command plus at most two batched reads for R8, outside 01d\'s raise / close', async () => {
     const { p1 } = await start();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;

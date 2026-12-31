@@ -53,7 +53,7 @@ export const slipHookTestHooks: { beforeBuild?: () => void } = {};
 
 // §6.14 step 3's token read (the new order is folded already: this runs after the append). 1 statement.
 const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
-  FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token
+  FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token AND t.bill_key IS n.bill_key -- ⚠️ 02b v1.0.75 TR-1
  WHERE n.order_id = ?`;
 
 function readyNowOf(input: SubmitSlipInput, earlier: readonly string[]): boolean {

@@ -3,6 +3,7 @@ import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
+import { rootPlacedAtSql, tokenDate } from '../../kds/token-date.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
 import { buildKitchenTicketDoc, NAME_URDU, NOTE_URDU, type KitchenTicketInput } from './kitchen-ticket.js';
@@ -119,6 +120,7 @@ interface Row {
   options: string; // JSON [{ name, live }] of the live option children with no ticket line of their own
   order_type: LineDetail['order_type'];
   business_date: string;
+  root_placed_at: number | null; // ⚠️ 03b v1.0.54 TR-1: when the token's root was placed
   token: number | null;
   car_number: string | null;
   car_type: 'sedan' | 'mini' | 'large' | null;
@@ -135,6 +137,7 @@ interface Row {
   r_name: string | null;
   r_order_type: LineDetail['order_type'] | null;
   r_business_date: string | null;
+  r_root_placed_at: number | null;
   r_token: number | null;
   r_car_number: string | null;
   r_car_type: 'sedan' | 'mini' | 'large' | null;
@@ -155,6 +158,7 @@ interface Row {
 interface OrderPart {
   order_type: LineDetail['order_type'];
   business_date: string;
+  root_placed_at: number | null; // ⚠️ 03b v1.0.54 TR-1: when the token's root was placed
   token: number | null;
   car_number: string | null;
   car_type: 'sedan' | 'mini' | 'large' | null;
@@ -179,7 +183,7 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
                    AND c0.units - c0.removed_units - c0.voided_units > 0
                    AND NOT EXISTS (SELECT 1 FROM ticket_lines x WHERE x.order_item_id = c0.order_item_id)
                  ORDER BY c0.added_at, c0.rowid) c) AS options,
-       o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note, o.ready_at_ms AS order_ready_at_ms,
+       o.order_type, o.business_date, ${rootPlacedAtSql('o')} AS root_placed_at, o.token, o.car_number, o.car_type, o.order_note, o.ready_at_ms AS order_ready_at_ms,
        s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
        -- ⚠️ 12 v1.4 rows P-1, P-2: a delivery's area and its key's paid state, inside this statement (0 extra)
        (SELECT k.area_name FROM delivery_keys k WHERE o.order_type = 'delivery' AND o.table_key = 'delivery:' || k.root_order_id) AS d_area,
@@ -187,12 +191,12 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
        (SELECT CASE WHEN COUNT(*) > 0 AND SUM(d.billed) = COUNT(*) THEN 1 ELSE 0 END FROM delivery_orders d
          WHERE o.order_type = 'delivery' AND d.bill_key = o.table_key AND d.cancelled = 0) AS d_paid,
        (SELECT MAX(tk.ready_at_ms) FROM orders tk WHERE o.order_type = 'takeaway' AND tk.order_type = 'takeaway'
-           AND tk.business_date = o.business_date AND tk.token = o.token AND tk.cancelled_at IS NULL) AS token_ready_at_ms,
+           AND tk.business_date = o.business_date AND tk.token = o.token AND tk.bill_key IS o.bill_key AND tk.cancelled_at IS NULL) AS token_ready_at_ms,
        (SELECT json_group_array(st.table_id)
           FROM (SELECT st0.table_id FROM seating_tables st0 WHERE st0.seating_id = se.seating_id
                  ORDER BY st0.joined_at, st0.table_id) st) AS tables,
        r.order_item_id AS r_order_item_id, r.name AS r_name,
-       ro.order_type AS r_order_type, ro.business_date AS r_business_date, ro.token AS r_token,
+       ro.order_type AS r_order_type, ro.business_date AS r_business_date, ${rootPlacedAtSql('ro')} AS r_root_placed_at, ro.token AS r_token,
        ro.car_number AS r_car_number, ro.car_type AS r_car_type, rse.primary_table_id AS r_primary_table_id,
        (SELECT json_group_array(st.table_id)
           FROM (SELECT st0.table_id FROM seating_tables st0 WHERE st0.seating_id = rse.seating_id
@@ -304,13 +308,11 @@ function fallbackIdentifier(r: OrderPart, state: EngineState): Identifier {
     return { kind: 'table', label: ids.map((t) => tableLabel(names.get(t) ?? t)).join(' + ') };
   }
   if (r.order_type === 'takeaway') {
-    const today = state.business_day?.business_date ?? null;
-    return { kind: 'token', token: r.token ?? 0, date: r.business_date === today ? null : r.business_date };
+    return { kind: 'token', token: r.token ?? 0, date: tokenDate(state, r) };
   }
   // ⚠️ 12 v1.4 row P-1 (jobs.ts:272-276): a delivery's "D12"
   if (r.order_type === 'delivery') {
-    const today = state.business_day?.business_date ?? null;
-    return { kind: 'delivery', token: r.token ?? 0, date: r.business_date === today ? null : r.business_date };
+    return { kind: 'delivery', token: r.token ?? 0, date: tokenDate(state, r) };
   }
   return { kind: 'parking', car_number: r.car_number ?? '', car_type: r.car_type ?? 'sedan' };
 }
@@ -321,6 +323,7 @@ function fallbackReturn(r: Row, state: EngineState): Ticket['lines'][number]['re
     {
       order_type: r.r_order_type,
       business_date: r.r_business_date ?? '',
+      root_placed_at: r.r_root_placed_at,
       token: r.r_token,
       car_number: r.r_car_number,
       car_type: r.r_car_type,

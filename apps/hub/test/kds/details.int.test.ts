@@ -98,6 +98,25 @@ describe('[03b §3.1, §4.2] buildLineDetails / pointOfLine (b11)', () => {
     expect(details(['K1']).get('K1')!.identifier).toEqual({ kind: 'token', token: 1, date: first });
   });
 
+  it('[03b v1.0.54 TR-1] a token carried over a close on the SAME date keeps its date (02b QR2-3); root_order_id names the order whose token it is', async () => {
+    await start();
+    const first = engine().business_day!.business_date;
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLD', lines: [{ order_item_id: 'K1', item_id: FX.piece }] });
+    append(hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    hub.clock.advance(60_000);
+    openDay(hub, { menu: menu() });
+    hub.clock.advance(60_000);
+    expect(engine().business_day!.business_date).toBe(first);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'NEW', lines: [{ order_item_id: 'K2', item_id: FX.piece }] });
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'ADD', adds_to_order_id: 'OLD', lines: [{ order_item_id: 'K3', item_id: FX.piece }] });
+    openSeating(hub, { table_id: 'T1', seating_id: 'S1' });
+    appendOrder(hub, { order_type: 'dine_in', seating_id: 'S1', order_id: 'DIN', lines: [{ order_item_id: 'K4', item_id: FX.piece }] });
+    const got = details(['K1', 'K2', 'K3', 'K4']);
+    expect(got.get('K1')!.identifier).toMatchObject({ kind: 'token', date: first });
+    expect(got.get('K2')!.identifier).toMatchObject({ kind: 'token', date: null });
+    expect(['K1', 'K2', 'K3', 'K4'].map((id) => got.get(id)!.root_order_id)).toEqual(['OLD', 'NEW', 'OLD', null]);
+  });
+
   it('[03b §4.4] parent / deal / options: a child at its own station names its parent, a deal part its deal, station-less option children ride on the parent', async () => {
     await start();
     appendOrder(hub, {
