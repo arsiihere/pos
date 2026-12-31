@@ -42,6 +42,16 @@ for (const lang of ['en', 'ur'] as const) {
         expect.soft({ ...r, height: 0 }, name).toEqual({ height: 0, over: [], out: [], nameCut: false });
         heights.push(r.height);
       }
+      // three tabs: one row, as it was
+      const three = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll<HTMLElement>('.top .tabs-top > .btn')];
+        const gone = tabs.slice(3).map((x) => ({ x, parent: x.parentElement! }));
+        for (const { x } of gone) x.remove();
+        const h = Math.round(document.querySelector('.top')!.getBoundingClientRect().height);
+        for (const { x, parent } of gone) parent.append(x);
+        return h;
+      });
+      expect(three).toBe(80);
       expect(Math.max(...heights), heights.join()).toBeLessThanOrEqual(150);
       expect(new Set(heights).size, heights.join()).toBe(1);
     } finally {
