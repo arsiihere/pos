@@ -308,3 +308,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
   .pu.staff[lang="ur"] .top .tk-ctx > div > :is(b, small) { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pu.staff[lang="ur"] .top .tk-ctx > div > small { padding-block: 5px; margin-block: -5px; } /* its tall letters and tails are not cut */
 }
+/* 08e QA P9-55: in the drawer's red head on a phone and a held tablet, who took the order and the close cross were
+   dark on red and white on white */
+.tk-drawer--phone .tk-drawer__h .tk-tv__who small { color: inherit; }
+.tk-drawer--phone .tk-drawer__h .tk-x { color: var(--ink); }

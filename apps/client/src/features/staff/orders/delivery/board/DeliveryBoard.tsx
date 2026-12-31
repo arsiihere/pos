@@ -7,6 +7,7 @@ import { en, errorKey, fill } from '../../../../../i18n/en';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog, Ico } from '../../../../alerts/ui';
 import { useShell } from '../../../shell/hooks';
+import { NARROW_KIOSK_QUERY, useMedia } from '../../../shell/layout';
 import { MONEY_DIR, money } from '../../money';
 import { createDelayed, UNDO_MS } from '../../takeaway/handover';
 import { useHubNow } from '../../takeaway/QueueRail';
@@ -688,6 +689,8 @@ type Tab = 'kitchen' | 'ready' | 'road';
 export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: DeliveryBoardProps) {
   const sendOnly = part === 'send';
   const shell = useShell();
+  // ⚠️ QA P9-45: a counter window too narrow for the three columns takes the tablet's two (Ready to go was 14 px wide)
+  const narrow = useMedia(NARROW_KIOSK_QUERY);
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const { data, failed, retry } = useDeliveryBoard();
@@ -830,7 +833,9 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const hidePending = (xs: readonly BoardDelivery[]) => xs.filter((x) => !pending.has(x.order_id));
   const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
   const cameBack = hidePending(model.cameBack);
-  const tabs = shell.portrait && !sendOnly;
+  // ⚠️ QA P9-55: a phone is no wider than a held tablet: the tabs too
+  const tabs = (shell.portrait || shell.phone) && !sendOnly;
+  const kiosk = shell.device.type === 'cashier_kiosk' && !narrow;
   const show = (k: Tab) => !tabs || tab === k;
 
   const kitchen = sendOnly ? null : (
@@ -917,7 +922,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const latest = model.lanes.reduce<number | null>((m, l) => (l.state === 'free' || l.out_at === null || l.back_by === null ? m : Math.max(m ?? -Infinity, l.back_by, ...l.stops.map((x) => x.promised_at))), null);
   const win = axisWindow(nowMs, latest);
   const nowPct = pctOf(win, nowMs);
-  const density: AxisDensity = shell.device.type === 'cashier_kiosk' && !tabs ? 'wide' : 'compact';
+  const density: AxisDensity = kiosk && !tabs ? 'wide' : 'compact';
   const axisOn = model.lanes.some((l) => l.state !== 'free' && l.out_at !== null && l.back_by !== null);
   const road = (
     <section className="dl-road" hidden={!show('road')}>
@@ -965,7 +970,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
 
   return (
     // the canvas's three layouts: kiosk dl--k (three columns), landscape tablet dl--l (two), portrait / phone dl--p (tabs)
-    <div className={`osc dl ${tabs ? 'dl--p' : shell.device.type === 'cashier_kiosk' ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
+    <div className={`osc dl ${tabs ? 'dl--p' : kiosk ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
       <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
         {p.bags.length > 0 && (
           <div className="dl-sum" role="status">

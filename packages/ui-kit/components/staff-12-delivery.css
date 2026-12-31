@@ -796,3 +796,36 @@
 .dl-look>*{flex:none}
 .dl-look>h2{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px;font-size:19px;font-weight:800}
 .dl-look__acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+/* ⚠️ 08e QA P9-45, P9-55: the held tablet and the phone show ONE part of the board, the picked tab's (the three stood
+   side by side in the kiosk's columns, the ready bags 20 px wide between them); the tabs are a row of three equal
+   buttons; on a phone the tools wrap: the search on its own line, then the buttons, New order always in reach */
+.dl-board>section[hidden]{display:none}
+.dl--p .dl-board{grid-template-columns:minmax(0,1fr)}
+.dl--p .dl-board>section+section{border-inline-start:0}
+.dl--p .dl-board>section>h2{display:none}
+.dl--p .dl-board .dl-gs{grid-template-columns:minmax(0,1fr)}
+.dl--p .dl-board .dl-gs>.dl-g{grid-column:1/-1}
+.dl--p .dl-board .dl-bags{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.dl--p .dl-tabs{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 14px 10px}
+.dl--p .dl-tabs .tk-tab{width:auto;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;border:1.5px solid var(--control-edge);border-radius:12px;background:var(--surface-raised);color:var(--ink);font:700 16px/1.2 var(--font-sans);cursor:pointer}
+.dl--p .dl-tabs .tk-tab.is-sel{background:var(--accent-tint);border-color:var(--accent-ink);color:var(--accent-ink)}
+.pu[lang="ur"] .dl--p .dl-tabs .tk-tab{font-family:var(--font-urdu);line-height:1.9}
+@media (max-width:760px){
+  .dl--p .dl-tools{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .dl--p .dl-tools .tk-search{flex:1 0 100%}
+  .dl--p .dl-tools>.tk-btn{flex:1 1 auto;margin-inline-start:0;min-height:48px;padding-inline:10px;font-size:15px}
+  .dl--p .dl-board .dl-bags{grid-template-columns:minmax(0,1fr)}
+  /* the page scrolls as one, not a list in a slot lower than one card */
+  .osc.dl.dl--p{overflow-y:auto}
+  .dl--p>*{flex:none}
+  .dl--p .dl-board,.dl--p .dl-board>section:not([hidden]){display:block;height:auto;min-height:0;overflow:visible}
+  .dl--p .dl-board .dl-scroll{height:auto;max-height:none;overflow:visible!important}
+  .dl--p .dl-axis,.dl--p .dl-now{display:none}
+  .dl--p .dl-lane{grid-template-columns:minmax(0,1fr)}
+  .dl--p .dl-idle{white-space:normal}
+}
+/* 08e QA P9-55: a bag's caller lines start at the card's start edge; at its end the Open button lay on the phone number */
+.dl-bag .dl-who small{margin-inline-start:0;text-align:start}
+.dl-bagw .dl-bag .dl-who small{max-width:calc(100% - 48px)}
+.pu[lang="ur"] .dl-bag .dl-who .dl-ph{text-align:right}
+.pu[lang="ur"] .dl-g__h b{padding-block:6px;margin-block:-6px}
