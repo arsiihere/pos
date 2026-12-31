@@ -1347,7 +1347,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showDayClose = has('manager') && allowed.has('close-business-day');
   // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
   const showVerify = has('manager') && allowed.has('close-shift-for-others');
-  const showRiderTrips = showVerify; // 12r v0.10 §6.11; whether the tile stands: ManagerRoute (tracked, or a trail still kept)
+  const showRiderTrips = riderApp && showVerify; // ⚠️ 12r v0.12 SW-3; 12r v0.10 §6.11; whether the tile stands: ManagerRoute (tracked, or a trail still kept)
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1362,10 +1362,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/days': showReports,
     '/trail': showReports,
     '/to-verify': showVerify,
-    '/rider-trips': showRiderTrips,
+    // ⚠️ 12r v0.12 SW-3: off, these two are not pages at all (as `main`), never "Not allowed"
+    ...(riderApp ? { '/rider-trips': showRiderTrips, '/customers': showCustomers } : {}),
     '/audit': showAudit,
     '/devices': showDevices,
-    '/customers': showCustomers,
     '/test-alert': showTest,
     '/pass': has('pass'),
     // ⚠️ 02b v1.0.27 §8 (owner 2026-11-28 Q11): taking orders needs take-order
