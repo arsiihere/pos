@@ -1,3 +1,4 @@
+import { shareWords } from '../../i18n/line-qty';
 import { piece } from '../../i18n';
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
@@ -436,7 +437,7 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
-  if (details.item !== undefined) parts.push(itemQty(details.item, details.quantity)); // QA6 NIT: never "×6 ×1"
+  if (details.item !== undefined) parts.push(itemQty(shareWords(details.item), details.quantity)); // QA6 NIT: never "×6 ×1"
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
   else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));

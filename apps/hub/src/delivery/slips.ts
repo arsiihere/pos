@@ -14,6 +14,7 @@ import { openBillOf } from '../billing/commands/ensure-bill.js';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
 import { hubTime } from '../lib/hub-time.js';
+import { tokenDate } from '../kds/token-date.js';
 import { doorModes } from './door-modes.js';
 import type { orderLines } from '../orders/exports.js';
 import { printDocument } from '../print/api.js';
@@ -33,6 +34,8 @@ export interface SlipKey {
   phone: string | null;
   token: number | null;
   business_date: string | null;
+  /** ⚠️ 12 v1.8.1 SD-1: when the root was placed: a key of an earlier day of the same date keeps its date */
+  placed_at: number | null;
   customer_name: string | null;
   promised_at: number;
   pays_with_minor: number | null;
@@ -43,6 +46,12 @@ export interface SlipKey {
 
 // 1: the orders' own address / landmark / note copies (§3.3 append)
 const TEXTS = "SELECT subject_id, field, text FROM delivery_texts WHERE field IN ('address_text', 'landmark', 'note') AND subject_id IN (SELECT value FROM json_each(?))";
+
+/** ⚠️ 12 v1.8.1 SD-1: the D number, with its date when it was carried over a day close, also onto the SAME date. */
+function slipLabel(state: Pick<EngineState, 'business_day'>, k: SlipKey): string {
+  const date = k.business_date === null ? null : tokenDate(state, { business_date: k.business_date, root_placed_at: k.placed_at });
+  return `D${k.token ?? 0}${date === null ? '' : ` ${date}`}`;
+}
 
 export function printRiderSlips(
   ctx: CommandCtx,
@@ -65,7 +74,6 @@ export function printRiderSlips(
   const dues = keyCashDue(db, keys.filter((k) => !k.paid).map((k) => k.bill_key)); // 0–2
   const accepted = doorModes(billing, ctx.clock.branchNow(), { card: config.delivery?.door_card_enabled }); // ⚠️ 12r v0.10 DP-2
   const { utc_offset_ms } = hubTime(ctx.clock);
-  const today = (ctx.state as EngineState).business_day?.business_date ?? null;
   for (const k of keys) {
     const items = new Map<string, number>();
     for (const order of ordersOf.get(k.order_id) ?? []) {
@@ -85,7 +93,7 @@ export function printRiderSlips(
       {
         reprint: o.reprint,
         not_sent: o.not_sent,
-        token_label: `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`,
+        token_label: slipLabel(ctx.state as EngineState, k),
         area: k.area_name,
         time_text: clock12(ctx.clock.branchNow(), utc_offset_ms),
         by_text: clock12(k.promised_at, utc_offset_ms),

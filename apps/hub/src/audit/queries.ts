@@ -1,3 +1,4 @@
+import { carriedSql } from '../kds/token-date.js';
 import { AUDIT_ACTIONS, DomainError, SUPPLIER_PAYMENT_CATEGORY, SUPPLIER_PAYMENT_NAME, lineShareOf, type AuditMethod, type LineShare } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -137,7 +138,7 @@ interface LineFacts {
 const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
 // ⚠️ 05 v1.0.84 QA22-11 (NIT): an unpaid hand-over row (subject: the order) names its token ("Token 3"), never "—" —
 // the order's own identifier facts, one statement when the page has one (by primary key)
-const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.car_type, o.business_date
+const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.car_type, o.business_date, ${carriedSql('o')} AS carried
   FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 // ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
@@ -433,7 +434,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   // ⚠️ 05 v1.0.84 QA22-11: the page's unpaid hand-over orders — their identifier (1 statement when the page has one)
   const orderIdOf = (row: Row): string | null => (namesOrder(row.action) && row.subject_type === 'order' ? row.subject_id : null);
   const orderIds = [...new Set(page.map(orderIdOf).filter((x): x is string => x !== null))];
-  type OrderFacts = { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string };
+  type OrderFacts = { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string; carried?: number };
   const orderFacts = orderIds.length === 0 ? new Map<string, OrderFacts>() : new Map((ctx.db.prepare(ORDER_FACTS).all({ ids: JSON.stringify(orderIds) }) as OrderFacts[]).map((o) => [o.order_id, o]));
   const orderIdentifier = (row: Row): string | null => {
     const o = orderFacts.get(orderIdOf(row) ?? '');

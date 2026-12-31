@@ -8,22 +8,19 @@ staff fill them, the owner reads them. An answer that is lost, shown as saved wh
 You run in Claude Code on the QA server (docs/runbooks/qa-server.md), in tmux, and drive the real Chrome on its desktop
 (Claude in Chrome). The owner follows you from a phone. Talk to them in short, simple Hinglish.
 
-NOW: THE URDU ROUND (2026-12-31). Phases 8C and 9 are on main; the scenarios further down are done and not repeated.
-About 950 texts of the staff screens are in Urdu now that were English before. Your turn when the kit's Messages say KIT READY, Urdu round, with a commit.
-Test as a cashier, a waiter, a kitchen helper and a manager who read only Urdu, by real taps, at 390x844, 800x1280 and 1280x800:
- U1 The cash desk: open a shift, take cash (too little, exact, more: the change), card, QR; split a bill by items and evenly; a discount asked and answered;
-    a receipt again; a return; petty cash out and in; an advance and its settling; cash to the safe; count and close the shift. Every refusal you can cause.
- U2 Manager tools: every page, Close the day with things left open, the report, the Activity log with each filter, an empty result and the export.
- U3 The Pass and the requests: comp, void, reopen, answered with yes, with no and withdrawn; one answered on the asker's own device.
- U4 Tables, orders and takeaway: send, change, cancel, pay later, hand over unpaid. Delivery: one order through to the settling.
- U5 Hub admin: sign in (one wrong PIN), Live stock (count, add, off, start and close the day), Food cost.
- U6 The hub off and on again, and a printer that does not print: what the pages say.
- U7 The small batch: P9-25 and P9-31, never seen by you; one look each at P9-29, P9-33, P9-34, P9-35, P9-37, P9-38.
-Look for: English that is left (names, dish names, key caps such as Esc and Enter, "46 min", PRA and PIN are right as they are; the kitchen wall screen stays English);
-a text cut off, over another or out of its button; a number, an amount, a unit, a date or a phone number in the wrong order (P9-38: a date turned around beside an Urdu word); and above all A WRONG MEANING: read each amount, warning and
-button against the English page. A button that says the opposite, or a debt that reads as a payment, is a MAJOR. An odd word that is still clear is MINOR: one entry
-for all of them, with your better word. No new decisions; the 30 most used texts and ریسیپی, کلو, گرام, لیٹر are the owner's.
-Minor bugs in one batch. The round is clean when U1 to U7 ran on the last build with no blocker, no major and no wrong meaning.
+NOW: THE SMALL ROUND BEFORE THE TRIAL (2026-12-31). The Urdu round is on main; the scenarios further down are done and not repeated.
+Your turn when the kit's Messages say KIT READY, small round, with a commit. English and Urdu, 390x844, 800x1280 and 1280x800:
+ K1 The buyer's details (P9-43), spec 05 v1.0.114 BD-1 to BD-4, pictures 106 to 109 in docs/design/08e/desk-buyer/. A bill above the limit at the cash desk, in
+    takeaway and for a delivery: the form comes before any money. Skip: the bill closes, the Activity log says so. Filled in: it closes, once. A wrong CNIC or number.
+    Close the form without an answer: nothing is taken. A bill below the limit and one exactly on it: no form. Split by persons and by items; card, QR, part cash.
+ K2 The limit in the owner app: 30,000, then 100,000, then empty; the counter follows within a minute, both ways, and a bill that is open now follows too.
+ K3 The right to skip: taken from a role, set to "asks", given back. With "asks" the manager says yes, says no, and the cashier withdraws.
+ K4 P9-56: pay above the limit so that the close is refused, take the payment off: "taken" and "Give change" both go, here and on another counter.
+ K5 P9-57 (money and food): close the day with paid tokens waiting, open a day on the same date, sell a new token with the same number. Two cards at the counter
+    and on the Pass, the old one with its date; Hand over, Add items, the ready call, the slip and a kitchen ticket each belong to the right customer. The same with a D number.
+ K6 The other bugs of this round, each once: P9-44, P9-45, P9-48, P9-50, P9-51, P9-54, P9-55, P9-59, P9-62.
+ K7 The last pass, on the last build: one table, one takeaway and one delivery from the order to the closed day, by cash and card; the day report and the cash agree with your own sum.
+Money, a customer's food or a wrong number is never MINOR. Minor bugs in one batch. The round is clean when K1 to K7 ran on the last build with no blocker and no major.
 
 IS IT YOUR TURN?
 Open the kit. Its Messages must say KIT READY for Phases 8C and 9 with a commit. Until then test nothing: wait with a shell timer and

@@ -6,6 +6,7 @@
 // asked already for the same payment → that open request. Statements: the shift 1, the plan 1, the used numbers 0–1, the
 // number 1, the raise's own.
 // #19 `close-shift-for-others`: closes an open payment with a note (`door_payment_proofs.note`). Statements 2.
+import { labelDate } from '../../kds/token-date.js';
 import { DomainError, ULID_RE } from '@pos/domain';
 import { DoorPaymentResolved, DoorPaymentResolvedPayload, draftOf, type AlertDisplay, type BranchConfig, type EventDraft } from '@pos/events';
 import type { EngineState } from '@pos/engine';
@@ -115,7 +116,8 @@ export const CloseDoorPayment = defineCommand({
       rider_minor: plan.rider_minor,
       order_cash_minor: plan.order_cash_minor,
     };
-    const label = `D${plan.token ?? 0}${plan.business_date === day.business_date ? '' : ` ${plan.business_date}`}`;
+    const date = labelDate(plan, day.business_date); // ⚠️ 12 v1.8.1 SD-1
+    const label = `D${plan.token ?? 0}${date === null ? '' : ` ${date}`}`;
     const who = plan.rider_staff_id === null ? undefined : ctx.directory.get(plan.rider_staff_id)?.display_name;
     // the order only (QA R-25): the rider may not be who gets the cash; the card says who does
     const details: DoorReturnDetails = { identifier: label, ...(plan.ask_whose ? {} : { amount: plan.cash_minor }) };

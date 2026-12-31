@@ -7,6 +7,7 @@ import { en, errorKey, fill } from '../../../../../i18n/en';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog, Ico } from '../../../../alerts/ui';
 import { useShell } from '../../../shell/hooks';
+import { NARROW_KIOSK_QUERY, ONE_COLUMN_QUERY, useMedia } from '../../../shell/layout';
 import { MONEY_DIR, money } from '../../money';
 import { createDelayed, UNDO_MS } from '../../takeaway/handover';
 import { useHubNow } from '../../takeaway/QueueRail';
@@ -25,7 +26,6 @@ const place = (at: number, w?: number) => (el: HTMLElement | null) => {
   if (w !== undefined) el.style.setProperty('--w', `${w}%`);
 };
 import { changeHint, changeNeed, FLOAT_STEP_MINOR, loadCheck, picked, prune, startFloat, toggle, toggleArea } from './pick';
-import { ONE_COLUMN_QUERY, useMedia } from '../../../shell/layout';
 import { RiderLine, useMaySeeRiders, useSeesRiders } from '../map/RiderLine';
 import { RidersMap, ViewSeg } from '../map/RidersMap';
 import type { RiderLive } from '../map/api';
@@ -732,6 +732,8 @@ type Tab = 'kitchen' | 'ready' | 'road';
 export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: DeliveryBoardProps) {
   const sendOnly = part === 'send';
   const shell = useShell();
+  // ⚠️ QA P9-45: a counter window too narrow for the three columns takes the tablet's layout (Ready to go was 14 px wide)
+  const narrow = useMedia(NARROW_KIOSK_QUERY);
   const app = useRiderApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -750,7 +752,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const [open, setOpen] = useState<string | null>(null);
   const [openStart, setOpenStart] = useState<'cancel' | undefined>(undefined); // ⚠️ 12 v1.6 (D-24): Needs a look's Cancel
   const [tab, setTab] = useState<Tab>('ready');
-  const narrow = useMedia(ONE_COLUMN_QUERY);
+  const oneColumn = useMedia(ONE_COLUMN_QUERY);
   const [sheet, setSheet] = useState<'riders' | 'areas' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -927,8 +929,9 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const hidePending = (xs: readonly BoardDelivery[]) => (app ? [...xs] : xs.filter((x) => !pending.has(x.order_id)));
   const areas = model.areas.map((g) => ({ ...g, bags: hidePending(g.bags) })).filter((g) => g.bags.length > 0);
   const cameBack = hidePending(model.cameBack);
-  // ⚠️ 12r QA R-38: a screen under 1,100 px shows one column at a time too, by its tab
-  const tabs = (shell.portrait || narrow) && !sendOnly;
+  // ⚠️ QA P9-55, 12r QA R-38: a phone, a held tablet and a screen under 1,100 px show one column at a time, by its tab
+  const tabs = (shell.portrait || shell.phone || oneColumn) && !sendOnly;
+  const kiosk = shell.device.type === 'cashier_kiosk' && !narrow;
   const show = (k: Tab) => !tabs || tab === k;
 
   const kitchen = sendOnly ? null : (
@@ -1015,7 +1018,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
   const latest = model.lanes.reduce<number | null>((m, l) => (l.state === 'free' || l.out_at === null || l.back_by === null ? m : Math.max(m ?? -Infinity, l.back_by, ...l.stops.map((x) => x.promised_at))), null);
   const win = axisWindow(nowMs, latest);
   const nowPct = pctOf(win, nowMs);
-  const density: AxisDensity = shell.device.type === 'cashier_kiosk' && !tabs ? 'wide' : 'compact';
+  const density: AxisDensity = kiosk && !tabs ? 'wide' : 'compact';
   const axisOn = model.lanes.some((l) => l.state !== 'free' && l.out_at !== null && l.back_by !== null);
   const road = (
     <section className="dl-road" hidden={!show('road')}>
@@ -1059,7 +1062,7 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
 
   return (
     // the canvas's three layouts: kiosk dl--k (three columns), landscape tablet dl--l (two), portrait / phone dl--p (tabs)
-    <div className={`osc dl ${tabs ? 'dl--p' : shell.device.type === 'cashier_kiosk' ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
+    <div className={`osc dl ${tabs ? 'dl--p' : kiosk ? 'dl--k' : 'dl--l'} dl-s--board${rush ? ' dl--rush' : ''}`} data-rush={rush ? '' : undefined}>
       <div className="dl-tools" hidden={sendOnly && p.bags.length === 0}>
         {hasMap && !tabs && <ViewSeg value="board" onPick={setView} />}
         {p.bags.length > 0 && (
@@ -1113,14 +1116,14 @@ export function DeliveryBoard({ renderDrawer, onNewOrder, part, held }: Delivery
       )}
       {query.trim() !== '' && <FindResults found={found} utcOffsetMs={utcOffsetMs} riders={findRiders.data} onShowMap={showOnMap} {...(onOpen === undefined ? {} : { onOpen })} />}
       {tabs && (
-        <nav className="seg seg--fill dl-tabs" role="tablist">
+        <nav className="tk-tabs dl-tabs" role="tablist">
           {(['kitchen', 'ready', 'road'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tk-tab${tab === k ? ' is-sel' : ''}`} onClick={() => setTab(k)}>
               {t(`dl.board.tab.${k}`)}
             </button>
           ))}
           {hasMap && (
-            <button type="button" role="tab" aria-selected={false} onClick={() => setView('map')}>
+            <button type="button" role="tab" aria-selected={false} className="tk-tab" onClick={() => setView('map')}>
               {t('dl.view.map')}
             </button>
           )}

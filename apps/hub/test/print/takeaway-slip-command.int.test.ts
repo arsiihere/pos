@@ -119,6 +119,41 @@ async function slip(who: Who, payload: Record<string, unknown>, o: { command_id?
   return { status: res.statusCode, result: body.data?.result, error: body.error };
 }
 
+describe('[03c v1.0.45 CD-1; 08e QA P9-65] the slip of a carried token names its day', () => {
+  const turnDay = (ms: number) => {
+    hubEvent('BusinessDayClosed', {});
+    hub.clock.advance(ms);
+    openDay(hub);
+    hub.clock.advance(60_000);
+  };
+  const today = () => (hub.deps.state.get() as { business_day: { business_date: string } | null }).business_day!.business_date;
+  const dayLine = (payload: string) => {
+    const texts = (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '');
+    const under = texts[texts.indexOf('TOKEN') + 2]!;
+    return /^\d{1,2} [A-Z][a-z]{2}$/.test(under) ? under : null;
+  };
+  const short = (iso: string) => `${Number(iso.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(iso.slice(5, 7)) - 1]}`;
+  const printed = async (order_id: string) => {
+    expect((await slip(signIn(CASH), { order_id, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    return dayLine(jobs().at(-1)!.payload);
+  };
+
+  it.each(['the same date', 'another date'] as const)('carried onto %s: the day; an addition made today to it: the day; a token of the open day: none', async (onto) => {
+    printer('PR_DEF');
+    route('default', '', 'PR_DEF');
+    const old = takeaway();
+    const date = today();
+    expect(await printed(old), 'on its own day').toBeNull();
+    const next = new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    turnDay(onto === 'the same date' ? 60_000 : 24 * 3_600_000);
+    expect(today()).toBe(onto === 'the same date' ? date : next);
+    expect(await printed(old)).toBe(short(date));
+    // an addition goes only to a token of the open day's date (02b §3.2 step 2)
+    if (onto === 'the same date') expect(await printed(takeaway({ adds_to_order_id: old }))).toBe(short(date));
+    expect(await printed(takeaway())).toBeNull();
+  });
+});
+
 describe('[03c v1.0.18 RT-2, 05 v1.0.56 L1 R5-54] one ready time per token', () => {
   it('[L1] Token 10: the slip at accept and its reprint after the kitchen ran late print the SAME stored time (never a fresh engine read)', async () => {
     printer('PR_DEF');

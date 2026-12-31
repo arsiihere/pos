@@ -26,6 +26,9 @@
    (.dk-page's own 24 px) and no button moves under the finger. */
 .pu.staff:has(.abns:not(.abns--phone):not(.abns--wide) > *) .dk-root.dk-root--kiosk.dk-mgr > .dk-page { padding-inline-end: 24px; }
 .pu.staff:has(.abns--wide > *) .dk-root.dk-mgr > .dk-page { padding-top: 220px; }
+/* ⚠️ 08e QA P9-54: the card stands IN that column. The desk's rule (DU-33, over the rail's foot at the start side) took these
+   pages too, so the room was on one side and the card over the data on the other. Below a warning strip's button. */
+.pu.staff:has(.dk-root.dk-mgr) .abns:not(.abns--phone):not(.abns--wide) { top: 168px; bottom: auto; inset-inline-start: auto; inset-inline-end: 16px; width: 470px; }
 
 /* ⚠️ 01d v1.3.41 QA26-3: Manager tools' Requests block — always there, one fixed height, its rows scroll inside */
 .dk-mgr-reqs { height: 320px; display: flex; flex-direction: column; flex: none; }

@@ -399,7 +399,7 @@ describe('[02b-TK C3-1] pay panel — refusals (frame PayError)', () => {
 
   it.each([
     ['BILL_CLOSE_BLOCKED', 409, { reason: 'void_pending', order_item_ids: [] }, "Can't close yet"],
-    ['BUYER_ID_REQUIRED', 422, { threshold_minor: 10_000_000, net_minor: 365_000, accepted_types: ['CNIC'] }, 'Buyer details are needed above Rs 100,000.00'],
+    ['BUYER_ID_REQUIRED', 422, { threshold_minor: 10_000_000, net_minor: 365_000, accepted_types: ['CNIC'] }, 'This bill is above Rs 100,000.00: add the buyer details or skip'],
     ['DISCOUNT_PENDING', 409, { alert_id: 'A1' }, 'A discount is waiting for approval'],
   ])('[05 §6.12] CloseSplit %s after the payment: the reason, not "nothing charged"; Open bill goes to the bill screen', async (code, status, details, text) => {
     const s = setup({ answers: [PAID(), refused(status, code, details)] });
@@ -455,6 +455,94 @@ describe('[05 v1.0.61 QA8-15 R8-15] the pay panel publishes a method only once o
 
 // ⚠️ 05 v1.0.79 QA18-7 (lead ruling): Counter 2 in Urdu — the takeaway pay panel's methods read the Cash / Card / Bank
 // words in Urdu like the cash desk's ("کارڈ · HBL"); the bank and wallet names stay as the owner named them
+describe('[05 v1.0.114 BD-1] a bill above the buyer details amount: asked before the money, on the takeaway panel too', () => {
+  const need = (o: Partial<BillView> = {}) => bill({ state: 'open', bill_id: 'B1', buyer: { required: true, threshold_minor: 100_000, waived: false }, ...o });
+  const sheet = (m: Mounted) => m.container.querySelector('.dlg');
+  const withTypes = (s: ReturnType<typeof setup>) => {
+    const billing = {
+      payment_modes: MODES,
+      jurisdiction: { rules: [{ effective_from: '2020-01-01', buyer_id: { threshold_minor: 100_000, accepted_types: [{ type: 'CNIC', label: 'CNIC', pattern: '^[0-9]{13}$', strip: '-' }] } }] },
+    };
+    const snap = { currency_code: 'PKR', billing };
+    (s.shell as unknown as { config: { snapshot: () => unknown } }).config.snapshot = () => snap;
+    return s;
+  };
+  /** the hub's bill: `from` until the named command is sent, `to` after it */
+  const turns = (s: ReturnType<typeof setup>, from: BillView, on: string, to: BillView) =>
+    s.query.mockImplementation(async () => ({ ok: true as const, data: s.command.mock.calls.some((c) => c[0] === on) ? to : from }));
+  const GRANT = { 'close-without-buyer-id': { grant: 'allowed', scope: 'branch' } };
+
+  it('Final bill and Enter open the form and take nothing; Skip, then the payment and the close go through', async () => {
+    const waived = need({ buyer: { required: true, threshold_minor: 100_000, waived: true } });
+    const s = withTypes(setup({ grants: GRANT, answers: [{ ok: true, data: { bill_id: 'B1', changed: true } }, PAID(), CLOSED()] }));
+    turns(s, need(), 'WaiveBuyerId', waived);
+    const m = await show(s);
+    m.click(m.button('Exact'));
+    m.click(paidBtn(m));
+    await flush();
+    expect(sheet(m)?.textContent).toContain('Buyer details');
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await flush();
+    expect(calls(s)).toEqual([]);
+    m.click(m.button('Skip'));
+    await flush();
+    expect(sheet(m)).toBeNull();
+    expect(m.container.querySelector('[data-buyer="waived"]')).not.toBeNull();
+    m.click(paidBtn(m));
+    await flush();
+    expect(calls(s).map((c) => c[0])).toEqual(['WaiveBuyerId', 'AddPayment', 'CloseSplit']);
+    expect(calls(s)[2]![1]).not.toHaveProperty('buyer');
+  });
+
+  it('a bill not opened yet: opening the form writes nothing, Skip opens the bill by its order', async () => {
+    const s = withTypes(setup({ grants: GRANT }));
+    turns(s, need({ state: 'projected', bill_id: null }), 'WaiveBuyerId', need());
+    const m = await show(s);
+    m.click(m.button('Add buyer'));
+    await flush();
+    expect(calls(s)).toEqual([]);
+    m.click(m.button('Skip'));
+    await flush();
+    expect(calls(s)).toEqual([['WaiveBuyerId', { order_id: 'O57' }]]);
+  });
+
+  it('typed details go with the close only', async () => {
+    const s = withTypes(setup({ bills: [need()], grants: GRANT, answers: [PAID(), CLOSED()] }));
+    const m = await show(s);
+    m.click(m.button('Add buyer'));
+    await flush();
+    const inputs = () => [...sheet(m)!.querySelectorAll('input')];
+    act(() => typeIn(inputs()[0], 'Ali Raza'));
+    m.click([...sheet(m)!.querySelectorAll('.b5-chip')].find((b) => b.textContent?.includes('CNIC')) as HTMLElement);
+    act(() => typeIn(inputs().at(-1), '3520212345671'));
+    m.click(sheet(m)!.querySelector('.acts .btn--primary') as HTMLElement);
+    await flush();
+    expect(m.container.querySelector('[data-buyer="added"]')).not.toBeNull();
+    expect(m.container.innerHTML).not.toContain('3520212345671');
+    m.click(m.button('Exact'));
+    m.click(paidBtn(m));
+    await flush();
+    expect(calls(s).map((c) => c[0])).toEqual(['AddPayment', 'CloseSplit']);
+    expect(calls(s)[0]![1]).not.toHaveProperty('buyer');
+    expect(calls(s)[1]![1]).toMatchObject({ buyer: { name: 'Ali Raza', tax_id: { type: 'CNIC', value: '3520212345671' } } });
+  });
+
+  it('refused after the payment (the amount fell meanwhile): the form opens; finishing sends no second AddPayment', async () => {
+    const s = withTypes(setup({ grants: GRANT, answers: [PAID(), refused(422, 'BUYER_ID_REQUIRED', { threshold_minor: 100_000, net_minor: 365_000, accepted_types: ['CNIC'] }), { ok: true, data: { bill_id: 'B1', changed: true } }, CLOSED()] }));
+    turns(s, bill({ state: 'open', bill_id: 'B1' }), 'AddPayment', need({ splits: [split({ balance_minor: 0 })] }));
+    const m = await show(s);
+    m.click(m.button('Exact'));
+    m.click(paidBtn(m));
+    await flush();
+    expect(sheet(m)?.textContent).toContain('Buyer details');
+    m.click(m.button('Skip'));
+    await flush();
+    m.click(m.button('Try again'));
+    await flush();
+    expect(calls(s).filter((c) => c[0] === 'AddPayment')).toHaveLength(1);
+  });
+});
+
 describe('[05 v1.0.79 QA18-7] pay panel — the methods in Urdu', () => {
   afterEach(() => setLanguage('en'));
   it('QA\'s modes: کیش · کارڈ · HBL · کارڈ · Meezan · بینک / راست · ایزی پیسہ as on the cash desk (never "Cash", "Card · HBL", "Bank / Raast")', async () => {

@@ -1,3 +1,4 @@
+import { tokenDate } from '../kds/token-date.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { DomainError } from '@pos/domain';
@@ -10,7 +11,7 @@ const Query = z.object({
   include_revoked: z.enum(['true', 'false']).optional(),
 });
 
-const OUT_KEYS = `SELECT k.rider_staff_id, o.token, o.business_date FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
+const OUT_KEYS = `SELECT k.rider_staff_id, o.token, o.business_date, o.placed_at FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
  WHERE k.state = 'out' AND k.rider_staff_id IN (SELECT value FROM json_each(?)) ORDER BY k.dispatched_at, o.token`;
 
 export function registerDevicesQuery(app: FastifyInstance): void {
@@ -89,9 +90,12 @@ export function registerDevicesQuery(app: FastifyInstance): void {
         const riders = new Set(rows.filter((row) => row.device_type === 'rider' && row.revoked_at === null).flatMap((row) => (profiles.get(row.device_id)?.people ?? []).map((p) => p.staff_id)));
         const onRoad = new Map<string, string[]>();
         if (riders.size > 0) {
-          const today = ctx.state.business_day?.business_date ?? null;
-          const keys = ctx.db.prepare(OUT_KEYS).all(JSON.stringify([...riders])) as Array<{ rider_staff_id: string; token: number | null; business_date: string }>;
-          for (const k of keys) onRoad.set(k.rider_staff_id, [...(onRoad.get(k.rider_staff_id) ?? []), `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`]);
+          const keys = ctx.db.prepare(OUT_KEYS).all(JSON.stringify([...riders])) as Array<{ rider_staff_id: string; token: number | null; business_date: string; placed_at: number }>;
+          const label = (k: (typeof keys)[number]) => { // ⚠️ 12 v1.8.1 SD-1
+            const date = tokenDate(ctx.state, { business_date: k.business_date, root_placed_at: k.placed_at });
+            return `D${k.token ?? 0}${date === null ? '' : ` ${date}`}`;
+          };
+          for (const k of keys) onRoad.set(k.rider_staff_id, [...(onRoad.get(k.rider_staff_id) ?? []), label(k)]);
         }
         const pending = ctx.db
           .prepare(

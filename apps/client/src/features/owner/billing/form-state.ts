@@ -27,6 +27,8 @@ export interface Draft {
   advance_cap: string;
   /** ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3: the drawer limit for the cash-drop prompt; blank = the default (Rs 100,000) */
   drawer_drop: string;
+  /** ⚠️ 05 v1.0.114 BD-2: above this a bill asks for the buyer's details; blank = the tax rule's amount */
+  buyer_limit: string;
   open_bill_flag_minutes: string;
   header: string;
   footer: string;
@@ -190,6 +192,7 @@ export function toDraft(doc: BillingDocument): Draft {
     petty_goods: doc.petty_categories.filter((c) => c.for_goods === true).map((c) => c.category_id),
     advance_cap: doc.advance_daily_cap_minor === undefined ? '' : formatRupees(doc.advance_daily_cap_minor),
     drawer_drop: doc.drawer_drop_limit_minor === undefined ? '' : formatRupees(doc.drawer_drop_limit_minor),
+    buyer_limit: doc.buyer_id_threshold_minor === undefined ? '' : formatRupees(doc.buyer_id_threshold_minor),
     open_bill_flag_minutes: String(doc.open_bill_flag_minutes),
     header: doc.receipt.header_lines.join('\n'),
     footer: doc.receipt.footer_lines.join('\n'),
@@ -271,6 +274,7 @@ const FIELD_NAMES: readonly string[] = [
   'petty_cash_limit_minor',
   'advance_daily_cap_minor',
   'drawer_drop_limit_minor',
+  'buyer_id_threshold_minor',
   'open_bill_flag_minutes',
   'receipt.header_lines',
   'receipt.footer_lines',
@@ -325,6 +329,8 @@ export function build(draft: Draft, base: BillingDocument): Built {
   const variance = money(draft.variance, 'variance_threshold_minor');
   const petty = money(draft.petty, 'petty_cash_limit_minor');
   const advanceCap = draft.advance_cap.trim() === '' ? undefined : money(draft.advance_cap, 'advance_daily_cap_minor');
+  const buyerLimit = draft.buyer_limit.trim() === '' ? undefined : money(draft.buyer_limit, 'buyer_id_threshold_minor');
+  if (buyerLimit !== undefined && buyerLimit < 1) errors['buyer_id_threshold_minor'] = 'money'; // the contract's least is 1
   const drawerDrop = draft.drawer_drop.trim() === '' ? undefined : money(draft.drawer_drop, 'drawer_drop_limit_minor');
   const header = splitLines(draft.header);
   const footer = splitLines(draft.footer);
@@ -371,6 +377,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
   // ⚠️ 05 v1.0.50 S7: the one switch replaces DB-6's dine-in default (an old document's key is dropped on save)
   delete document.service_charge_default;
   delete document.drawer_drop_limit_minor;
+  delete document.buyer_id_threshold_minor;
   // A registration the page shows is replaced by the typed number (blank removes it); the others stay as loaded.
   const registrations: BillingDocument['receipt']['tax_registrations'] = [];
   const seen = new Set<string>();
@@ -402,6 +409,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
       ...(advanceCap === undefined ? {} : { advance_daily_cap_minor: advanceCap }),
       ...(keepCardCheck ? { card_check_at_day_close: draft.card_check } : {}),
       ...(drawerDrop === undefined ? {} : { drawer_drop_limit_minor: drawerDrop }),
+      ...(buyerLimit === undefined ? {} : { buyer_id_threshold_minor: buyerLimit }),
       open_bill_flag_minutes: openBill,
       receipt: {
         ...base.receipt,

@@ -23,6 +23,7 @@ import { enqueueMeta, LineActions, servedCandidatesOf, showOrderError, type Line
 import { LineRow } from './LineRow';
 import { isServed, readyCount } from './stage';
 import { MaskedAction } from '../../shell/MaskedAction';
+import { CarriedDate } from '../takeaway/QueueRail';
 import { liveLines } from '../takeaway/TokenView';
 import { candidatesOf, gateOf, type Gate } from '../unpaid/candidate';
 import { useBillRead } from '../unpaid/useBillRead';
@@ -53,6 +54,8 @@ interface Head {
   /** ⚠️ 05 v1.0.88 QA24-14: counter items only (open-orders `ready_now`) */
   ready_now: boolean;
   billed: boolean;
+  /** a carried token's day (open-orders `from_date`) */
+  from_date?: string | null;
 }
 
 type View = { kind: 'loading' } | { kind: 'order'; order: SeatingOrder } | { kind: 'fallback' } | { kind: 'gone' };
@@ -91,6 +94,7 @@ function headOfRow(o: OpenOrder): Head {
     placed_at: o.placed_at,
     promise_ms: o.promise_ms,
     ready_now: o.ready_now === true,
+    from_date: o.from_date,
     billed: false,
   };
 }
@@ -238,6 +242,8 @@ export function OrderView({ order_id }: OrderViewProps) {
   // order's Mark served goes through the shared candidate check, its billing from one open-orders read
   const customer = head !== null && head.order_type !== 'dine_in';
   const bills = useBillRead(customer && may('mark-served'));
+  const bill = customer ? (bills.read?.rows.get(order_id)?.bill ?? null) : null;
+  const due = bill !== null && bill.state === 'due' && bill.due_minor > 0 ? bill.due_minor : null;
   const orderGate = (): Gate => {
     if (billed) return { kind: 'free' };
     const read = bills.read;
@@ -281,6 +287,7 @@ export function OrderView({ order_id }: OrderViewProps) {
             )}
             <div className="tv__t">
               <h2 dir="auto">{title}</h2>
+              {head !== null && head.order_type === 'takeaway' && <CarriedDate q={{ token: head.token, from_date: bills.read?.rows.get(order_id)?.from_date ?? head.from_date ?? null }} />}
               <div className="tv__m">
                 {ready.m > 0 && (
                   <span className={`stg ${ready.n === ready.m ? 'c-ok' : 'c-mute'}`}>
@@ -385,6 +392,17 @@ export function OrderView({ order_id }: OrderViewProps) {
                   {money(total)}
                 </b>
                 {pendingRefund > 0 && <span className="xp">{fill(t('void.pending.still_counted'), { amount: money(pendingRefund) })}</span>}
+              </span>
+            </div>
+          )}
+          {/* ⚠️ 08e QA P9-72: the lines' total is not what is left to pay after a discount, a charge or a part payment */}
+          {lines.length > 0 && due !== null && due !== total && (
+            <div className="tv__sec" data-due="">
+              <h3>{t('q.due')}</h3>
+              <span className="end">
+                <b className="num" dir={MONEY_DIR}>
+                  {money(due)}
+                </b>
               </span>
             </div>
           )}

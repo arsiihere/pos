@@ -66,6 +66,7 @@ SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id,
   (SELECT o.customer_name FROM orders o WHERE o.order_id = k.root_order_id) AS customer_name,
   (SELECT o.token FROM orders o WHERE o.order_id = k.root_order_id) AS token,
   (SELECT o.business_date FROM orders o WHERE o.order_id = k.root_order_id) AS business_date,
+  (SELECT o.placed_at FROM orders o WHERE o.order_id = k.root_order_id) AS placed_at,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
      FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
   ${REQUEST_OPEN} AS request_open,
@@ -87,6 +88,7 @@ interface KeyRow {
   customer_name: string | null;
   token: number | null;
   business_date: string | null;
+  placed_at: number | null;
   orders_json: string | null;
   request_open: number;
   returned: number;
@@ -206,6 +208,7 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     phone: k.phone,
     token: k.token,
     business_date: k.business_date,
+    placed_at: k.placed_at,
     customer_name: k.customer_name,
     promised_at: k.promised_at!,
     pays_with_minor: k.pays_with_minor,

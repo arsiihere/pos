@@ -15,6 +15,7 @@
 //   refund          — every DB-12 refund: lane D2's ItemsReturned money-out rows (`refundFlags` below, wired at merge)
 // Statements: the acts (1), the tenders (1), the staff names (1), the refunds (1): 4, ≤ 5.
 // Rows carry ids, codes, amounts and the lock-safe bill identifier; never a reference, note, buyer or phone.
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { DomainError, MANY_REOPENS, TENDER_FLAG_MULTIPLE, type AfterPrintAct, type MoneyFlag } from '@pos/domain';
 import { deliveryLabel } from '../delivery-locks.js';
 import type { BranchConfig } from '@pos/events';
@@ -49,7 +50,7 @@ d1 AS (SELECT MIN(seq) AS s FROM audit_entries WHERE action = 'day_opened' AND s
 const IN_WINDOW = `a.seq > (SELECT s FROM d0) AND ((SELECT s FROM d1) IS NULL OR a.seq < (SELECT s FROM d1))`;
 
 /** The bill's identifier facts: its seating's primary table, or its key's root order (token / plate). */
-const IDENT_COLUMNS = `b.scope, st.primary_table_id, ro.order_type AS root_type, ro.token, ro.car_number, ro.car_type, ro.business_date AS root_date`;
+const IDENT_COLUMNS = `b.scope, st.primary_table_id, ro.order_type AS root_type, ro.token, ro.car_number, ro.car_type, ro.business_date AS root_date, ${carriedSql('ro')} AS carried`;
 const IDENT_JOINS = `
 LEFT JOIN seatings st ON st.seating_id = b.seating_id
 LEFT JOIN orders ro ON ro.order_id = (SELECT o.order_id FROM orders o WHERE b.table_key IS NOT NULL AND o.bill_key = b.table_key ORDER BY o.placed_at, o.order_id LIMIT 1)`;
@@ -125,6 +126,7 @@ interface IdentFacts {
   car_number: string | null;
   car_type: string | null;
   root_date: string | null;
+  carried: number;
 }
 
 // ------------------------------------------------------------------------------------------------ the refunds
@@ -179,8 +181,9 @@ function identifierOf(r: IdentFacts, config: BranchConfig, day: string): string 
   if (r.scope !== 'key' || r.root_type === null) return null;
   if (r.root_type === 'parking') return `PARKING ${r.car_number ?? ''} ${(r.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
   // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
-  if (r.root_type === 'delivery') return deliveryLabel(r.token, r.root_date === day ? null : (r.root_date ?? null));
-  return (r.root_date === day ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${r.root_date ?? ''}`).slice(0, 40);
+  const date = labelDate({ business_date: r.root_date, carried: r.carried }, day); // ⚠️ 05 v1.0.114 TR-1
+  if (r.root_type === 'delivery') return deliveryLabel(r.token, date);
+  return (date === null ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${date}`).slice(0, 40);
 }
 
 function requireViewReports(directory: StaffDirectory, staffId: string | null): void {

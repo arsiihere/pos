@@ -7,6 +7,8 @@
 
 export interface BillRow {
   order_type?: string;
+  /** the day of a carried token (02b §6.16) */
+  from_date?: string | null;
   /** §6.16: takeaway / parking `{ state, due_minor }`, dine-in null; absent on a hub before 02b B2-1 */
   bill?: { state: 'due' | 'paid'; due_minor: number; key?: string | null } | null;
   /** §6.16 (R3-M-8): absent on a hub that does not send it yet */
@@ -160,6 +162,7 @@ export function parseBillRows(data: unknown, at: number): BillRead | null {
     const pending = o['unpaid_handover_pending'];
     rows.set(o['order_id'], {
       order_type: typeof o['order_type'] === 'string' ? o['order_type'] : '',
+      ...(typeof o['from_date'] === 'string' ? { from_date: o['from_date'] } : {}),
       ...(bill === undefined ? {} : { bill }),
       ...(typeof flag === 'boolean' ? { unpaid_handover_approved: flag } : {}),
       ...(typeof pending === 'boolean' ? { unpaid_handover_pending: pending } : {}),

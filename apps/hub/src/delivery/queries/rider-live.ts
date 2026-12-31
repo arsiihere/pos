@@ -1,6 +1,7 @@
 // 12r v0.10 §6.10 `rider-live` (GL-1 – GL-3, R22): where the riders are now. `take-order` or `dispatch-delivery` on a device that
 // shows the Delivery screen. The open trips (a key of theirs OUT) with their stops in dispatch order: 1 statement; positions
 // from memory (track/live.ts). No phone, address or money.
+import { tokenDate } from '../../kds/token-date.js';
 import type { LatLng, TrailGapReason } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -13,7 +14,7 @@ import { restaurantPoint, tappedAt } from '../track/store.js';
 const OPEN_TRIPS = `
 SELECT t.trip_id, t.rider_staff_id, t.dispatched_at, k.root_order_id, k.state,
        CASE k.state WHEN 'out' THEN NULL WHEN 'came_back' THEN k.came_back_at ELSE k.delivered_at END AS at,
-       o.token, o.business_date
+       o.token, o.business_date, o.placed_at
   FROM delivery_trips t
   JOIN delivery_trip_orders s ON s.trip_id = t.trip_id
   JOIN delivery_keys k ON k.root_order_id = s.root_order_id AND k.trip_id = t.trip_id
@@ -30,6 +31,7 @@ interface Row {
   at: number | null;
   token: number | null;
   business_date: string;
+  placed_at: number;
 }
 
 export interface RiderLive {
@@ -51,7 +53,6 @@ export interface RiderLive {
 }
 
 export function riderLive(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'directory' | 'now' | 'branchConfig'>, positions: RiderPositions): RiderLive {
-  const today = ctx.state.business_day?.business_date ?? null;
   const restaurant = restaurantPoint(ctx.branchConfig);
   const trips = new Map<string, RiderLive['trips'][number]>();
   const points = new Map<string, LivePosition['points']>();
@@ -71,7 +72,8 @@ export function riderLive(db: Database.Database, ctx: Pick<QueryCtx, 'state' | '
       };
       trips.set(r.trip_id, trip);
     }
-    trip.stops.push({ order_id: r.root_order_id, token_label: `D${r.token ?? 0}${r.business_date === today ? '' : ` ${r.business_date}`}`, state: r.state, at: r.at, point: r.at === null ? null : tappedAt(points.get(r.trip_id)!, r.at) });
+    const date = tokenDate(ctx.state, { business_date: r.business_date, root_placed_at: r.placed_at }); // ⚠️ 12 v1.8.1 SD-1, 12r v0.12: one carried over a close keeps its date, also onto the same date, as on the counter
+    trip.stops.push({ order_id: r.root_order_id, token_label: `D${r.token ?? 0}${date === null ? '' : ` ${date}`}`, state: r.state, at: r.at, point: r.at === null ? null : tappedAt(points.get(r.trip_id)!, r.at) });
   }
   return { now_ms: ctx.now, restaurant, trips: [...trips.values()] };
 }

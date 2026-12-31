@@ -10,6 +10,7 @@
 // ⚠️ 05 v1.0.47 R-Q3: + 1 (≤ 8) for a non-card `in` with a reference: the duplicate-reference read (REFERENCE_HELD).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
 import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV3, PaymentRemovedV3, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
@@ -129,8 +130,8 @@ export interface AddPaymentInnerOpts {
 /** The refusal path only (nothing is written after it): the bill, or the delivery, that already holds the number. 1 statement. */
 export function whereUsed(db: Database.Database, hit: NumberHit, names: ReturnType<typeof tableNamesOf>, today: string): string | null {
   if (hit.bill_id !== null) return billIdentifierOf((db.prepare(BILL_FACTS).get({ bill_id: hit.bill_id }) as { facts: string | null }).facts, names, today);
-  const o = db.prepare('SELECT token, business_date FROM orders WHERE order_id = ?').get(hit.order_id) as { token: number | null; business_date: string } | undefined;
-  return o === undefined ? null : deliveryLabel(o.token, o.business_date === today ? null : o.business_date);
+  const o = db.prepare(`SELECT o.token, o.business_date, ${carriedSql('o')} AS carried FROM orders o WHERE o.order_id = ?`).get(hit.order_id) as { token: number | null; business_date: string; carried: number } | undefined;
+  return o === undefined ? null : deliveryLabel(o.token, labelDate(o, today));
 }
 
 export const AddPayment = defineCommand({

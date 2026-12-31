@@ -17,6 +17,7 @@ import { hubBilling } from '../../billing/defaults.js';
 import { closeBlockers, keyCashDue, type CloseBlocker } from '../../billing/delivery-reads.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { tokenDate } from '../../kds/token-date.js';
 import { doorModes } from '../door-modes.js';
 import type { PhoneTrips } from '../phone-trips.js';
 import { LEFT_WHILE_OFF, riderAppOn } from '../rider-app.js';
@@ -31,7 +32,7 @@ SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.di
        (SELECT MAX(d.last_seen_at) FROM device_people dp JOIN devices d ON d.device_id = dp.device_id
          WHERE dp.staff_id = k.rider_staff_id AND d.device_type = 'rider' AND d.revoked_at IS NULL) AS phone_seen_at,
        @on = 1 OR k.state <> 'out' OR NOT ${LEFT_WHILE_OFF('k.trip_id')} AS on_phone, -- 12r v0.12 SW-2 (QA R-89)
-       o.token, o.business_date,
+       o.token, o.business_date, o.placed_at,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
  WHERE k.rider_staff_id IS NOT NULL AND k.state IN ('out', 'delivered', 'came_back') AND (@rider IS NULL OR k.rider_staff_id = @rider)
@@ -66,23 +67,23 @@ ORDER BY 2, 5, 3`;
 // delivery_door_payments_owed): a payment nobody used, or "too much" on a ticked one; the free extra cash of a delivery ('x')
 const DOORS = `
 SELECT 'o' AS part, d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
-       p.reference, p.photo_at IS NOT NULL AS has_photo, p.photo_due, NULL AS order_state, NULL AS token, NULL AS business_date, d.recorded_at AS n
+       p.reference, p.photo_at IS NOT NULL AS has_photo, p.photo_due, NULL AS order_state, NULL AS token, NULL AS business_date, NULL AS placed_at, d.recorded_at AS n
   FROM delivery_door_payments d LEFT JOIN door_payment_proofs p ON p.door_payment_id = d.door_payment_id
  WHERE d.bill_key IN (SELECT value FROM json_each(@keys)) AND d.state IN ('live', 'unmatched')
 UNION ALL
 SELECT 'w', d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, MAX(0, d.seen_minor - d.to_customer_minor), d.state, d.reason, d.owed_to, d.owed_minor,
-       NULL, 0, NULL, k.state, o.token, o.business_date, d.recorded_at
+       NULL, 0, NULL, k.state, o.token, o.business_date, o.placed_at, d.recorded_at
   FROM delivery_door_payments d JOIN delivery_keys k ON k.bill_key = d.bill_key JOIN orders o ON o.order_id = d.root_order_id
  WHERE (d.state = 'unmatched' OR d.owed_minor > 0) AND (@rider IS NULL OR d.rider_staff_id = @rider)
 UNION ALL
-SELECT 'x', NULL, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, 0
+SELECT 'x', NULL, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, NULL, 0
   FROM delivery_extra_cash x WHERE x.used_minor < x.amount_minor AND x.root_order_id IN (SELECT value FROM json_each(@orders))
 UNION ALL -- his own money to give back (#17): repaid on a lifted charge (DP-12b); extra cash of an order that is over (DP-16)
-SELECT 'l', r.receivable_id, so.root_order_id, NULL, r.rider_staff_id, NULL, r.repaid_minor - r.returned_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, r.lifted_at
+SELECT 'l', r.receivable_id, so.root_order_id, NULL, r.rider_staff_id, NULL, r.repaid_minor - r.returned_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, o.placed_at, r.lifted_at
   FROM rider_receivables r JOIN delivery_settled_orders so ON so.settlement_id = r.settlement_id AND so.payment_id = r.payment_id JOIN orders o ON o.order_id = so.root_order_id
  WHERE r.lifted_at IS NOT NULL AND r.returned_minor < r.repaid_minor AND (@rider IS NULL OR r.rider_staff_id = @rider)
 UNION ALL
-SELECT 'e', x.settlement_id, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, x.rowid
+SELECT 'e', x.settlement_id, x.root_order_id, NULL, x.rider_staff_id, NULL, x.amount_minor - x.used_minor, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, o.token, o.business_date, o.placed_at, x.rowid
   FROM delivery_extra_cash x JOIN delivery_keys k ON k.root_order_id = x.root_order_id JOIN orders o ON o.order_id = x.root_order_id
  WHERE x.used_minor < x.amount_minor AND k.state IN ('settled', 'cancelled') AND (@rider IS NULL OR x.rider_staff_id = @rider)
 ORDER BY n, 2`;
@@ -106,6 +107,7 @@ interface DoorRow {
   order_state: string;
   token: number | null;
   business_date: string;
+  placed_at: number;
 }
 
 export type ShortTodayOutcome = 'owed' | 'written_off' | 'loss';
@@ -127,6 +129,7 @@ interface KeyRow {
   on_phone: 0 | 1;
   token: number | null;
   business_date: string;
+  placed_at: number;
   paid: number;
 }
 
@@ -203,7 +206,11 @@ export function riderCash(
 
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now, { card: config.delivery?.door_card_enabled }); // 12r v0.10 DP-2
-  const label = (k: Pick<KeyRow, 'token' | 'business_date'>) => `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`;
+  // ⚠️ 12 v1.8.1 SD-1: also a key carried from an earlier day of the SAME date keeps its date
+  const label = (k: Pick<KeyRow, 'token' | 'business_date' | 'placed_at'>) => {
+    const date = tokenDate(ctx.state, { business_date: k.business_date, root_placed_at: k.placed_at });
+    return `D${k.token ?? 0}${date === null ? '' : ` ${date}`}`;
+  };
   const byRider = new Map<string, RiderCashRider>();
   const riderOf = (staff_id: string): RiderCashRider => {
     let r = byRider.get(staff_id);

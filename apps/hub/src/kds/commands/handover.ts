@@ -18,6 +18,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { currentTableOf } from '../../tables/reads.js';
 import { pointOfLine, tableLabel } from '../details.js';
 import { SERVED_CARD_KIND } from '../kinds.js';
+import { rootPlacedAtSql, tokenDate } from '../token-date.js';
 import { handedOver, identifierText, livePoint, requireInEngine } from './ready.js';
 
 /** Lines of one hand-over (03b §6.8 / the Handover event: 1–40; owner ruling B4-2 (a)). */
@@ -40,6 +41,7 @@ type OrderType = ScopedOrder['order_type'];
 
 interface PassOrderRow extends ScopedOrder {
   business_date: string;
+  root_placed_at: number;
   token: number | null;
   car_number: string | null;
   car_type: 'sedan' | 'mini' | 'large' | null;
@@ -56,7 +58,7 @@ export function passScopedOrders(db: Database.Database, order_ids: readonly stri
   const rows = db
     .prepare(
       `SELECT o.order_id AS order_id, o.order_type AS order_type, o.placed_by AS placed_by, s.holder_staff_id AS holder_staff_id,
-              o.business_date AS business_date, o.token AS token, o.car_number AS car_number, o.car_type AS car_type,
+              o.business_date AS business_date, ${rootPlacedAtSql('o')} AS root_placed_at, o.token AS token, o.car_number AS car_number, o.car_type AS car_type,
               (SELECT json_group_object(l.order_item_id, l.added_at) FROM order_lines l WHERE l.order_id = o.order_id) AS line_added
          FROM (SELECT DISTINCT value FROM json_each(?)) j
          JOIN orders o ON o.order_id = j.value
@@ -75,8 +77,7 @@ export function passIdentity(
 ): { table_id: string | null; table_code: string | null; identifier: string } {
   const type: OrderType = row.order_type;
   if (type === 'takeaway') {
-    const today = state.business_day?.business_date ?? null;
-    return { table_id: null, table_code: null, identifier: identifierText({ kind: 'token', token: row.token ?? 0, date: row.business_date === today ? null : row.business_date }) };
+    return { table_id: null, table_code: null, identifier: identifierText({ kind: 'token', token: row.token ?? 0, date: tokenDate(state, row) }) };
   }
   if (type === 'parking') {
     return { table_id: null, table_code: null, identifier: identifierText({ kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' }) };

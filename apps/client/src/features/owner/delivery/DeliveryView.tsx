@@ -386,7 +386,7 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
         <SwitchCard title={t('delivery.settings.rider_app')} help={t('delivery.settings.rider_app_help')} checked={draft.rider_app} onChange={(on) => set({ rider_app: on })} />
         {draft.rider_app && (
           <>
-            {/* ⚠️ 12r v0.10 DP-1, MP-3, GT-8, RL-8 (01a v2.27, v2.26 S-1; frame OwnerDelivery) */}
+            {/* ⚠️ 12r v0.10 DP-1, MP-3, GT-8, RL-8 (01a v2.28, v2.26 S-1; frame OwnerDelivery) */}
             <SwitchCard title={t('delivery.settings.door_card')} help={t('delivery.settings.door_card_help')} checked={draft.door_card} onChange={(on) => set({ door_card: on })} />
             <SwitchCard title={t('delivery.settings.tracking')} help={t('delivery.settings.tracking_help')} checked={draft.tracking} onChange={(on) => set({ tracking: on })} />
             <SwitchCard title={t('delivery.settings.online')} help={t('delivery.settings.online_help')} checked={draft.online} onChange={(on) => set({ online: on })} />

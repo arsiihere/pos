@@ -1,3 +1,4 @@
+import { carriedSql, labelDate } from '../kds/token-date.js';
 import { DomainError } from '@pos/domain';
 import { AlertDetailsBase, DoorPaymentRecorded, DoorPaymentRecordedPayload, DoorPaymentReturned, DoorPaymentReturnedPayload, draftOf, type BillingSettings, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -173,9 +174,9 @@ export function requireFreeNumber(db: Database.Database, day: { business_date: s
   if (mode.kind === 'card' && !hit.today) return true;
   // a door payment by its order; a payment at the counter by its bill's first order, if it has one
   const o = db
-    .prepare('SELECT token, business_date FROM orders WHERE order_id = COALESCE(?, (SELECT o.order_id FROM bills b JOIN orders o ON o.bill_key = b.table_key WHERE b.bill_id = ? ORDER BY o.placed_at, o.order_id LIMIT 1))')
-    .get(hit.order_id, hit.bill_id) as { token: number | null; business_date: string } | undefined;
-  const identifier = o === undefined ? null : hit.order_id === null ? `#${o.token ?? 0}` : deliveryLabel(o.token, o.business_date === day.business_date ? null : o.business_date);
+    .prepare(`SELECT q.token, q.business_date, ${carriedSql('q')} AS carried FROM orders q WHERE q.order_id = COALESCE(?, (SELECT o.order_id FROM bills b JOIN orders o ON o.bill_key = b.table_key WHERE b.bill_id = ? ORDER BY o.placed_at, o.order_id LIMIT 1))`)
+    .get(hit.order_id, hit.bill_id) as { token: number | null; business_date: string; carried: number } | undefined;
+  const identifier = o === undefined ? null : hit.order_id === null ? `#${o.token ?? 0}` : deliveryLabel(o.token, labelDate(o, day.business_date));
   throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier });
 }
 

@@ -497,7 +497,7 @@ export function DayClose(p: DayCloseProps) {
             {items.slice(0, KITCHEN_SHOWN)}
             {items.length > KITCHEN_SHOWN && (
               <span className="dk-x-contents" data-kitchen-more>
-                {fill(t('item.more_n'), { n: String(items.length - KITCHEN_SHOWN) })}
+                <bdi>{fill(t('item.more_n'), { n: String(items.length - KITCHEN_SHOWN) })}</bdi>
               </span>
             )}
             <label className="dk-u3-auto" data-kitchen-tick>

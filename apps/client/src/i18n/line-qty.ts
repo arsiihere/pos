@@ -1,5 +1,5 @@
 import { lineItemText, lineQtyText, type Unit } from '@pos/domain';
-import { piece, t } from './index';
+import { language, piece, t } from './index';
 
 // ⚠️ 05 v1.0.94 D7G-1 (07 final kit: a 1.25 kg Fried Fish read "1×" on the desk bill and the order panel): THE client
 // form of an order line's quantity — `lineQtyText` / `lineItemText` (@pos/domain, 02b v1.0.64 DN-B91) with the
@@ -26,3 +26,18 @@ export function itemText(name: string, l: QtyLine): string {
 
 /** a weighed line (g / ml): its units are one weighed piece, never a count to step or sum */
 export const isWeighed = (l: Pick<QtyLine, 'sale_unit'>): boolean => l.sale_unit === 'g' || l.sale_unit === 'ml';
+
+/**
+ * 08e QA P9-50: a returned share as `returnLineText` (@pos/domain) writes it, on the hub too ("½ of 1 × Naan", "Share of
+ * 1 × Naan"; several joined with ", "): in Urdu "1 × Naan کا ½". Any other text comes back as it is.
+ */
+export function shareWords(text: string): string {
+  if (language() !== 'ur') return text;
+  return text
+    .split(', ')
+    .map((x) => {
+      const m = /^([½⅓¼⅕⅙]|1\/\d+|Share) of (.+)$/.exec(x);
+      return m === null ? x : `${piece(m[2]!)} کا ${m[1] === 'Share' ? 'ایک حصہ' : piece(m[1]!)}`;
+    })
+    .join('، ');
+}

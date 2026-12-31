@@ -3550,7 +3550,8 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     for (const tok of carriedTokens) await expect.soft(yesterday, `R10-6: Token ${tok} is under From yesterday`).toContainText(new RegExp(`\\b${tok}\\b`));
     await expect.soft(page.locator('body'), 'R10-6: never "Bills didn\'t load"').not.toContainText(/Bills didn.t load/);
     // Token CA is paid today, in cash, on the desk
-    await openOnDesk(page, String(carry.a!.token));
+    // ⚠️ 05 v1.0.114 TR-1 (QA P9-57): Day 2 has Day 1's date, so a carried token says its date beside its number (was: '43')
+    await openOnDesk(page, `${carry.a!.token} · 21 Oct`);
     await page.keyboard.press('/');
     await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
     await page.locator('.tk-notes button').first().click(); // Exact

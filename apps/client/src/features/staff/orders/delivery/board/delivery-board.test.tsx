@@ -6,6 +6,7 @@ import { createLiveBus } from '../../../shell/live';
 import { createRushSlot } from '../../../shell/rush-slot';
 import { UNDO_MS } from '../../takeaway/handover';
 import type { BoardDelivery, DeliveryBoardData } from './board-model';
+import { NARROW_KIOSK_QUERY } from '../../../shell/layout';
 import { DeliveryBoard } from './DeliveryBoard';
 
 // ⚠️ 12 v1.4 §8 Delivery — Board (§11 task 11; frames Board, BoardPicked, LoadCheck, LoadCheckMixed, SendUndo,
@@ -63,7 +64,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; command?: (type: string, p: unknown) => unknown; portrait?: boolean; may?: (p: string) => boolean; deviceType?: string } = {}) {
+function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown; command?: (type: string, p: unknown) => unknown; portrait?: boolean; phone?: boolean; may?: (p: string) => boolean; deviceType?: string } = {}) {
   const live = createLiveBus();
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: unknown }> = [];
@@ -91,7 +92,7 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
     toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => waits, left: (...x: unknown[]) => void left.push(x) },
     rush,
     contextSlot: { set: (v: unknown) => slots.push(v), get: () => null, subscribe: () => () => {} },
-    phone: false,
+    phone: o.phone ?? false,
     portrait: o.portrait ?? false,
     permissions: { allowed: o.may ?? (() => true) },
   } as unknown as Shell;
@@ -303,6 +304,23 @@ describe('[12-Q40 (15)] rush and [G-B25] portrait tabs', () => {
     const portrait = harness({ deviceType: 'tablet', portrait: true });
     await render(portrait);
     expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--p\b/);
+  });
+
+  it('[12 v1.6; QA P9-45, P9-55] a phone has the tabs too; a counter window too narrow for three columns takes the two-column layout', async () => {
+    const phone = harness({ deviceType: 'phone', phone: true });
+    await render(phone);
+    expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--p\b/);
+    expect(q('.dl-tabs')).not.toBeNull();
+    m!.unmount();
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === NARROW_KIOSK_QUERY, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      const kiosk = harness();
+      await render(kiosk);
+      expect(q('.dl.dl-s--board')!.className).toMatch(/\bdl--l\b/);
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   it('portrait: Kitchen · Ready · Road tabs, one section at a time', async () => {

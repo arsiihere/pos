@@ -130,3 +130,40 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// ⚠️ 08e QA P9-59: a filter of the Activity log opened past the bottom of the phone (Clear and Show n actions could not be
+// reached, the page does not scroll) and pushed the page sideways.
+for (const lang of LANGS) {
+  test(`[04 §8 04-C04 – 04-C06; QA P9-59] the Activity log's filters on a phone: each panel stands in the screen above the bottom bar, its buttons in reach (${lang})`, async ({ browser }, info) => {
+    t1RunsHere(info, 180_000);
+    test.skip(info.project.name !== 'kiosk', 'one run: the phone viewport is set here');
+    const phone = await screen(browser, PHONE);
+    try {
+      const page = phone.page;
+      await managerPhone(page, lang);
+      await page.evaluate(() => (window.location.hash = '#/audit'));
+      const filters = page.locator('.au__bar .flt-w');
+      await expect(filters.first()).toBeVisible();
+      const n = await filters.count();
+      expect(n).toBe(3);
+      for (let i = 0; i < n; i += 1) {
+        await filters.nth(i).locator('.flt').click();
+        const pop = page.locator('.au__bar .pop');
+        await expect(pop).toBeVisible();
+        await page.screenshot({ path: info.outputPath(`pop-${i}-${lang}.png`) });
+        const box = (await pop.boundingBox())!;
+        const nav = await page.locator('nav').last().boundingBox();
+        expect.soft(box.x, `filter ${i}: left`).toBeGreaterThanOrEqual(0);
+        expect.soft(box.x + box.width, `filter ${i}: right`).toBeLessThanOrEqual(390);
+        expect.soft(box.y, `filter ${i}: top`).toBeGreaterThanOrEqual(0);
+        expect.soft(box.y + box.height, `filter ${i}: bottom, above the bar`).toBeLessThanOrEqual(nav!.y);
+        for (const b of await pop.locator('.pop__f .btn').all()) await expect.soft(b).toBeInViewport({ ratio: 0.99 });
+        expect.soft(await page.evaluate(() => [document.documentElement.scrollLeft, ...[...document.querySelectorAll('*')].map((e) => Math.abs(e.scrollLeft))].reduce((a, b) => Math.max(a, b)), undefined), `filter ${i}: pushed sideways`).toBe(0);
+        await page.keyboard.press('Escape');
+        await expect(pop).toHaveCount(0);
+      }
+    } finally {
+      await closeAll(info, lang, phone);
+    }
+  });
+}

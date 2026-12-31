@@ -1,0 +1,20 @@
+/* ⚠️ 08e QA P9-71: a carried bill's chip is its number with the day small under it; its name in the bill's head may take two lines */
+.dk-id.dk-id--day { align-content: center; justify-items: center; row-gap: 3px; }
+.dk-id.dk-id--day > .dk-id__dot { display: none; }
+.dk-root .dk-id.dk-id--day > small { font: 700 13px/1.1 var(--font-sans); white-space: nowrap; }
+[dir="rtl"] .dk-id.dk-id--day { row-gap: 0; }
+[dir="rtl"] .dk-root .dk-id.dk-id--day > small { font-family: var(--font-urdu); font-size: 12px; line-height: 1.5; }
+.dk-bh > .dk-id--day + div { min-width: 0; }
+.dk-bh > .dk-id--day + div > h1, .dk-bh > .dk-id--day + div > h1 .num { white-space: normal; }
+.dk-bh > .dk-id--day + div > h1 { font-size: 24px; }
+[dir="rtl"] .dk-bh > .dk-id--day + div > h1 { font-size: 20px; }
+/* ⚠️ 08e QA P9-72: a five-figure bill pushed the third way to pay (QR) out of the pay column: three equal columns, whatever the amount */
+.dk-how--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dk-how--3 .dk-method .money { white-space: nowrap; }
+@media (max-width: 1440px) {
+  .dk-pay .dk-how--3 .dk-method { padding-inline: 10px; }
+  .dk-pay .dk-how--3 .dk-method:not(.dk-method--compact) .money { font-size: 25px; }
+  .dk-pay .dk-how--3 .dk-method .lab { min-width: 0; max-width: 100%; }
+  .dk-root .dk-pay .dk-how--3 .dk-method--compact .lab { font-size: 16px; gap: 6px; width: 100%; }
+  .dk-root .dk-pay .dk-how--3 .dk-method--compact .lab > .ico { display: none; }
+}

@@ -10,6 +10,7 @@ import { StaleBanner } from '../../../components/StaleBanner';
 import { Switch } from '../../../components/Switch';
 import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { wholeMoney } from '../../billing/money';
 import { saleInvoiceRef } from '@pos/domain';
 import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
@@ -251,6 +252,8 @@ function BillingForm({
   const text = (name: string, label: string, value: string, onChange: (v: string) => void, help?: string, mono = false) =>
     field(name, label, <input className={`pos-input${mono ? ' pos-input--mono' : ''}`} name={name} value={value} onChange={(e) => onChange(e.target.value)} />, help);
 
+  // ⚠️ 05 v1.0.114 BD-2: only where the tax rule knows buyer details (its ID types)
+  const buyerRule = chosen === undefined ? undefined : currentRule(chosen, today())?.buyer_id;
   const taxRegCodes = labels?.tax_reg_labels ?? [];
 
   return (
@@ -312,6 +315,9 @@ function BillingForm({
           {text('petty_cash_limit_minor', t('billing.petty'), draft.petty, (v) => set({ petty: v }), t('billing.petty_help'), true)}
           {text('advance_daily_cap_minor', t('billing.advance_cap'), draft.advance_cap, (v) => set({ advance_cap: v }), t('billing.advance_cap_help'), true)}
           {text('drawer_drop_limit_minor', t('billing.drawer_drop'), draft.drawer_drop, (v) => set({ drawer_drop: v }), t('billing.drawer_drop_help'), true)}
+          {buyerRule !== undefined &&
+            buyerRule.accepted_types.length > 0 &&
+            text('buyer_id_threshold_minor', t('billing.buyer_limit'), draft.buyer_limit, (v) => set({ buyer_limit: v }), buyerRule.threshold_minor === null ? t('billing.buyer_limit_help_off') : fill(t('billing.buyer_limit_help'), { amount: wholeMoney(buyerRule.threshold_minor, chosen?.currency_code ?? 'PKR') }), true)}
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
         </section>
 

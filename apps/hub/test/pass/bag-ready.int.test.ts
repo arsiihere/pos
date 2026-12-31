@@ -173,6 +173,66 @@ describe('[03b v1.0.16 §3.5, R8 / D8] order-level counter alert', () => {
     expect(epoch(dine)).toBeUndefined();
   });
 
+  it('[03b v1.0.54 TR-1; QA P9-57] a carried Token 1 still cooking and a new Token 1 of the same date are two bags: the new one is announced when it is ready', async () => {
+    const { p1 } = await start();
+    device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
+    const old = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    cook(old, ['A1'], { done: false });
+    const fresh = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'B1', item_id: FX.naan }] }).order_id;
+    // a day started again on the same date begins again at Token 1 (02b v1.0.58 O12-QA22)
+    hub.deps.db.prepare('UPDATE orders SET token = 1 WHERE order_id = ?').run(fresh);
+    cook(fresh, ['B1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id: fresh, point_id: 'P1' })).status).toBe(200);
+    expect(counterAlerts(fresh)).toHaveLength(1);
+    expect(epoch(fresh)).toBeDefined();
+    expect(epoch(old)).toBeUndefined();
+  });
+
+  it('[03b v1.0.54 TR-1; 08e QA P9-65] the ready call of a carried token or delivery names its day, on the lock too; a token of the open day does not', async () => {
+    const { p1 } = await start();
+    device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
+    const place = (id: string, order_type: 'takeaway' | 'delivery' = 'takeaway', adds_to_order_id?: string) =>
+      appendOrder(hub, { order_type: order_type as 'takeaway', placed_by: 'S_CASH', ...(adds_to_order_id === undefined ? {} : { adds_to_order_id }), lines: [{ order_item_id: id, item_id: FX.naan }] }).order_id;
+    const old = place('A1');
+    const oldDelivery = place('A2', 'delivery');
+    const date = engine().business_day!.business_date;
+    append(hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    hub.clock.advance(60_000);
+    openDay(hub, { menu: menu() });
+    expect(engine().business_day!.business_date, 'the same date').toBe(date);
+    hub.clock.advance(60_000);
+    const fresh = place('B1');
+    const more = place('B2', 'takeaway', old); // an addition made today: still the carried one
+    for (const [order_id, line] of [[old, 'A1'], [oldDelivery, 'A2'], [fresh, 'B1'], [more, 'B2']] as const) cook(order_id, [line]);
+    for (const order_id of [old, oldDelivery, fresh, more]) expect((await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1' })).status).toBe(200);
+    const day = `${Number(date.slice(8))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(date.slice(5, 7)) - 1]}`;
+    const code = (order_id: string) => counterAlerts(order_id).at(-1)!.display.table_code;
+    const carriedCall = [...counterAlerts(old), ...counterAlerts(more)].at(-1)!; // one bag, one call
+    expect(carriedCall.display.table_code).toMatch(new RegExp(`^#\\d+ ${day}$`));
+    expect(code(oldDelivery)).toMatch(new RegExp(`^D\\d+ ${day}$`));
+    expect(code(fresh)).toMatch(/^#\d+$/);
+    // the Pass's own Ready of the carried token too
+    const own = (hub.deps.db.prepare("SELECT display_json FROM alerts WHERE kind = 'ready_to_serve' AND subject_stream_id = ? AND json_extract(values_json, '$.counter_screen') IS NULL").pluck().all(old) as string[]).map((x) => (JSON.parse(x) as { table_code: string }).table_code);
+    expect(own.length).toBeGreaterThan(0);
+    for (const c of own) expect(c).toMatch(new RegExp(`^#\\d+ ${day}$`));
+  });
+
+  it('[03b v1.0.54 TR-1] orders without a bill_key (an old log) are in their own bag, joined by date and token as before', async () => {
+    const { p1 } = await start();
+    device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
+    const a = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    const b = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', adds_to_order_id: a, lines: [{ order_item_id: 'B1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare('UPDATE orders SET bill_key = NULL WHERE order_id IN (?, ?)').run(a, b);
+    cook(a, ['A1']);
+    cook(b, ['B1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id: a, point_id: 'P1' })).status).toBe(200);
+    expect(counterAlerts(a)).toEqual([]); // the bag still waits for its second order
+    expect((await send(p1, 'MarkReadyToServe', { order_id: b, point_id: 'P1' })).status).toBe(200);
+    expect([...counterAlerts(a), ...counterAlerts(b)].filter((x) => x.state === 'open')).toHaveLength(1);
+    expect(epoch(a)).toBeDefined();
+    expect(epoch(b)).toBeDefined();
+  });
+
   it('#99 statements: the Ready command plus at most two batched reads for R8, outside 01d\'s raise / close', async () => {
     const { p1 } = await start();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;

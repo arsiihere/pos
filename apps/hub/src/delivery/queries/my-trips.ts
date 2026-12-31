@@ -5,6 +5,7 @@
 // Statements 6, fixed for any number of stops: trips + keys + orders 1; texts 1; lines 1; BL-0 `keyCashDue` 1 (its pricing
 // read cached); the door payment of each stop's own trip 1; cash returned to him in 7 days 1. A payment's number is never sent
 // back to a phone. ⚠️ v0.11 (RT-4): `rider_said` and `bag` of each stop, the key's own columns. `tracking` = the branch's setting (GT-8).
+import { tokenDate } from '../../kds/token-date.js';
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -38,7 +39,7 @@ WITH mine AS (
    ORDER BY on_road DESC, t.dispatched_at DESC, t.trip_id DESC
    LIMIT ${MY_TRIPS_LIMIT + 1})
 SELECT m.trip_id, m.dispatched_at, m.float_minor, k.bill_key, k.root_order_id, k.state, k.area_name, k.promised_at, k.pays_with_minor, k.rider_said, k.bag,
-       o.token, o.business_date, o.customer_name, o.phone,
+       o.token, o.business_date, o.placed_at, o.customer_name, o.phone,
        (SELECT json_group_array(d.order_id) FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0) AS orders_json,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid,
        (SELECT COUNT(*) FROM delivery_trip_orders y WHERE y.root_order_id = k.root_order_id) > 1 AS sent_again
@@ -62,7 +63,7 @@ export const RETURNED_DAYS = 7;
 // the one who rode that trip), what he had repaid on a lifted charge (DP-12b), his extra cash (DP-16); by the cashier who
 // asked. A return of Rs 0 is not shown.
 const RETURNED = `
-SELECT o.token, o.business_date, r.cash_minor, r.at, sh.staff_id AS by_staff_id
+SELECT o.token, o.business_date, o.placed_at, r.cash_minor, r.at, sh.staff_id AS by_staff_id
   FROM delivery_door_returns r JOIN orders o ON o.order_id = r.root_order_id LEFT JOIN shifts sh ON sh.shift_id = r.shift_id
  WHERE r.rider_staff_id = @staff AND r.at >= @from AND r.to_whom = 'rider' AND r.cash_minor > 0
  ORDER BY r.at DESC, r.alert_id DESC`;
@@ -83,6 +84,7 @@ interface StopRow extends TripRow {
   bag: 'waiting' | 'here' | 'missing' | null;
   token: number | null;
   business_date: string | null;
+  placed_at: number | null;
   customer_name: string | null;
   phone: string | null;
   orders_json: string;
@@ -137,13 +139,15 @@ export function myTrips(db: Database.Database, ctx: Pick<QueryCtx, 'state' | 'no
   const dues = keyCashDue(db, stops.filter((s) => s.paid === 0).map((s) => s.bill_key)); // 0–1
 
   const doors = db.prepare(DOORS).all({ keys: JSON.stringify(stops.map((s) => s.bill_key)), trips: JSON.stringify(tripIds) }) as Array<{ door_payment_id: string; root_order_id: string; trip_id: string; state: string; mode_id: string; shown_minor: number; has_reference: 0 | 1; has_photo: 0 | 1 }>; // 1
-  const back = db.prepare(RETURNED).all({ staff, from: ctx.now - RETURNED_DAYS * 86_400_000 }) as Array<{ token: number | null; business_date: string; cash_minor: number; at: number; by_staff_id: string | null }>; // 1
+  const back = db.prepare(RETURNED).all({ staff, from: ctx.now - RETURNED_DAYS * 86_400_000 }) as Array<{ token: number | null; business_date: string; placed_at: number; cash_minor: number; at: number; by_staff_id: string | null }>; // 1
 
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now, { card: config.delivery?.door_card_enabled }); // 12r v0.10 DP-2
   const charge = deliveryChargeItemId();
-  const today = ctx.state.business_day?.business_date ?? null;
-  const labelOf = (o: { token: number | null; business_date: string | null }) => `D${o.token ?? 0}${o.business_date === today ? '' : ` ${o.business_date}`}`;
+  const labelOf = (o: { token: number | null; business_date: string | null; placed_at: number | null }) => { // ⚠️ 12 v1.8.1 SD-1, 12r v0.12: one carried over a close keeps its date, also onto the same date, as on the counter
+    const date = o.business_date === null ? null : tokenDate(ctx.state, { business_date: o.business_date, root_placed_at: o.placed_at });
+    return `D${o.token ?? 0}${date === null ? '' : ` ${date}`}`;
+  };
   const itemsOf = (s: StopRow): Array<{ qty: number; name: string }> => {
     const items = new Map<string, number>();
     for (const id of JSON.parse(s.orders_json) as string[]) {

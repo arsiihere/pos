@@ -138,6 +138,8 @@ export const LineDetailSchema = z.object({
   placed_by_name: z.string().nullable(),
   // ⚠️ 03b v1.0.11 §4.4 (STAB-5): the first part of a split line (02b v1.0.20 §3.2 step 4a); additive, optional
   part_of: Id.nullable().optional(),
+  // ⚠️ 03b v1.0.54 TR-1 (QA P9-57): the order whose token this is; additive, optional
+  root_order_id: Id.nullable().optional(),
   // ⚠️ 03b v1.0.16 §3.10 D7 (run 3 R3-M-1): "Moved from <old point>" on a line a Pass archive moved; additive, optional
   moved_from: z.string().optional(),
   // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): "Weigh first" until weighed; KQ1-3 (D1-3): fired by the bill's Paid. Additive, optional

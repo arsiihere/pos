@@ -242,6 +242,23 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     expect(after).toMatchObject({ short_today_minor: 6_500, short_today_outcome: 'loss' });
   });
 
+  it('[12 v1.8.1 SD-1; QA P9-57] a delivery carried from an earlier day of the SAME date keeps its date on the rider\'s cash; one of this day has none', async () => {
+    const old = await placed();
+    cookAndReady(old.order_id);
+    const date = engine().business_day!.business_date;
+    append(h.hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    h.hub.clock.advance(60_000);
+    openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+    expect(engine().business_day!.business_date).toBe(date);
+    h.hub.clock.advance(60_000);
+    const fresh = await placed();
+    cookAndReady(fresh.order_id);
+    ok(await dispatch([old.order_id, fresh.order_id]));
+    const labels = new Map(q().body.data.riders[0]!.deliveries.map((d) => [d.order_id, d.token_label]));
+    expect(labels.get(old.order_id)).toMatch(new RegExp(`^D\\d+ ${date}$`));
+    expect(labels.get(fresh.order_id)).toMatch(/^D\d+$/);
+  });
+
   it('settle-rider-cash only: a taker without it → 403; with it → 200', async () => {
     const taker = signInOn(h.hub, 'S_D_TAKE', deskDevice()) as unknown as Who;
     expect((await h.query(taker, 'rider-cash', {})).status).toBe(403);

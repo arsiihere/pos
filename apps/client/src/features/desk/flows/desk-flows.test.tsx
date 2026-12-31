@@ -829,7 +829,7 @@ describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, custome
     await open('T7');
     await tap('More', '.dk-acts');
     // ⚠️ 05 v1.0.70 QA12-14: T7 has no free item → no "Undo a free item"
-    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN']);
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen']); // ⚠️ 05 v1.0.114 BD-1: "Customer CNIC / NTN" only above the amount (desk-bd-buyer.test.tsx)
     await tap('Show bill on customer screen', '.tk-dlg');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
     expect($('.tk-dlg')).toBeNull();

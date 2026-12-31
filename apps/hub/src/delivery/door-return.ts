@@ -2,6 +2,7 @@
 // the ask (#17 `CloseDoorPayment`) and by the manager's approval (01d kind `door_payment_return`), so the two can never
 // differ; the money itself is `doorMoney` (@pos/domain). Three targets: a door payment (rows 4 – 10; row 10 = nobody
 // recorded it), money he repaid on a lifted charge (DP-12b), and named extra cash (DP-16). Read-only: 1 statement each.
+import { carriedSql } from '../kds/token-date.js';
 import { doorMoney, DomainError, type DoorCover, type DoorMoneyResult } from '@pos/domain';
 import type Database from 'better-sqlite3';
 
@@ -20,6 +21,8 @@ export interface DoorReturnPlan {
   order_id: string;
   token: number | null;
   business_date: string;
+  /** ⚠️ 12 v1.8.1 SD-1: 1 = carried over a day close, also onto the same date (`carriedSql`) */
+  carried: number;
   /** whose money it can be: neither asks for it nor approves it */
   riders: string[];
   /** the rider it goes to, or would go to */
@@ -69,6 +72,7 @@ interface DoorRow {
   settled_via: string | null;
   token: number | null;
   business_date: string;
+  carried: number;
   /** the trip of its last outcome */
   key_trip: string | null;
   trip_id: string | null;
@@ -106,7 +110,7 @@ const PAYMENTS = `(SELECT json_group_array(json_object('id', p.payment_id, 'bill
 // 1: the delivery, the payment (or the trip nobody recorded one for), how its last rider settle booked it, that settle's short
 // with its debt, and what pays the bill now
 const DOOR = `
-SELECT k.root_order_id, k.state, k.trip_id AS key_trip, k.settled_via, o.token, o.business_date,
+SELECT k.root_order_id, k.state, k.trip_id AS key_trip, k.settled_via, o.token, o.business_date, ${carriedSql('o')} AS carried,
   t.trip_id, t.rider_staff_id AS trip_rider,
   (SELECT x.door_payment_id FROM delivery_door_payments x WHERE x.bill_key = k.bill_key AND x.trip_id = @trip_id AND x.state NOT IN ('settled', 'closed') LIMIT 1) AS other_id,
   d.door_payment_id AS row_id, d.state AS row_state, d.mode_id AS row_mode, d.seen_minor AS row_seen, COALESCE(d.owed_minor, 0) AS owed_minor, d.payment_id, COALESCE(d.to_customer_minor, 0) AS to_customer_minor,
@@ -213,6 +217,7 @@ function planDoor(db: Database.Database, t: Extract<ReturnTarget, { door_payment
     order_id: r.root_order_id,
     token: r.token,
     business_date: r.business_date,
+    carried: r.carried,
     riders: [...new Set([r.trip_rider, r.settle_rider].filter((x): x is string => x !== null))],
     rider_staff_id: r.settle_rider ?? r.trip_rider,
     ask_whose: m.ask_whose,
@@ -228,27 +233,27 @@ function planDoor(db: Database.Database, t: Extract<ReturnTarget, { door_payment
 // 1: a lifted charge with repaid money not given back yet; its order by the settle that had the payment (a payment taken
 // off its bill no longer names its door payment)
 const CHARGE = `
-SELECT r.rider_staff_id, r.repaid_minor - r.returned_minor AS left_minor, so.root_order_id AS order_id, o.token, o.business_date
+SELECT r.rider_staff_id, r.repaid_minor - r.returned_minor AS left_minor, so.root_order_id AS order_id, o.token, o.business_date, ${carriedSql('o')} AS carried
   FROM rider_receivables r
   JOIN delivery_settled_orders so ON so.settlement_id = r.settlement_id AND so.payment_id = r.payment_id
   JOIN orders o ON o.order_id = so.root_order_id
  WHERE r.receivable_id = ? AND r.lifted_at IS NOT NULL`;
 
 function planCharge(db: Database.Database, receivable_id: string): DoorReturnPlan | null {
-  const r = db.prepare(CHARGE).get(receivable_id) as { rider_staff_id: string; left_minor: number; order_id: string; token: number | null; business_date: string } | undefined; // 1
+  const r = db.prepare(CHARGE).get(receivable_id) as { rider_staff_id: string; left_minor: number; order_id: string; token: number | null; business_date: string; carried: number } | undefined; // 1
   if (r === undefined || r.left_minor <= 0) return null;
-  return { order_id: r.order_id, token: r.token, business_date: r.business_date, riders: [r.rider_staff_id], rider_staff_id: r.rider_staff_id, ask_whose: false, to: 'rider', cash_minor: r.left_minor, customer_minor: 0, rider_minor: r.left_minor, order_cash_minor: 0, door: null };
+  return { order_id: r.order_id, token: r.token, business_date: r.business_date, carried: r.carried, riders: [r.rider_staff_id], rider_staff_id: r.rider_staff_id, ask_whose: false, to: 'rider', cash_minor: r.left_minor, customer_minor: 0, rider_minor: r.left_minor, order_cash_minor: 0, door: null };
 }
 
 // 1: named extra cash and what pays its order
 const EXTRA = `
-SELECT x.rider_staff_id, x.amount_minor - x.used_minor AS left_minor, k.state, o.token, o.business_date, ${PAYMENTS}
+SELECT x.rider_staff_id, x.amount_minor - x.used_minor AS left_minor, k.state, o.token, o.business_date, ${carriedSql('o')} AS carried, ${PAYMENTS}
   FROM delivery_extra_cash x JOIN delivery_keys k ON k.root_order_id = x.root_order_id JOIN orders o ON o.order_id = k.root_order_id
  WHERE x.settlement_id = ? AND x.root_order_id = ?`;
 
 /** DP-16: it goes back only when the order is paid WITHOUT it: cancelled, or paid by cash, by the counter's own card or wallet, or by a payment the manager has seen. */
 function planExtra(db: Database.Database, settlement_id: string, order_id: string, whose: Whose): DoorReturnPlan | null {
-  const x = db.prepare(EXTRA).get(settlement_id, order_id) as { rider_staff_id: string; left_minor: number; state: string; token: number | null; business_date: string; payments_json: string } | undefined; // 1
+  const x = db.prepare(EXTRA).get(settlement_id, order_id) as { rider_staff_id: string; left_minor: number; state: string; token: number | null; business_date: string; carried: number; payments_json: string } | undefined; // 1
   if (x === undefined || x.left_minor <= 0) return null;
   const covered = x.state === 'cancelled' || (JSON.parse(x.payments_json) as LivePayment[]).some((p) => p.cash === 1 || p.verify === null || p.outcome === 'verified');
   if (!covered) throw changed(x.state, 'not_paid_without_it');
@@ -257,6 +262,7 @@ function planExtra(db: Database.Database, settlement_id: string, order_id: strin
     order_id,
     token: x.token,
     business_date: x.business_date,
+    carried: x.carried,
     riders: [x.rider_staff_id],
     rider_staff_id: x.rider_staff_id,
     ask_whose: whose === null,

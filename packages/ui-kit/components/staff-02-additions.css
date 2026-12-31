@@ -308,15 +308,47 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .tk-tendered > span { white-space: nowrap; }
 /* Close the day: the tail of a row's second line stays inside its box */
 .pu.staff[lang="ur"] .dk-check { padding-block: 6px 16px; }
+/* and the list scrolls, its rows keep their height: pressed to 58 px, both lines of a row crossed its border (QA P9-50) */
+.pu.staff[lang="ur"] .dk-mgr :is(.dk-check, .dk-sub, .dk-sub > div) { flex: none; }
 /* a bill's row at the desk: the lines keep their height, no chip lies on the line above */
 .pu.staff[lang="ur"] .dk-row__m > * { flex: none; }
-.pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; }
+.pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; flex-wrap: wrap; } /* 08e QA P9-68: a long wait goes under the type, never over the amount */
 /* the held tablet's top bar: the line under the page's name ends with dots inside its box, not over the mark beside it */
 @media (max-width: 1000px) {
   .pu.staff[lang="ur"] .top .tk-ctx > div { min-width: 0; overflow: hidden; }
   .pu.staff[lang="ur"] .top .tk-ctx > div > :is(b, small) { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pu.staff[lang="ur"] .top .tk-ctx > div > small { padding-block: 5px; margin-block: -5px; } /* its tall letters and tails are not cut */
 }
+/* 08e QA P9-55: in the drawer's red head on a phone and a held tablet, who took the order and the close cross were
+   dark on red and white on white */
+.tk-drawer--phone .tk-drawer__h .tk-tv__who small { color: inherit; }
+.tk-drawer--phone .tk-drawer__h .tk-x { color: var(--ink); }
+/* 08e QA P9-50: a device with four screens or more, held upright: the red head is two rows, the name and the buttons, then
+   the tabs. In one row the tabs squeezed the table's or the page's name to a letter a line and the head grew to 277 px */
+@media (max-width: 1000px) and (orientation: portrait) {
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) { flex-wrap: wrap; align-content: center; height: 142px; min-height: 142px; padding-block: 8px; row-gap: 6px; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > :is(.tk-ctx, .brand) { flex: 1 1 0; min-width: 0; height: 60px; overflow: hidden; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div > :is(b, small) { grid-column: 1; grid-row: auto; justify-self: start; max-width: 100%; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div:not(:has(> small)) > b { grid-row: 1 / span 2; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div > :not(b):not(small) { grid-column: 2; grid-row: 1 / span 2; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tabs-top { order: 3; flex: 1 0 100%; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tabs-top > .btn { flex: 1 0 auto; justify-content: center; }
+  .pu.staff:not(.phone):has(.tabs-top > :nth-child(4)) .abns--wide { top: 222px; }
+}
+/* 08e QA P9-50: the QR page's app tiles on a small counter: the name has the whole tile, on two lines if it needs them */
+@media (max-width: 1500px) {
+  .pu.staff[lang="ur"] .dk-reasons--3 > .dk-x-gap8 { height: auto; min-height: 64px; padding: 6px 4px 10px; line-height: 1.7; }
+  .pu.staff[lang="ur"] .dk-reasons--3 > .dk-x-gap8 > .ico { display: none; }
+}
+/* 08e QA P9-50: a manager note's second line, and the word under the cashier's own name among the advances, stand clear */
+.pu.staff[lang="ur"] .dk-wait small { line-height: 1.9; margin-block-start: 10px; }
+.pu.staff[lang="ur"] .dk-reasons button small.dk-u2-self { line-height: 1.6; margin-block-start: 8px; }
+.pu.staff[lang="ur"] .dk-reasons button:has(> small.dk-u2-self) { padding-block: 4px 8px; }
+
+/* 08e QA P9-68: "Buyer details skipped" is an answer, not a warning: blue in the takeaway pay panel as at the desk */
+.pu.staff .tk-msg--info { background: var(--info-tint); color: var(--info); }
+
 /* ⚠️ 02b v1.0.76 LF-11: on the dine-in order a notice stands beside the panel, over the menu, never on Send (a notice
    under a mouse keeps its clock stopped, so it stayed there) */
 .pu.staff:not(.phone):has(.osc:not(.osc--tk) > .cart) .toast { inset-inline-end: calc(var(--cart-w, 400px) + 22px); max-width: calc(100% - var(--cart-w, 400px) - 44px); }

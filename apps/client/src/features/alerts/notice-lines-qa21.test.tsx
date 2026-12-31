@@ -41,6 +41,6 @@ describe('[QA21-8] the station notice’s Answer names its tables and items', ()
     m = mount();
     m.render(<NoticeSheet row={notice} utcOffsetMs={0} sheet onClose={() => undefined} />);
     const facts = [...m.container.querySelectorAll('.fact')].map((f) => f.textContent);
-    expect(facts).toEqual(['When2:04 PM', 'T5 · Garlic Naan×2', 'T7 · Halwa Puri×1', '#4 · Paye×1']);
+    expect(facts).toEqual(['When2:04 PM', 'T5 · Garlic Naan×2', 'T7 · Halwa Puri×1', 'Token 4 · Paye×1']);
   });
 });

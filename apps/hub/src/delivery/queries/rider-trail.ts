@@ -2,6 +2,7 @@
 // trips, then those of the last 30 days, newest first, 50 a page (2 statements); `rider-trail` = one trip on the map (3).
 // Who sees the live map, or `close-shift-for-others` (12-Q69). Computed when read, by `trailOf`
 // (@pos/domain). Information for a manager: no money rule uses it. No phone, address or money.
+import { tokenDate } from '../../kds/token-date.js';
 import { distanceMeters, DomainError, trailOf, type LatLng, type Trail, type TrailGap, type TrailGapReason, type TrailPoint } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ const CHUNKS = 'SELECT trip_id, points_json FROM rider_track_chunks WHERE trip_i
 const TRIP = 'SELECT trip_id, rider_staff_id, dispatched_at FROM delivery_trips WHERE trip_id = @trip_id AND dispatched_at >= @from';
 // an order that was sent again keeps only its latest trip's outcome: here its state is null
 const ORDERS = `
-SELECT s.root_order_id AS order_id, k.state, k.came_back_reason, CASE k.state WHEN 'out' THEN NULL WHEN 'came_back' THEN k.came_back_at ELSE k.delivered_at END AS at, o.token, o.business_date
+SELECT s.root_order_id AS order_id, k.state, k.came_back_reason, CASE k.state WHEN 'out' THEN NULL WHEN 'came_back' THEN k.came_back_at ELSE k.delivered_at END AS at, o.token, o.business_date, o.placed_at
   FROM delivery_trip_orders s
   JOIN orders o ON o.order_id = s.root_order_id
   LEFT JOIN delivery_keys k ON k.root_order_id = s.root_order_id AND k.trip_id = s.trip_id
@@ -58,6 +59,7 @@ interface OrderRow {
   at: number | null;
   token: number | null;
   business_date: string;
+  placed_at: number;
 }
 type Rider = { staff_id: string; name: string };
 
@@ -164,14 +166,17 @@ export function riderTrail(ctx: QueryCtx, trip_id: string): RiderTrail {
   const orders = ctx.db.prepare(ORDERS).all(trip_id) as OrderRow[]; // 1
   const { points, gaps } = joined((ctx.db.prepare(CHUNKS).all(JSON.stringify([trip_id])) as Array<{ points_json: string }>).map((c) => c.points_json)); // 1
   const restaurant = restaurantPoint(ctx.branchConfig);
-  const today = ctx.state.business_day?.business_date ?? null;
+  const labelOf = (o: OrderRow) => { // ⚠️ 12 v1.8.1 SD-1, 12r v0.12: one carried over a close keeps its date, also onto the same date, as on the counter
+    const date = tokenDate(ctx.state, { business_date: o.business_date, root_placed_at: o.placed_at });
+    return `D${o.token ?? 0}${date === null ? '' : ` ${date}`}`;
+  };
   const back_at = backAt(points, restaurant);
   const outcomes = orders.flatMap((o) => (o.at === null ? [] : [o.at]));
   const when = span(trip.dispatched_at, back_at, orders.some((o) => o.state === 'out'), outcomes.length === 0 ? null : Math.max(...outcomes), ctx.now);
   return {
     trip: { trip_id, rider: riderOf(ctx, trip.rider_staff_id), dispatched_at: trip.dispatched_at, back_at },
     restaurant,
-    orders: orders.map((o) => ({ order_id: o.order_id, token_label: `D${o.token ?? 0}${o.business_date === today ? '' : ` ${o.business_date}`}`, state: o.state, came_back_reason: o.came_back_reason, at: o.at, point: o.at === null ? null : tappedAt(points, o.at) })),
+    orders: orders.map((o) => ({ order_id: o.order_id, token_label: labelOf(o), state: o.state, came_back_reason: o.came_back_reason, at: o.at, point: o.at === null ? null : tappedAt(points, o.at) })),
     ...trailOf(points, gaps, orders.flatMap((o) => (o.at === null ? [] : [{ order_id: o.order_id, t: o.at }])), restaurant, when),
   };
 }

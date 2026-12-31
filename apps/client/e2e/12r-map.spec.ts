@@ -126,7 +126,7 @@ const goTo = (page: Page, hash: string) => page.evaluate((h) => (window.location
 
 test.beforeAll(async ({ playwright }) => {
   if (test.info().project.name !== 'kiosk') return;
-  // the owner's page: the restaurant's point and "See riders on trips" (01a v2.28)
+  // the owner's page: the restaurant's point and "See riders on trips" (01a v2.29)
   const config = branchConfig()!;
   swapBranchConfig({
     config: { ...config, delivery: { ...config.delivery!, rider_tracking_enabled: true, branch_lat: RESTAURANT.lat, branch_lng: RESTAURANT.lng } },

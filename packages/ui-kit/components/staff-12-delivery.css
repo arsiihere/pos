@@ -800,6 +800,40 @@
 .dl-look>*{flex:none}
 .dl-look>h2{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 6px;font-size:19px;font-weight:800}
 .dl-look__acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+/* ⚠️ 08e QA P9-45, P9-55: the held tablet and the phone show ONE part of the board, the picked tab's (the three stood
+   side by side in the kiosk's columns, the ready bags 20 px wide between them); the tabs are a row of three equal
+   buttons; on a phone the tools wrap: the search on its own line, then the buttons, New order always in reach */
+.dl-board>section[hidden]{display:none}
+.dl--p .dl-board{grid-template-columns:minmax(0,1fr)}
+.dl--p .dl-board>section+section{border-inline-start:0}
+.dl--p .dl-board>section>h2{display:none}
+.dl--p .dl-board .dl-gs{grid-template-columns:minmax(0,1fr)}
+.dl--p .dl-board .dl-gs>.dl-g{grid-column:1/-1}
+.dl--p .dl-board .dl-bags{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.dl--p .dl-tabs{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 14px 10px}
+.dl--p .dl-tabs .tk-tab{width:auto;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;border:1.5px solid var(--control-edge);border-radius:12px;background:var(--surface-raised);color:var(--ink);font:700 16px/1.2 var(--font-sans);cursor:pointer}
+.dl--p .dl-tabs .tk-tab.is-sel{background:var(--accent-tint);border-color:var(--accent-ink);color:var(--accent-ink)}
+.pu[lang="ur"] .dl--p .dl-tabs .tk-tab{font-family:var(--font-urdu);line-height:1.9}
+@media (max-width:760px){
+  .dl--p .dl-tools{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .dl--p .dl-tools .tk-search{flex:1 0 100%}
+  .dl--p .dl-tools>.tk-btn{flex:1 1 auto;margin-inline-start:0;min-height:48px;padding-inline:10px;font-size:15px}
+  .dl--p .dl-board .dl-bags{grid-template-columns:minmax(0,1fr)}
+  /* the page scrolls as one, not a list in a slot lower than one card */
+  .osc.dl.dl--p{overflow-y:auto}
+  .dl--p>*{flex:none}
+  .dl--p .dl-board,.dl--p .dl-board>section:not([hidden]){display:block;height:auto;min-height:0;overflow:visible}
+  .dl--p .dl-board .dl-scroll{height:auto;max-height:none;overflow:visible!important}
+  .dl--p .dl-axis,.dl--p .dl-now{display:none}
+  .dl--p .dl-lane{grid-template-columns:minmax(0,1fr)}
+  .dl--p .dl-idle{white-space:normal}
+}
+/* 08e QA P9-55: a bag's caller lines start at the card's start edge; at its end the Open button lay on the phone number */
+.dl-bag .dl-who small{margin-inline-start:0;text-align:start}
+.dl-bagw .dl-bag .dl-who small{max-width:calc(100% - 48px)}
+.pu[lang="ur"] .dl-bag .dl-who .dl-ph{text-align:right}
+.pu[lang="ur"] .dl-g__h b{padding-block:6px;margin-block:-6px}
+
 /* 12r v0.12 §3.7a (QA R-25): the manager's answer to a cash return, on any screen and over an open sheet, until OK */
 .dl-said { position: relative; z-index: 31; flex: none; display: flex; flex-direction: column; gap: 8px; }
 .dl-said > .tk-banner { flex-wrap: wrap; }
@@ -811,18 +845,10 @@
 .dl-who small.dl-nm{display:flex;gap:0;max-width:100%}
 .dl-nm>bdi{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .dl-nm>span{flex:none;white-space:pre}
-/* 12r QA R-38: a column that its tab does not show is gone (display:flex above beat the `hidden`); under the tabs the one
-   shown has the whole width; from 1,100 to 1,500 px the three share it, nothing lies over another */
-.dl-s--board section[hidden]{display:none}
-.dl--p .dl-board{grid-template-columns:minmax(0,1fr)}
-.dl--p .dl-board>section+section{border:0}
-.dl-tabs{margin:0 14px 10px;width:auto!important}
-.dl-tabs button{flex:1;justify-content:center;min-width:0;min-height:52px}
-.dl-tabs button[aria-selected=true]{background:var(--seg-on);color:var(--seg-on-ink);box-shadow:var(--seg-shadow)}
-[dir=rtl] .dl-tabs button{line-height:1.8}
-.dl--p .dl-gs{grid-template-columns:minmax(0,1fr)}
-.dl--p .dl-gs>.dl-g{grid-column:1/-1}
-.dl--p .dl-gs .dl-bags{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+/* 12r QA R-38 (the tabs and the one column are P9-45's and P9-55's, above): the map is a fourth tab, each is 52 px high; from
+   1,100 to 1,500 px the three columns share the width, nothing lies over another */
+.dl--p .dl-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.dl--p .dl-tabs .tk-tab{min-height:52px}
 @media (min-width:1100px) and (max-width:1500px){
   .osc.dl:is(.dl--k,.dl--l) .dl-board:not(.dl-strip-sheet *){grid-template-columns:minmax(0,.88fr) minmax(0,1fr) minmax(0,1.2fr)}
   .osc.dl:is(.dl--k,.dl--l) .dl-gs:not(.dl-strip-sheet *){grid-template-columns:minmax(0,1fr)}

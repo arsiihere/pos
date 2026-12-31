@@ -62,9 +62,9 @@ describe('[02b §8 Types] new order', () => {
   it('[12 v1.4 §8] New delivery: offered with delivery on and the Delivery screen on the device; it opens a delivery draft at once', async () => {
     expect([...render(null, { delivery: DELIVERY }).m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
     document.body.innerHTML = '';
-    expect([...render(null, { screens: ['delivery'], delivery: { ...DELIVERY, enabled: false } }).m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
+    expect([...render(null, { screens: ['takeaway', 'parking', 'delivery'], delivery: { ...DELIVERY, enabled: false } }).m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking']);
     document.body.innerHTML = '';
-    const { m, drafts, closed } = render(null, { screens: ['takeaway', 'delivery'], delivery: DELIVERY });
+    const { m, drafts, closed } = render(null, { screens: ['takeaway', 'parking', 'delivery'], delivery: DELIVERY });
     expect([...m.container.querySelectorAll('.bchip')].map((b) => b.textContent)).toEqual(['Takeaway', 'Parking', 'Delivery']);
     m.click(m.button('Delivery'));
     await flush();
@@ -73,6 +73,18 @@ describe('[02b §8 Types] new order', () => {
     expect(all[0]).toMatchObject({ order_type: 'delivery', cart: { lines: [], delivery: { pay_plan: 'cod' } } });
     expect(closed).toEqual([1]);
     m.unmount();
+  });
+
+  it('[02b v1.0.75 NO-1; QA P9-62] only the kinds this device has a screen for: without the Parking screen no Parking', () => {
+    const kinds = (screens: string[]) => {
+      const { m } = render(null, { screens, delivery: DELIVERY });
+      const got = [...m.container.querySelectorAll('.bchip')].map((b) => b.textContent);
+      m.unmount();
+      return got;
+    };
+    expect(kinds(['dine_in', 'takeaway', 'inventory'])).toEqual(['Takeaway']);
+    expect(kinds(['dine_in', 'parking'])).toEqual(['Parking']);
+    expect(kinds(['takeaway', 'delivery'])).toEqual(['Takeaway', 'Delivery']);
   });
 
   it('[02b §8 Types] takeaway: name and phone optional (10–13 digits, inline error) → big token after Send', async () => {

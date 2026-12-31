@@ -65,7 +65,7 @@ export function deliveryDefaults(currencyCode: string): Required<DeliverySetting
     rush_open_orders: DELIVERY_RUSH_OPEN_ORDERS_DEFAULT,
     rider_app_enabled: false, // ⚠️ 12r v0.12 SW-1
     door_card_enabled: false, // ⚠️ 12r v0.10 DP-1
-    // ⚠️ 12r v0.10 S-1 (01a v2.28)
+    // ⚠️ 12r v0.10 S-1 (01a v2.29)
     rider_tracking_enabled: false,
     rider_online_enabled: false,
     branch_lat: null,

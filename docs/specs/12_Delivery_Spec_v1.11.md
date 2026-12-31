@@ -41,6 +41,15 @@
 
 Tables and columns: 12r §5. Tests: 12r §10.1 R1 – R4, R8d, R11, R15 (trips).
 
+## A carried delivery keeps its date on the slip and at the rider's cash — v1.8.1
+
+⚠️ Changed by v1.8.1 (31 Dec 2026, 08e's small round before the trial; bug fix, QA P9-57). On v1.8; v1.9 is the rider app's, on its own lane.
+
+| Row | Change |
+|---|---|
+| SD-1 | A day closed and started again on the **same date** begins its D numbers again at D1 (02b v1.0.58, O12-QA22), so a carried D1 and a new D1 can be open together. The rider slip (at the dispatch and reprinted, #1 / #13) and `GET /queries/rider-cash` (Q2) now write the carried one's date too ("D1 2026-12-31"), by the rule the board has (R3-15) and the Pass (03b v1.0.54 TR-1): no date only for a delivery placed since the current day began. Was: compared by date alone, so both read "D1". No new field, no new statement. Tests: `manager-tools.int`, `rider-cash.int` |
+
+
 ## An amount in the read-back stays on one row — v1.8
 
 ⚠️ Changed by v1.8 (30 Dec 2026, branch `fix/small-after-02q`; bug fix, found by the QA of 02q, line B, as M-5). On v1.7.

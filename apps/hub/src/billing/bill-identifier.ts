@@ -2,6 +2,7 @@
 // SEDAN") read inside another statement — the duplicate-reference refusal names the bill that holds the reference,
 // and the audit log names a bill subject — with no statement of its own: a correlated SQL fragment gives the facts as
 // one JSON object, `billIdentifierOf` builds the text with the open-bills `deskIdentifier` (the one function).
+import { carriedSql } from '../kds/token-date.js';
 import type { BillOrderType } from './commands/ensure-bill.js';
 import { SEATING_TABLES_JSON, seatingTableIds } from './identifier.js';
 import { deskIdentifier } from './queries/open-bills.js';
@@ -23,7 +24,7 @@ export const BILL_IDENTIFIER_JSON = (billIdExpr: string): string => `(SELECT jso
      'primary_table_id', si.primary_table_id, 'table_ids', json(${SEATING_TABLES_JSON('bi.seating_id')}),
      'cleaned_table_ids', json(${CLEANED_TABLES_JSON('si')}),
      'root', json((SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type,
-                    'business_date', r.business_date)
+                    'business_date', r.business_date, 'carried', ${carriedSql('r')})
                   FROM orders r WHERE bi.table_key IS NOT NULL AND r.bill_key = bi.table_key ORDER BY r.placed_at, r.order_id LIMIT 1)))
    FROM bills bi LEFT JOIN seatings si ON si.seating_id = bi.seating_id WHERE bi.bill_id = ${billIdExpr})`;
 
@@ -33,7 +34,7 @@ interface Facts {
   table_ids: string[] | null;
   /** ⚠️ 05 v1.0.81 QA21-31: a cleaned seating's tables, from its TableCleaned event (absent on an open seating) */
   cleaned_table_ids?: string[] | null;
-  root: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string } | null;
+  root: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string; carried?: number } | null;
 }
 
 /** The identifier from BILL_IDENTIFIER_JSON's text (≤ 40, deskIdentifier); null when the bill is unknown. Pure. */

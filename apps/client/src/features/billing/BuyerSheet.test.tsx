@@ -14,7 +14,7 @@ import { TODO_05 } from './urdu-todo-05';
 import { QUEUEABLE } from '../staff/orders/queue/queue';
 
 // 05 v1.0.18 §8 (buyer sheet when buyer.required: name + a type from the jurisdiction's accepted types + the ID;
-// "Customer refuses" → WaiveBuyerId), §6.11, §6.12 `buyer`, B19 (plan §3.1 task 37, after hub task 18; brief §3.5.3;
+// "Skip" → WaiveBuyerId), §6.11, §6.12 `buyer`, B19 (plan §3.1 task 37, after hub task 18; brief §3.5.3;
 // frames Buyer, BuyerWaiveWaiting, BuyerUrdu). Privacy: the ID lives only in the field and the close that sends it.
 
 type Answer = { ok: true; data: unknown } | { ok: false; error: { kind: 'api'; status: number; code: string; details: Record<string, unknown> } | { kind: 'network' } };
@@ -140,7 +140,7 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
   it('title, the threshold, the type chips from the jurisdiction; the primary names the missing step', async () => {
     const v = await show(setup());
     expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('Buyer details');
-    expect(v.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Needed above Rs 50,000.00');
+    expect(v.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Bill above Rs 50,000. Not required.');
     expect([...v.container.querySelectorAll('.b5-chip')].map((c) => c.textContent)).toEqual(['CNIC', 'NTN']);
     expect(primary(v).textContent).toBe('Type the name');
     type(input(v, 'Name'), 'Sample Traders');
@@ -190,23 +190,23 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
     expect(input(v, 'ID number')?.value).toBe('');
   });
 
-  it('Customer refuses (allowed): WaiveBuyerId { bill_id } → waived', async () => {
+  it('Skip (allowed): WaiveBuyerId { bill_id } → waived', async () => {
     const s = setup();
     const out: string[] = [];
     const v = await show(s, bill(), { onWaived: (x) => out.push(x) });
-    expect(v.button('Customer refuses').querySelector('.ntag')).toBeNull();
-    v.click(v.button('Customer refuses'));
+    expect(v.button('Skip').querySelector('.ntag')).toBeNull();
+    v.click(v.button('Skip'));
     await flush();
     expect(s.command.mock.calls[0]).toEqual(['WaiveBuyerId', { bill_id: 'B9' }, expect.anything()]);
     expect(out).toEqual(['waived']);
   });
 
-  it('Customer refuses (requires_approval): Needs approval → pending → the waiting card; not_required → "Not needed for this bill"', async () => {
+  it('Skip (requires_approval): Needs approval → pending → the waiting card; not_required → "Not needed for this bill"', async () => {
     const s = setup({ grant: 'requires_approval', answers: [{ ok: true, data: { bill_id: 'B9', pending: { alert_id: 'A4' } } }, { ok: true, data: { bill_id: 'B9', changed: false, reason: 'not_required' } }] });
     const out: string[] = [];
     const v = await show(s, bill(), { onWaived: (x) => out.push(x) });
-    expect(v.button('Customer refuses').querySelector('.ntag')?.textContent).toBe('Needs approval');
-    v.click(v.button('Customer refuses'));
+    expect(v.button('Skip').querySelector('.ntag')?.textContent).toBe('Needs approval');
+    v.click(v.button('Skip'));
     await flush();
     expect(v.container.querySelector('.b5-wait b')?.textContent).toBe('Waiting for approval');
     expect(v.container.querySelector('.b5-wait span')?.textContent).toBe('Close without buyer details');
@@ -214,7 +214,7 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
     v.unmount();
     view = null;
     const w = await show(s, bill(), { onWaived: (x) => out.push(x) });
-    w.click(w.button('Customer refuses'));
+    w.click(w.button('Skip'));
     await flush();
     expect(out).toEqual(['pending', 'not_required']);
   });
@@ -243,9 +243,9 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
     expect(v.container.querySelector('.msg')?.textContent).toBe('Type the name');
   });
 
-  it('[review, §6.11] a bill not opened yet (bill_id null) offers no Customer refuses (WaiveBuyerId never opens a bill)', async () => {
+  it('[review, §6.11] a bill not opened yet (bill_id null) offers no Skip (WaiveBuyerId never opens a bill)', async () => {
     const v = await show(setup(), bill({ bill_id: null }));
-    expect(v.buttons().some((b) => b.textContent?.includes('Customer refuses'))).toBe(false);
+    expect(v.buttons().some((b) => b.textContent?.includes('Skip'))).toBe(false);
   });
 
   it('[review] the waiting card\'s Withdraw → WithdrawRequest → withdrawn; a waiver approved while open closes the sheet', async () => {
@@ -253,7 +253,7 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
     const out: string[] = [];
     let closed = 0;
     const v = await show(s, bill(), { onWaived: (x) => out.push(x), onClose: () => closed++ });
-    v.click(v.button('Customer refuses'));
+    v.click(v.button('Skip'));
     await flush();
     v.click(v.button('Withdraw'));
     await flush();
@@ -271,22 +271,22 @@ describe('[05 §8; brief §3.5.3] buyer sheet (task 37, after hub task 18)', () 
   it('[review] { changed: false } (already waived) → waived', async () => {
     const out: string[] = [];
     const v = await show(setup({ answers: [{ ok: true, data: { bill_id: 'B9', changed: false } }] }), bill(), { onWaived: (x) => out.push(x) });
-    v.click(v.button('Customer refuses'));
+    v.click(v.button('Skip'));
     await flush();
     expect(out).toEqual(['waived']);
   });
 
-  it('without close-without-buyer-id there is no Customer refuses', async () => {
+  it('without close-without-buyer-id there is no Skip', async () => {
     const v = await show(setup({ grant: null }));
-    expect(v.buttons().some((b) => b.textContent?.includes('Customer refuses'))).toBe(false);
+    expect(v.buttons().some((b) => b.textContent?.includes('Skip'))).toBe(false);
   });
 
   it('[frame BuyerUrdu] Urdu: the drawn texts', async () => {
     setLanguage('ur');
     const v = await show(setup());
-    expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('خریدار کی تفصیل');
+    expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('گاہک کی تفصیل');
     expect(v.text()).toContain('شناختی نمبر');
-    expect(v.text()).toContain('گاہک انکار کرتا ہے');
+    expect(v.text()).toContain('تفصیل کے بغیر آگے بڑھیں');
   });
 
   it('[05 §8 Rules] every key of this block is in en and in ur or 05/urdu-todo.md', () => {

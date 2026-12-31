@@ -1,3 +1,4 @@
+import { rootPlacedAtSql } from '../../kds/token-date.js';
 import { CONSUMER_KINDS, DomainError, resolveCompCategory, type CompCategory } from '@pos/domain';
 import type { AlertDetails, AlertDisplay, EventDraft, LineCompedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -135,7 +136,7 @@ type LineRow = Pick<
   Pick<LedgerRef, 'option_quantity'>;
 type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null } & OrderIdent;
 /** ⚠️ 02b v1.0.66 QA28-2: the order's own facts for a takeaway / parking card's identifier (as a void's) */
-type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; token: number | null; business_date: string; car_number: string | null; car_type: 'sedan' | 'mini' | 'large' | null };
+type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery'; token: number | null; business_date: string; root_placed_at: number; car_number: string | null; car_type: 'sedan' | 'mini' | 'large' | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children; each with its
 // option_quantity, 02b v1.0.13), with the order's
@@ -143,7 +144,7 @@ type OrderIdent = { order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
 const READ = `SELECT l.order_item_id, l.order_id, l.parent_order_item_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units,
        l.comped_units, l.removed_units, l.voided_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor,
        l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id, l.added_at, l.option_quantity,
-       o.billed_at, o.order_type, o.token, o.business_date, o.car_number, o.car_type, s.primary_table_id, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
+       o.billed_at, o.order_type, o.token, o.business_date, ${rootPlacedAtSql('o')} AS root_placed_at, o.car_number, o.car_type, s.primary_table_id, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
   FROM order_lines t
   JOIN orders o ON o.order_id = t.order_id
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
@@ -176,7 +177,7 @@ function readLine(ctx: CommandCtx, order_item_id: string): Read {
     billed_at: line.billed_at,
     primary_table_id: line.primary_table_id,
     table_ids: line.table_ids,
-    order: { order_type: line.order_type, token: line.token, business_date: line.business_date, car_number: line.car_number, car_type: line.car_type },
+    order: { order_type: line.order_type, token: line.token, business_date: line.business_date, root_placed_at: line.root_placed_at, car_number: line.car_number, car_type: line.car_type },
   };
 }
 

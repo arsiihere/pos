@@ -1,6 +1,6 @@
 import { seedName } from '../../../i18n/seed-names';
 import { returnLineText } from '@pos/domain';
-import { itemText, type QtyLine } from '../../../i18n/line-qty';
+import { itemText, shareWords, type QtyLine } from '../../../i18n/line-qty';
 import { t, type MessageKey } from '../../../i18n';
 import { carriedText, codeWords, differenceText, owedBackText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
@@ -16,6 +16,8 @@ import { liveDesk } from './live';
 import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView, TrailDay, TrailKind, TrailRow } from './manager-types';
 import { sharedNo } from '../../audit/days';
 import type { HubResult } from './types';
+
+const shareText = (...a: Parameters<typeof returnLineText>): string => shareWords(returnLineText(...a)); // 08e QA P9-50
 
 // 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over the hub — lane-05/desk-build's billing api
 // (05 v1.0.41) on the shell's one transport. No made-up value: what no 05 row gives in one read is built from real
@@ -176,7 +178,7 @@ function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | 
     e.action === 'bill_items_returned'
       ? (e.return_items ?? [])
           .filter((l) => l.name !== null)
-          .map((l) => returnLineText(l.name!, l.units, l.share ?? null, { sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null })) // ⚠️ 05 v1.0.94 D7G-1 // ⚠️ 05 v1.0.91 QA26-9: "½ of 1 × …" on a split receipt
+          .map((l) => shareText(l.name!, l.units, l.share ?? null, { sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null })) // ⚠️ 05 v1.0.94 D7G-1 // ⚠️ 05 v1.0.91 QA26-9: "½ of 1 × …" on a split receipt
           .join(', ')
       : e.item_name == null
         ? ''

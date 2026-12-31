@@ -131,7 +131,7 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
     expect(puts(calls).map(([, body]) => (body as { rider_app_enabled: boolean }).rider_app_enabled)).toEqual([true, false]);
   });
 
-  // ⚠️ 12r v0.10 DP-1 (01a v2.27 S-1): one switch with one sentence, in the Settings part
+  // ⚠️ 12r v0.10 DP-1 (01a v2.28 S-1): one switch with one sentence, in the Settings part
   it.each(['en', 'ur'] as const)('[12r DP-1] card at the door (%s): a switch with its sentence; off when the cloud does not say; saved both ways', async (lang) => {
     setLanguage(lang);
     const calls = await render({ settings: APP_ON });
@@ -152,7 +152,7 @@ describe('[12 v1.4 §11 2b] owner app — Restaurant → Delivery', () => {
     expect([...part('settings').querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true', 'false', 'false']); // ⚠️ 12r S-1: + where riders are, riders online; SW-1: + the rider app
   });
 
-  // ⚠️ 12r v0.10 S-1 (01a v2.28; GT-8, MP-3, RL-8; R21)
+  // ⚠️ 12r v0.10 S-1 (01a v2.29; GT-8, MP-3, RL-8; R21)
   const toggle = (key: 'tracking' | 'online') => part('settings').querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t(`delivery.settings.${key}`)}"]`)!;
   const mapPart = (calls: Call[]) => puts(calls).map(([, b]) => { const { rider_tracking_enabled: tracking, rider_online_enabled: online, branch_lat: lat, branch_lng: lng } = b as Record<string, unknown>; return { tracking, online, lat, lng }; });
 

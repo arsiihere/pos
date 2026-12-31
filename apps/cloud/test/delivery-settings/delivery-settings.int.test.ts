@@ -184,7 +184,7 @@ describe('[12 row A-1] delivery config', () => {
     expect((await snapshotOf(f)).delivery).toMatchObject({ slow_kitchen_ms: 1_800_000, rush_open_orders: 12 });
   });
 
-  // ⚠️ 12r v0.10 DP-1 (R9; 01a v2.27 S-1)
+  // ⚠️ 12r v0.10 DP-1 (R9; 01a v2.28 S-1)
   it('[12r R9] card at the door: off unless switched on; an older body keeps it; the snapshot has the key only while it is on', async () => {
     const f = await restaurantFixture(cloud);
     const tc = await taxClass(f);
@@ -244,7 +244,7 @@ describe('[12 row A-1] delivery config', () => {
     expect((await call(f, 'PUT', url, { ...SETTINGS, rider_app_enabled: 'yes' })).statusCode).toBe(400);
   });
 
-  it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.28 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
+  it('[12r v0.10 GT-8, MP-3, RL-8; 01a v2.29 S-1; R21] tracking needs the restaurant\'s point; the point is both numbers or none; each key is in the snapshot only when on, or set', async () => {
     const f = await restaurantFixture(cloud);
     await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: await taxClass(f) });
     const url = branchUrl(f, 'delivery-settings');

@@ -1,6 +1,7 @@
 // 12r v0.10 §6.7a `door-payments` (PH-5): Rider cash → Door payments. Every payment made at the door in the last 30 days, newest
 // first, 50 a page by cursor, whatever became of it. `settle-rider-cash` or `close-shift-for-others` (allowed). 1 statement.
 // ⚠️ QA R-40 (additive): `?order_id` = only what that order costs, by method (`order_prices`), for a payment nobody recorded.
+import { tokenDate } from '../../kds/token-date.js';
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -12,7 +13,7 @@ export const DOOR_PAYMENTS_DAYS = 30;
 
 const LIST = `
 SELECT d.door_payment_id, d.root_order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.seen_minor, d.state, d.reason, d.owed_to, d.owed_minor,
-       d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date, o.customer_name,
+       d.source, d.recorded_at, d.returned_at, d.returned_alert_id, d.to_customer_minor, d.to_rider_minor, k.state AS order_state, o.token, o.business_date, o.placed_at, o.customer_name,
        COALESCE((SELECT x.reference FROM delivery_door_returns r JOIN door_return_requests x ON x.alert_id = r.alert_id WHERE r.door_payment_id = d.door_payment_id AND x.reference IS NOT NULL ORDER BY r.at DESC, r.alert_id DESC LIMIT 1), p.reference) AS reference, p.photo_at IS NOT NULL AS has_photo, p.photo_due,
        (SELECT a.alert_id FROM alerts a JOIN door_return_requests q ON q.alert_id = a.alert_id WHERE a.state = 'open' AND a.kind = 'door_payment_return' AND q.door_payment_id = d.door_payment_id LIMIT 1) AS asked_alert_id
   FROM delivery_door_payments d
@@ -44,6 +45,7 @@ interface Row {
   order_state: string;
   token: number | null;
   business_date: string;
+  placed_at: number;
   customer_name: string | null;
   reference: string | null;
   has_photo: 0 | 1;
@@ -89,14 +91,17 @@ export function doorPayments(ctx: QueryCtx, cursor: string | null): { data: Door
   const [at, id] = cursor === null ? [Number.MAX_SAFE_INTEGER, ''] : decode(cursor);
   const rows = ctx.db.prepare(LIST).all({ from: ctx.now - DOOR_PAYMENTS_DAYS * 86_400_000, at, id }) as Row[]; // 1
   const page = rows.slice(0, DOOR_PAYMENTS_PAGE);
-  const today = ctx.state.business_day?.business_date ?? null;
+  const labelOf = (r: Row) => { // ⚠️ 12 v1.8.1 SD-1, 12r v0.12: one carried over a close keeps its date, also onto the same date, as on the counter
+    const date = tokenDate(ctx.state, { business_date: r.business_date, root_placed_at: r.placed_at });
+    return `D${r.token ?? 0}${date === null ? '' : ` ${date}`}`;
+  };
   return {
     data: {
       payments: page.map((r) => ({
         door_payment_id: r.door_payment_id,
         order_id: r.root_order_id,
         trip_id: r.trip_id,
-        token_label: `D${r.token ?? 0}${r.business_date === today ? '' : ` ${r.business_date}`}`,
+        token_label: labelOf(r),
         business_date: r.business_date,
         recorded_at: r.recorded_at,
         rider: { staff_id: r.rider_staff_id, name: ctx.directory.get(r.rider_staff_id)?.display_name ?? r.rider_staff_id },

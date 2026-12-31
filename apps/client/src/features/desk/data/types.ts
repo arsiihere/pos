@@ -1,3 +1,4 @@
+import type { BuyerEntry } from '../../billing/BillSheets';
 import type { HubResult } from '../../../api/hub-admin';
 import type {
   AddPaymentResult,
@@ -135,7 +136,7 @@ export interface DeskData {
   fiscalizeLater?(invoice_id: string): Promise<HubResult<{ changed: boolean } | { pending: { alert_id: string } }>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; fiscalize?: boolean; approval_alert_id?: string }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.103 FB-12, FB-13
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: BuyerEntry; fiscalize?: boolean; approval_alert_id?: string }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.103 FB-12, FB-13
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;

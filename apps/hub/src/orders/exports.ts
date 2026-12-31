@@ -3,6 +3,7 @@
 // Convention: an export takes `db`, runs 1 statement and never throws. Exception (⚠️ 04 row Q-2; G-16): `readOrder`
 // takes the command's `ctx` (it reads through `ctx.tx.db` inside the caller's transaction) and throws
 // `404 ORDER_NOT_FOUND`; it is still 1 statement.
+import { rootPlacedAtSql } from '../kds/token-date.js';
 import { DomainError } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type { BranchConfig, ItemAddedPayload } from '@pos/events';
@@ -257,6 +258,8 @@ export interface ReadOrderHead {
   placed_by: string;
   billed_at: number | null;
   business_date: string;
+  /** ⚠️ 02b v1.0.75 TR-1: when the order whose token this is was placed (`rootPlacedAtSql`), for the date beside it */
+  root_placed_at: number;
   token: number | null;
   car_number: string | null;
   car_type: OrderView['car_type'];
@@ -288,7 +291,7 @@ export type ReadOrderLine = LineView & {
 // One statement: the order, its seating (02a, P-1c) with its tables (aggregate ORDER BY inside, SQLite ≥ 3.44), and its
 // lines with the zone count of each zone line.
 const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o.token, o.car_number, o.car_type, o.business_date,
-       so.seating_id, s.primary_table_id, s.holder_staff_id, s.state AS seating_state,
+       ${rootPlacedAtSql('o')} AS root_placed_at, so.seating_id, s.primary_table_id, s.holder_staff_id, s.state AS seating_state,
        (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
           FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
        l.order_item_id, l.parent_order_item_id, l.line_kind, l.item_id, l.deal_id, l.name, l.sale_unit, l.quantity,
@@ -318,7 +321,7 @@ export function readOrder(ctx: CommandCtx, order_id: string): { order: ReadOrder
   const rows = ctx.tx.db.prepare(READ_ORDER).all(order_id) as ReadOrderRow[];
   const first = rows[0];
   if (first === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
-  const { order_type, placed_by, billed_at, business_date, token, car_number, car_type, seating_id, primary_table_id, holder_staff_id, seating_state } = first;
+  const { order_type, placed_by, billed_at, business_date, root_placed_at, token, car_number, car_type, seating_id, primary_table_id, holder_staff_id, seating_state } = first;
   // json_group_array over no rows is '[]'; a NULL seating gives NULL (no seating_tables row matches NULL).
   const table_ids = first.table_ids_json === null ? [] : (JSON.parse(first.table_ids_json) as string[]);
   const lines: ReadOrderLine[] = rows
@@ -371,6 +374,7 @@ export function readOrder(ctx: CommandCtx, order_id: string): { order: ReadOrder
     placed_by,
     billed_at,
     business_date,
+    root_placed_at,
     token,
     car_number,
     car_type,

@@ -18,7 +18,9 @@ import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit
 import { RETURN_REASONS, returnLineText, type ReturnReason as DomainReturnReason } from '@pos/domain';
 import { returnReasonKey } from '../../billing/errors';
 import type { VerifyState } from '../../billing/contracts';
-import { qtyText } from '../../../i18n/line-qty';
+import { qtyText, shareWords } from '../../../i18n/line-qty';
+
+const shareText = (...a: Parameters<typeof returnLineText>): string => shareWords(returnLineText(...a)); // 08e QA P9-50
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
 // ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
@@ -267,7 +269,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
               <div key={`${x.invoice_id}:${x.order_item_id}`} className="tk-banner tk-banner--warn dk-x-r14" data-share-left={x.invoice_ref}>
                 <Ico n="undo" />
                 {/* ⚠️ 05 v1.0.91 QA26-9: the share left on that receipt reads "½ of 1 × …" (returnLineText) */}
-                <span className="grow">{fill(t('billing.desk.share_left'), { item: returnLineText(x.name, x.units, receiptShare(bill, x.invoice_id), bill.lines.find((y) => y.order_item_id === x.order_item_id)) /* ⚠️ 05 v1.0.94 D7G-1 */, ref: x.invoice_ref })}</span>
+                <span className="grow">{fill(t('billing.desk.share_left'), { item: shareText(x.name, x.units, receiptShare(bill, x.invoice_id), bill.lines.find((y) => y.order_item_id === x.order_item_id)) /* ⚠️ 05 v1.0.94 D7G-1 */, ref: x.invoice_ref })}</span>
                 <button type="button" className="tk-btn" onClick={() => onReturnShare(x.invoice_id, { [x.order_item_id]: x.units })}>
                   {fill(t('billing.desk.share_return'), { ref: x.invoice_ref })}
                 </button>
@@ -874,7 +876,7 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive, refund = 
   const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
-      return line ? returnLineText(line.name, l.units, share, line) : null; // ⚠️ 05 v1.0.94 D7G-1
+      return line ? shareText(line.name, l.units, share, line) : null; // ⚠️ 05 v1.0.94 D7G-1
     })
     .filter((x): x is string => x !== null)
     .join(', ');

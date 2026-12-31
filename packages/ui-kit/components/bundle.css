@@ -1981,6 +1981,22 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
 .pos-sheet__qty > .pos-input { flex: 1; width: auto; min-height: 64px; font-size: 28px; text-align: end; }
 .pos-sheet__qty > .pos-count__unit { align-self: stretch; display: grid; place-items: center; margin: 0; padding: 0 var(--space-3); }
 [lang="ur"] :is(.pos-sheet__title, .pos-sheet__sub, .pos-signin__for p, .pos-signin__for strong, .pos-signin__who .pos-section__head h2, .pos-signin__who .pos-section__head p, .pos-numhint__tip, .pos-stock__left > small) { font-family: var(--font-urdu); line-height: 1.9; }
+/* 08e QA P9-48: a tablet held upright. The five columns need 1280 px beside the side bar; under that a stock item stands on
+   two lines (name and what is left; count and fresh batch), a dish on one, and the head's day and menu lines go under it. */
+@media (min-width: 761px) and (max-width: 1279.98px) {
+  .pos-stock .pos-list--stock .pos-list__head { display: none; }
+  .pos-stock .pos-list--stock .pos-list__row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .pos-stock .pos-list--stock .pos-list__row[data-stock-item-id] { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3) var(--space-2); }
+  .pos-stock .pos-stock__add > .pos-btn { padding-inline: var(--space-3); }
+  .pos-stock .pos-list--stock .pos-list__row > span:empty { display: none; }
+  .pos-stock .pos-list__row[data-stock-item-id] > :is(.pos-count, .pos-stock__add) { order: 1; }
+  .pos-stock .pos-list__row[data-stock-item-id] > .pos-count { justify-self: start; }
+  .pos-stock .pos-list__row [data-word], .pos-stock .pos-list__row[data-stock-item-id] > [data-word] { align-items: baseline; gap: var(--space-1); }
+  .pos-stock .pos-list__row [data-word]::after { content: attr(data-word); font: 400 15px/20px var(--font-sans); color: var(--ink-muted); }
+  [lang="ur"] .pos-stock .pos-list__row [data-word]::after { font-family: var(--font-urdu); line-height: 1.8; }
+  .pos-shell__main:has(> .pos-content[data-view="stock"]) > .pos-appbar { flex-wrap: wrap; row-gap: var(--space-2); }
+  .pos-shell__main:has(> .pos-content[data-view="stock"]) > .pos-appbar :is(.pos-chip, [data-status-line]) { order: 1; max-width: 100%; }
+}
 /* Phone (StockPhone, HubStockPhone): one card per stock item, its dishes under it; 16 px gutters. */
 @media (max-width: 760px) {
   .pos-page--stock > .pos-content { padding: var(--space-3) var(--space-4); gap: var(--space-3); }

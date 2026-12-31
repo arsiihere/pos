@@ -52,8 +52,8 @@ export interface SubmitSlipDeps {
 export const slipHookTestHooks: { beforeBuild?: () => void } = {};
 
 // §6.14 step 3's token read (the new order is folded already: this runs after the append). 1 statement.
-const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
-  FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token
+const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, t.business_date, ${TOKEN_SLIP_COLUMNS}
+  FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token AND t.bill_key IS n.bill_key -- ⚠️ 02b v1.0.75 TR-1
  WHERE n.order_id = ?`;
 
 function readyNowOf(input: SubmitSlipInput, earlier: readonly string[]): boolean {
@@ -73,7 +73,7 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
       if (!slipSettingOn()) return skip('setting_off');
       // §3.11 Queued replay: two stored times, never the arrival timing (AD-32)
       if (input.queued_at !== null && input.now - input.queued_at > TAKEAWAY_SLIP_REPLAY_MS) return skip('replay_late');
-      let root: TokenOrder = { order_id: input.order_id, placed_at: input.placed_at, billed_at: null, cancelled_at: null, pickup_at_ms: input.pickup_at_ms };
+      let root: TokenOrder = { order_id: input.order_id, placed_at: input.placed_at, billed_at: null, cancelled_at: null, pickup_at_ms: input.pickup_at_ms, business_date: input.business_date };
       let earlier: string[] = [];
       const tokenOrders = (): Array<TokenOrder & TokenOrderSlipPart> => tx.db.prepare(TOKEN_SQL).all(input.order_id) as Array<TokenOrder & TokenOrderSlipPart>;
       let orders: Array<TokenOrder & TokenOrderSlipPart> | null = null;
@@ -102,7 +102,7 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
       // ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): counter items only → "Ready now" — 05's one rule over the token's lines
       // (the new order's planned lines with the engine's earlier ones; memory)
       const ready_now = readyNowOf(input, earlier);
-      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts, due, ready_now }, printer.paper_width_mm, deps.log);
+      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ...(input.state === undefined ? {} : { state: input.state }), ready_at, parts, due, ready_now }, printer.paper_width_mm, deps.log);
       const { job_id } = queueSlipJob(tx, printer.printer_id, doc, root.order_id);
       return { printed: true, job_id, skipped: null };
     })();

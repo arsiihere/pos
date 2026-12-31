@@ -1,3 +1,4 @@
+import { tokenDate } from '../kds/token-date.js';
 import type { Identifier } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { tableLabel } from '../kds/details.js';
@@ -30,16 +31,14 @@ export function identifierText(identifier: Identifier): string {
  */
 export function customerIdentifier(
   state: Readonly<EngineState>,
-  order: Pick<ReadOrderHead, 'order_type' | 'token' | 'business_date' | 'car_number' | 'car_type'>,
+  order: Pick<ReadOrderHead, 'order_type' | 'token' | 'business_date' | 'root_placed_at' | 'car_number' | 'car_type'>,
 ): string | null {
   if (order.order_type === 'takeaway') {
-    const today = state.business_day?.business_date ?? null;
-    return identifierText({ kind: 'token', token: order.token ?? 0, date: order.business_date === today ? null : order.business_date });
+    return identifierText({ kind: 'token', token: order.token ?? 0, date: tokenDate(state, order) }); // ⚠️ 05 v1.0.114 TR-1
   }
   // QA 2026-12-20 round 2 bug 36 (⚠️ 12 v1.3 ID-1): a delivery's card reads "D12" / "D12 10 Nov", not an empty table label
   if (order.order_type === 'delivery') {
-    const today = state.business_day?.business_date ?? null;
-    return identifierText({ kind: 'delivery', token: order.token ?? 0, date: order.business_date === today ? null : order.business_date });
+    return identifierText({ kind: 'delivery', token: order.token ?? 0, date: tokenDate(state, order) });
   }
   if (order.order_type === 'parking') {
     return identifierText({ kind: 'parking', car_number: order.car_number ?? '', car_type: order.car_type ?? 'sedan' });

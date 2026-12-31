@@ -11,6 +11,9 @@ export const LOW_QUERY = '(min-width: 761px) and (max-height: 640px)';
 /** 12r QA R-38: the delivery board has no room for its three columns */
 export const ONE_COLUMN_QUERY = '(max-width: 1099px)';
 
+/** ⚠️ 12 v1.6 §8 (QA P9-45): the delivery board's three kiosk columns (360 + 900 px and the bags between) need this width */
+export const NARROW_KIOSK_QUERY = '(max-width: 1499px)';
+
 const matches = (q: string): boolean => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
 
 /** The table sheet is a bottom sheet (phone, or a tablet in portrait), not the side panel. */

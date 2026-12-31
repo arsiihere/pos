@@ -1,9 +1,10 @@
-// 12r v0.10 §6.4a `PrintDoorReturnSlip { alert_id }` (03c v1.0.45 row P-1), `settle-rider-cash`: the slip of an approved return
+// 12r v0.10 §6.4a `PrintDoorReturnSlip { alert_id }` (03c v1.0.46 row P-1), `settle-rider-cash`: the slip of an approved return
 // of a door payment, on the caller's bill printer. The desk that asked sends it when the approval arrives (an approval
 // cannot print); the same command prints it again from Rider cash → Door payments, on any desk. No printer → `printed:
 // false`, never a refusal. Not an approved return, or one of Rs 0 → 404. No event.
 // COPY: an earlier job of this return is in the print queue, or the return is older than the queue's own memory (03c §5:
 // 7 days), when nobody can tell any more. Statements ≤ 5: the return 1, the printer 1, an earlier print 0–1, the job 2.
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { currencyExponent, currencyText, DomainError, formatMoney } from '@pos/domain';
 import { DoorPaymentReturnedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -23,7 +24,7 @@ export const DOOR_RETURN_SLIP_KIND_LABEL = 'Door return slip';
 
 // 1: the return this approval wrote (its order's own stream), its order, who asked and who approved
 const RETURN = `
-SELECT e.payload, e.occurred_at, a.requester_staff_id, a.closed_by_staff_id, o.token, o.business_date
+SELECT e.payload, e.occurred_at, a.requester_staff_id, a.closed_by_staff_id, o.token, o.business_date, ${carriedSql('o')} AS carried
   FROM alerts a
   JOIN events e ON e.stream_type = 'delivery' AND e.stream_id = a.subject_stream_id AND e.event_type = 'DoorPaymentReturned' AND json_extract(e.payload, '$.alert_id') = a.alert_id
   JOIN orders o ON o.order_id = a.subject_stream_id
@@ -38,7 +39,7 @@ export const PrintDoorReturnSlip = defineCommand({
   handle(ctx, p) {
     const db = ctx.tx.db;
     const row = db.prepare(RETURN).get(p.alert_id) as
-      | { payload: string; occurred_at: number; requester_staff_id: string; closed_by_staff_id: string; token: number | null; business_date: string }
+      | { payload: string; occurred_at: number; requester_staff_id: string; closed_by_staff_id: string; token: number | null; business_date: string; carried: number }
       | undefined; // 1
     const r = row === undefined ? undefined : DoorPaymentReturnedPayload.parse(JSON.parse(row.payload));
     if (row === undefined || r === undefined || r.cash_minor === 0) throw new DomainError('DOOR_PAYMENT_NOT_FOUND', { alert_id: p.alert_id });
@@ -46,7 +47,8 @@ export const PrintDoorReturnSlip = defineCommand({
     const printer = slipPrinterRow(db, { device_id: ctx.actor.deviceId }); // 1
     const name = (staff_id: string) => ctx.directory.get(staff_id)?.display_name ?? staff_id;
     // ⚠️ v0.12 second round (QA R-25): who gets how much, so a desk that was reloaded can say it
-    const token_label = `D${row.token ?? 0}${row.business_date === r.business_date ? '' : ` ${row.business_date}`}`;
+    const date = labelDate(row, r.business_date); // ⚠️ 12 v1.8.1 SD-1
+    const token_label = `D${row.token ?? 0}${date === null ? '' : ` ${date}`}`;
     const rider_name = r.to === 'rider' ? name(r.rider_staff_id ?? '') : null;
     const said = { token_label, to: r.to, name: rider_name, cash_minor: r.cash_minor };
     if (config === null || printer === null) return { events: [], result: { printed: false, ...said } };
