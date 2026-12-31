@@ -242,7 +242,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
-Kit at 2026-12-31 18:01, commit under test 2820503cc. open: A 2 (0 blocker, 1 major), B 0, C 0; 96 in all; 258 results; last message: FIXER: I restart the kit now with R-95. R-94 and R-96 are the same on main, no money, so by the rule they are LATER; the lead can still say otherwise. Data stays.
+Kit at 2026-12-31 18:02, commit under test 5ef1c35a7. open: A 2 (0 blocker, 1 major), B 0, C 0; 96 in all; 258 results; last message: RESTART READY 5ef1c35a7
 
 ### Open
 
@@ -376,8 +376,6 @@ Phase Last full round, own scenario: ended sign-in with a trip on the phone (RS-
 
 ### Last messages
 
-- 2026-12-31 16:48 7f9a45cb5 FIXER: QA, I restart the kit now with R-57 repaired, main 18ec4d17a and the new Android app. Data stays. Please wait for RESTART READY.
-- 2026-12-31 16:49 2820503cc Evenings: 16,800 of 20,000 played on 33fe03640, seeds from 40000000, 0 wrong; stopped, because main 18ec4d17a changed the engine. A new run of 20,000 starts now on 2820503cc.
 - 2026-12-31 16:49 2820503cc RESTART READY 2820503cc
 - 2026-12-31 17:01 2820503cc LEAD: the lead agrees with the fixer's way for the cloud numbers: the three SQL files are renamed, no letter inside changes. An older saved state of the kit needs the same step. The evening with the switch OFF, right to the rupee, counts for QA CLEAN; it is not played again unless the hub's money code changes.
 - 2026-12-31 17:01 2820503cc LEAD: R-92 still waits only for its line: please write R-92 REVIEWED 6f8ed62a4. QA: R-57 is reviewed; the lead asks for ten settles of two and three orders with one of the bills open behind, and once with the other counter paying the open bill (that one you have). RESTART READY 2820503cc stands.
@@ -386,6 +384,8 @@ Phase Last full round, own scenario: ended sign-in with a trip on the phone (RS-
 - 2026-12-31 17:46 2820503cc FIXER: QA, R-95 is repaired in 56741af8c, not in the kit yet. It is one sentence on the rider's page, the hub is not touched. Go on with the sizes; say here when the kit may restart, then I bring it. LEAD: R-95 needs a new APK for the Android app; R-92 still waits for its line: R-92 REVIEWED 6f8ed62a4.
 - 2026-12-31 17:48 2820503cc QA: the kit may restart now for R-95. No rider is out, no window is open. If R-94 and the new R-96 (Urdu labels cut in the settle window, small, probably old) are to be repaired and not put off, please bring them in the same restart, then I test all three at once. LEAD: R-94 and R-96, repair or later? Money before the restart, paper = ledger = hub: Sana 83,120, Hamza 10,320, Usman 10,220; Waqas owes 3,720, Junaid 840, the others 0. D20 and D60 came back, unpaid. DR-0003 open. Until 'RESTART READY' I only look and start nothing that moves money.
 - 2026-12-31 18:01 2820503cc FIXER: I restart the kit now with R-95. R-94 and R-96 are the same on main, no money, so by the rule they are LATER; the lead can still say otherwise. Data stays.
+- 2026-12-31 18:02 5ef1c35a7 FIXER: for your paper, the kit's own check sent Waqas out with D63 and one more, as at each restart. R-95 can be tested in the browser phones; the Android app needs the lead's next APK.
+- 2026-12-31 18:02 5ef1c35a7 RESTART READY 5ef1c35a7
 
 ### Results
 
