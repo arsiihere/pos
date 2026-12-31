@@ -2,7 +2,9 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
 import { billingDoc, EP, JC } from '../../hub/test/delivery/door-billing';
 import { riderPhone } from '../../hub/test/helpers/rider-device';
+import { pairDevice } from '../../hub/test/helpers/test-hub';
 import { addTo, AREAS, d, riderAppFile, ids, keyOf, newestAlert, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
+import * as ui from './helpers/dine-ui';
 
 // 12r v0.10 §3.7 DP-5, DP-14, DP-16 (12r-plan 3.10; frames SettleDoor, DoorCheck, ExtraFor): the payments the customers made at the
 // door, checked at the settle. On its OWN delivery hub (12-delivery-shared.ts) whose door prices differ by method (cash 16 % tax,
@@ -20,6 +22,7 @@ riderAppFile('kiosk');
 const [BILAL, USMAN] = [PEOPLE.rider, PEOPLE.rider2];
 const CASH = 184_000;
 const WALLET = 167_500;
+const NOTE = 'JazzCash was not in the account';
 let phone: DlDevice;
 let cashier: Person;
 let seq = 0;
@@ -297,11 +300,43 @@ test('[DP-5, P-13] sent again with a rider who said nothing: did he take cash? T
     await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: b, trip_id: t.trip_id, rider_said: 'cash' });
     await openSettle(page, BILAL.staff_id);
     await page.locator('[data-settle-no-cash]').click();
-    await page.locator('[data-settle-reason="lost"]').click();
+    await page.locator('[data-settle-reason="other"]').click();
+    await page.locator('[data-settle-note]').fill(NOTE);
     await looksWhole(page, info, '12r-settle-no-cash-1920-en');
     await go(page).click();
     await expect(page.locator('[data-settle-waiting]')).toBeVisible();
     expect(d.hub.deps.db.prepare("SELECT count(*) FROM alerts WHERE kind = 'rider_short'").pluck().get()).toBe(1);
+
+    // ⚠️ 12 v1.7 §8 (H4-m15), QA R-86: the manager's phone shows the note she had to write, and the answers stand whole on their buttons
+    const own = pairDevice(d.hub, { type: 'phone', name: 'Manager phone', profile: { access: 'listed', staff_ids: [PEOPLE.manager.staff_id], screens: ['manager'] } });
+    for (const lang of ['ur', 'en'] as const) {
+      const m = await ui.screenOn(browser, d.baseURL, { token: own.token, device_id: own.deviceId, device_type: 'phone' }, { viewport: { width: 360, height: 640 }, lang });
+      try {
+        await ui.signInLanded(m.page, PEOPLE.manager.name, PEOPLE.manager.pin, true);
+        await expect(async () => {
+          await m.page.evaluate(() => (window.location.hash = '#/approve'));
+          await expect(m.page.locator('[data-short-owed]')).toBeVisible({ timeout: 3_000 });
+        }).toPass({ timeout: 30_000 });
+        await expect(m.page.locator('.ph-card').first()).toContainText(NOTE);
+        for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+          await m.page.setViewportSize(size);
+          await m.page.locator('[data-short-owed]').scrollIntoViewIfNeeded();
+          const out = await m.page.locator('.ph-acts').evaluate((root) =>
+            [...root.querySelectorAll('button')].flatMap((b) => {
+              const words = document.createRange();
+              words.selectNodeContents(b);
+              const [w, box] = [words.getBoundingClientRect(), b.getBoundingClientRect()];
+              const whole = w.left >= box.left + 4 && w.right <= box.right - 4 && w.top >= box.top - 0.5 && w.bottom <= box.bottom + 0.5 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+              return whole ? [] : [`${b.textContent}: words ${[w.left, w.top, w.right, w.bottom].map(Math.round).join(' ')}, button ${[box.left, box.top, box.right, box.bottom].map(Math.round).join(' ')}`];
+            }),
+          );
+          await info.attach(`12r-settle-short-phone-${size.width}-${lang}`, { body: await m.page.screenshot(), contentType: 'image/png' });
+          expect(out, `${lang} ${size.width}`).toEqual([]);
+        }
+      } finally {
+        await m.context.close();
+      }
+    }
   } finally {
     await context.close();
   }

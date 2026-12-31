@@ -75,7 +75,7 @@ export async function withRequestFacts(transport: BillingTransport, requests: re
   return Promise.all(
     requests.map(async (r) => {
       if (!FACT_KINDS.has(r.kind)) return r;
-      const v = await api.requestNote(r.alert_id);
+      const v = await api.requestNote(r.alert_id, r.kind);
       if (!v.ok) return r;
       const f = factsOf(r.kind, v.data);
       const totals = f.discount === null ? {} : { total_minor: f.discount.now_minor, after_minor: f.discount.after_minor, amount_minor: f.discount.discount_minor, ...(f.discount.base_minor === null ? {} : { percent_base_minor: f.discount.base_minor }) };

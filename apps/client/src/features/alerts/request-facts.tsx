@@ -29,6 +29,7 @@ export const FACT_KINDS: ReadonlySet<string> = new Set([
   'petty_cash',
   'petty_settle',
   'return_items',
+  'rider_short', // 12 v1.7 D-1 (a), H4-m15 (12r QA R-86)
 ]);
 
 export interface RequestFacts {
@@ -80,7 +81,7 @@ export function factsLine(kind: string, amount_minor: number | null | undefined,
 }
 
 /** the hub read, as the shell's transport serves it */
-export type RequestNoteReader = (alert_id: string) => Promise<HubResult<RequestNote>>;
+export type RequestNoteReader = (alert_id: string, kind: string) => Promise<HubResult<RequestNote>>;
 
 /** one cache of request facts per shell: each alert is read once (again when asked to refresh) */
 export interface RequestFactsStore {
@@ -104,7 +105,7 @@ export function createRequestFactsStore(read: RequestNoteReader): RequestFactsSt
     load(id, kind) {
       if (!FACT_KINDS.has(kind) || cache.has(id) || pending.has(id)) return;
       pending.add(id);
-      void read(id)
+      void read(id, kind)
         .then((r) => {
           cache.set(id, r.ok ? factsOf(kind, r.data) : null);
         })
@@ -129,7 +130,7 @@ function storeOf(shell: Shell | null): RequestFactsStore | null {
   let s = STORES.get(shell.api);
   if (s === undefined) {
     const api = billingApi(shell.api as unknown as BillingTransport);
-    s = createRequestFactsStore((id) => api.requestNote(id));
+    s = createRequestFactsStore((id, kind) => api.requestNote(id, kind));
     STORES.set(shell.api, s);
   }
   return s;

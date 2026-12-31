@@ -62,3 +62,10 @@
    the paper (03c IM-10). Counts keep the 56 px column */
 .dk-ln { grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto; }
 .dk-ln .q { white-space: nowrap; }
+
+/* ⚠️ 12 v1.7 §8 H4-m15 (12r QA R-86): a rider's short on a phone: "Approve as a loss" and "Junaid owes it" stand whole on their
+   buttons, on two lines where one is too short (Urdu); Say no has the row above them */
+.ph-acts:has(> [data-short-loss]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ph-acts:has(> [data-short-loss]) > :first-child { grid-column: 1 / -1; }
+.ph-acts > :is([data-short-loss], [data-short-owed]) { min-width: 0; padding: 6px 10px; line-height: 1.3; white-space: normal; text-align: center; }
+[dir="rtl"] .ph-acts > :is([data-short-loss], [data-short-owed]) { line-height: 1.8; }

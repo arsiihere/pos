@@ -159,7 +159,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.46 DB-44: the variance request's latest reason and note (the approver's card). */
   varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
   /** ⚠️ 05 v1.0.56 L3 (R5-45): any manager request's reason and note (the approver's card). */
-  requestNote(alert_id: string): Promise<HubResult<RequestNote>>;
+  requestNote(alert_id: string, kind?: string): Promise<HubResult<RequestNote>>;
   /** ⚠️ 05 v1.0.103 FB-13 (1) */
   finalPermitState(alert_id: string): Promise<PermitState>;
   /** ⚠️ 05 v1.0.57 P9 (R6-11): the bill's real new cash total with this discount instead of its own */
@@ -284,7 +284,13 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     handoverCount: (payload) => command<HandoverCountResult>('HandoverCount', payload),
     explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
     varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
-    requestNote: (alert_id) => staff.query<RequestNote>(`/queries/request-note?alert_id=${encodeURIComponent(alert_id)}`),
+    requestNote: async (alert_id, kind) => {
+      if (kind !== 'rider_short') return staff.query<RequestNote>(`/queries/request-note?alert_id=${encodeURIComponent(alert_id)}`);
+      // ⚠️ 12 v1.7 D-1 (a), H4-m15 (12r QA R-86): a rider's short has its note on its row of the requests to answer (`note_now`,
+      // answerers only); its reason is the card's own
+      const r = await staff.query<{ requests: ReadonlyArray<{ alert_id: string; note_now?: string }> }>('/queries/requests-to-answer');
+      return r.ok ? { ok: true, data: { alert_id, kind, reason_code: null, note: r.data.requests.find((x) => x.alert_id === alert_id)?.note_now ?? null } } : r;
+    },
     // ⚠️ 05 v1.0.103 FB-13 (1): the Final bill request's state from 01d my-requests (not listed = answered and closed)
     finalPermitState: async (alert_id) => {
       const r = await staff.query<{ requests?: unknown }>('/queries/my-requests');
