@@ -264,6 +264,20 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     expect(at()).toBe('finished');
   });
 
+  it('[RS-3, RS-5; QA R-95] sign out with a tap still here: it goes by itself; with the sign-in ended it waits for his PIN, and the page leads there', async () => {
+    native.signOut.mockResolvedValue({ result: 'unsent' });
+    const waiting = base([{ ...STOP, state: 'delivered_here', said: 'cash' }], { queue: [{ command_id: 'C', staff_id: 'A', order_id: 'O12', trip_id: 'T', undo_ms: 0 }] });
+    await show(waiting);
+    await press(EN.sign_out);
+    expect(at()).toBe('sign_out');
+    expect(m.text()).toContain(EN.out_help);
+    act(() => listener({ ...waiting, session: { ...waiting.session!, signed_in: false } }));
+    expect(at()).toBe('sign_out');
+    expect(m.text()).not.toContain(EN.out_help);
+    await press(EN.pin_send_one.replace('{n}', '1'));
+    expect(at()).toBe('pin');
+  });
+
   it('[§3.9] a refused payment names the mode and the amount, and what to do', async () => {
     await show(base([], { notices: [{ id: 5, kind: 'refused', tap: { token_label: 'D12', what: 'door', amount_minor: 158_000, mode: 'JazzCash' }, at: 0, code: 'DELIVERY_STATE_CHANGED', state: 'delivered' }] }));
     expect(m.text()).toContain('D12: the counter must look at this');

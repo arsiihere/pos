@@ -871,7 +871,8 @@ function Finished(p: P & { at: number; now: () => number }) {
   );
 }
 
-function CannotLeave({ state, home }: P) {
+function CannotLeave(p: P) {
+  const { state, home } = p;
   const waiting = state.queue.filter((q) => !q.stuck && (state.session === null || q.staff_id === state.session.staff_id));
   return (
     <>
@@ -880,9 +881,13 @@ function CannotLeave({ state, home }: P) {
         <h1>
           <Count k="out_title" n={waiting.length} />
         </h1>
-        <p className="rd-p">
-          <W k="out_help" />
-        </p>
+        {signedIn(state) ? (
+          <p className="rd-p">
+            <W k="out_help" />
+          </p>
+        ) : (
+          <PinNote {...p} /> // RS-3, QA R-95: the sign-in ended, nothing goes before his PIN
+        )}
         {waiting.map((q) => {
           const stop = stopOf(state, q.order_id);
           return stop === undefined ? null : <DoneRow key={q.command_id} state={state} stop={stop} waiting />;
