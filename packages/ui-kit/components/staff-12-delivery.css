@@ -297,6 +297,12 @@
 .dl-load__n{text-align:center}
 .dl-load__n .num.num{font:800 34px/1 var(--font-sans)}
 .dl-load .dl-cash,.dl-load>div>.tk-chip{justify-self:end}
+/* ⚠️ 05 v1.0.114 BD-6 (08e QA P9-81): the sheet's tiles took the row's columns above (112 px first) and cut "Rs 88,260" */
+:is(.dl-load,.dl--l .dl-load)>.dl-bags{grid-template-columns:repeat(auto-fill,minmax(178px,1fr))}
+/* on a phone the sheet slides; its rows are not pressed together, so no tile lies over an amount */
+.dl-load{overflow-y:auto}
+.dl-load>div:not(.dl-bags),.dl-load>.dl-bags{flex:none}
+@media (max-width:600px){:is(.dl-load,.dl--p .dl-load)>div:not(.dl-bags){display:flex;flex-wrap:wrap;gap:10px}.dl-load>.tk-sheet__h>div{flex:1 1 0;min-width:0}}
 .dl-float{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:18px;border:1.5px solid var(--line)}
 .dl-float>div{flex:1}
 .dl-float b{font-size:18px}

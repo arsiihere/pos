@@ -8,7 +8,7 @@ import { carriedTag } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { onRequestClosed } from '../../../../alerts/request-closes';
 import { CloseX, Dialog } from '../../../../alerts/ui';
-import { activeModes } from '../../../../billing/BillScreen';
+import { activeModes, buyerIssue } from '../../../../billing/BillScreen';
 import { minorOf } from '../../../../desk/format';
 import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
 // ⚠️ 12 v1.6 pre-pilot 4: the settle sheet's own width and note-count columns
@@ -26,6 +26,7 @@ import { pictureDue, usePictureDue } from './use-picture-due';
 import { DoorCheck, ExtraSheet, isMuch, MoreThanOrder, MuchSheet, PictureSheet, selectsAll } from './DoorSheets';
 import { RefusedItems } from './RefusedItems';
 import { useHeldPlace } from './use-held-place';
+import { useSettleBuyers } from './use-settle-buyers';
 import { CompSheet } from '../../actions/CompSheet';
 import type { SeatingLine } from '../../contracts';
 import type { LineOrder } from '../../view/LineActions';
@@ -197,6 +198,14 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     return tick !== null && isMuch(seen_minor, price_minor) && !sure.includes(key) ? [{ d, seen_minor, price_minor, key, ask: asksOf(d).find((a) => a.id === tick.door_payment_id) }] : [];
   });
   const much = muchs[0];
+  const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
+    setTaps((x) => {
+      const { [order_id]: was, ...rest } = x.buyers;
+      if (patch === null) return { ...x, buyers: rest };
+      return { ...x, buyers: { ...rest, [order_id]: { name: patch.name ?? was?.name ?? '', type: patch.type ?? was?.type ?? 'NTN', value: patch.value ?? was?.value ?? '' } } };
+    });
+  // ⚠️ 05 v1.0.114 BD-5: the deliveries of this settle whose bill needs the buyer's details
+  const buyers = useSettleBuyers({ r, here, buyers: taps.buyers, set: buyer, fail: setErr, clear: () => setErr(null) });
   const anyLater = r.deliveries.some((d) => doorAnswer(d, taps) === 'later');
   const firstDoor = openDoor(r, taps);
   const canBack = shell.permissions.allowed('dispatch-delivery');
@@ -218,6 +227,12 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     if (!onlyMarks && finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
     setBusy(true);
     setErr(null);
+    // ⚠️ 05 v1.0.114 BD-5: before anything is sent, also before a stop is marked
+    const asked = buyers.open();
+    if (!onlyMarks && asked.length > 0) {
+      await buyers.ask(asked, true);
+      return setBusy(false);
+    }
     // 12r RC-5: the stops that came back first; one that fails stops here, before any money
     for (const d of backs) {
       const a = taps.stops[d.order_id];
@@ -273,6 +288,9 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
       const said = errText(res.error as HubError, r, refusedBill?.ok === true ? refusedBill.data.buyer.threshold_minor : null, noCode.map(modeName).join(', '));
       setErr(said);
       const why = refused?.blocker;
+      const issue = buyerIssue(res.error as HubError);
+      if (why === 'BUYER_ID_REQUIRED' && refused?.order_id !== undefined) buyers.refused(refused.order_id, refusedBill?.ok === true ? refusedBill.data : null);
+      else if (issue !== null) buyers.wrong(issue);
       if (why === 'comp_pending') {
         compLine.current = said;
         setCompRefusals((n) => n + 1);
@@ -284,6 +302,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
       const final = asksFinalPermit(finalChoice, 'delivery', finalNow, finalPermit.current !== null);
       return setPhase({ k: 'waiting', alert_id: res.data.pending.alert_id, waiting_for: [], ...(final ? { final: true as const } : {}) });
     }
+    setTaps((x) => ({ ...x, buyers: {} })); // B19: sent, never kept
     setPhase({ k: 'done', given_minor: given, orders: here.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined, card_used: (res.data.card_code_used_before ?? []).map((id) => r.deliveries.find((d) => d.order_id === id)?.token_label ?? id) });
     p.onChanged();
   };
@@ -365,12 +384,6 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
       return { ...x, door_paid, later, passed: [...x.passed.filter((y) => y !== say.not_there), say.not_there], has_cash: [...x.has_cash.filter((y) => y !== say.not_there), ...(say.has_cash === true ? [say.not_there] : [])] };
     });
   };
-  const buyer = (order_id: string, patch: Partial<{ name: string; type: string; value: string }> | null) =>
-    setTaps((x) => {
-      const { [order_id]: was, ...rest } = x.buyers;
-      if (patch === null) return { ...x, buyers: rest };
-      return { ...x, buyers: { ...rest, [order_id]: { name: patch.name ?? was?.name ?? '', type: patch.type ?? was?.type ?? 'NTN', value: patch.value ?? was?.value ?? '' } } };
-    });
 
   /** R-09: the hub gives no dish free on an order still OUT: her "Delivered" is sent (#3) first, then the dishes */
   const refusedAnItem = async (d: RiderCash['deliveries'][number]) => {
@@ -391,6 +404,8 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     setRefused(d.order_id);
   };
 
+  // the form stands in the sheet's place; what was counted and tapped stays
+  if (buyers.sheet !== null && phase.k !== 'done') return buyers.sheet;
   const shut = () => setSheet(null);
   if (counting && sheet?.k === 'comp') return <CompSheet line={sheet.line} order={sheet.order} onClose={shut} onDone={() => (shut(), setRefused(null), p.onChanged())} onChanged={p.onChanged} />;
   if (counting && sheet?.k === 'much' && much !== undefined)
@@ -505,6 +520,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
                   <b>{d.area_name}</b>
                   <small>{back ? t('dc.came_back') : d.state === 'out' && stop === undefined ? t('ds.stop.q') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t(d.rider_said === 'cash' && !d.paid ? 'ds.delivered_cash' : 'ds.delivered')}</small>
                   {!back && !d.paid && d.extra_minor > 0 && <small data-settle-in-drawer="">{fill(t('ds.door.in_drawer'), { amount: money(Math.min(d.extra_minor, d.cash_due_minor)) })}</small>}
+                  {!back && said !== 'later' && buyers.row(d.order_id, !counting || busy)}
                   {d.state === 'out' && counting && (
                     <span className="dl-ask" role="group" aria-label={t('ds.stop.q')}>
                       <button type="button" className="tk-btn" data-settle-stop="delivered" aria-pressed={stop?.kind === 'delivered'} disabled={busy || marked.current.has(d.order_id)} onClick={() => answer(d.order_id, { kind: 'delivered' })}>
@@ -554,14 +570,18 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
                         </span>
                       )}
                       {paidAt !== undefined && <MoreThanOrder seen_minor={paidAt.seen_minor ?? 0} price_minor={doorDue(d, paidAt.mode_id)} />}
-                      <span className="tk-field">
-                        <label>{t('ds.buyer_name')}</label>
-                        <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />
-                      </span>
-                      <span className="tk-field">
-                        <label>{t('ds.buyer_id')}</label>
-                        <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
-                      </span>
+                      {!buyers.needs.includes(d.order_id) && (
+                        <>
+                          <span className="tk-field">
+                            <label>{t('ds.buyer_name')}</label>
+                            <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />
+                          </span>
+                          <span className="tk-field">
+                            <label>{t('ds.buyer_id')}</label>
+                            <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
+                          </span>
+                        </>
+                      )}
                       {!d.paid && mayComp && (d.state === 'delivered' || stop !== undefined) && (
                         <span className="dl-ask">
                           <button type="button" className="tk-btn" data-settle-refused="" aria-expanded={refused === d.order_id} disabled={busy} onClick={() => void refusedAnItem(d)}>

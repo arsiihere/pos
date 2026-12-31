@@ -48,7 +48,7 @@ afterEach(() => {
   setLanguage('en');
 });
 
-function harness(o: { app?: boolean; photo?: () => Promise<Blob | null>; command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number; card?: boolean } = {}) {
+function harness(o: { bill?: (order_id: string) => unknown; app?: boolean; photo?: () => Promise<Blob | null>; command?: (type: string, p: Record<string, unknown>) => unknown; myRequests?: () => unknown[]; allowed?: (p: string) => boolean; finalChoice?: unknown; riders?: RiderCash[] | (() => RiderCash[]); orders?: () => Array<{ order_id: string; billed: boolean; lines: SeatingLine[] }>; comp?: Resolution; buyerAbove?: number; card?: boolean } = {}) {
   const live = createLiveBus();
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
   const shell = {
@@ -62,7 +62,9 @@ function harness(o: { app?: boolean; photo?: () => Promise<Blob | null>; command
         // ⚠️ 05 v1.0.103 FB-12: the Final buttons' read (absent = an older hub: no choice, no fiscalize)
         if (path === '/queries/fiscal-status') return o.finalChoice === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: { final_choice: o.finalChoice } };
         // ⚠️ 12r QA R-09: the bill names every order of the key
-        if (path.startsWith('/queries/bill?')) return { ok: true, data: { lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false }, splits: [{ state: 'open', payments: [{ mode_id: 'jazz' }] }] } };
+        // ⚠️ 05 v1.0.114 BD-5: the bill of a delivery that needs the buyer's details
+        if (path.startsWith('/queries/bill?') && o.bill !== undefined) return { ok: true, data: o.bill(new URLSearchParams(path.split('?')[1]).get('order_id') ?? '') };
+        if (path.startsWith('/queries/bill?')) return { ok: true, data: { identifier: 'DELIVERY D3', currency: { code: 'PKR' }, open_requests: [], blocks: [], lines: (o.orders?.() ?? []).flatMap((x) => x.lines.map(() => ({ order_id: x.order_id }))), buyer: { required: true, threshold_minor: o.buyerAbove ?? null, waived: false }, splits: [{ state: 'open', payments: [{ mode_id: 'jazz' }] }] } };
         return { ok: true, data: { riders: typeof o.riders === 'function' ? o.riders() : (o.riders ?? [faisal]) } };
       },
       doorPhoto: o.photo ?? (async () => null), // 12r v0.10 §6.5
@@ -72,13 +74,14 @@ function harness(o: { app?: boolean; photo?: () => Promise<Blob | null>; command
       },
     },
     orders: { orderView: async (id: string) => ({ ok: true, data: { kind: 'order', order: (o.orders?.() ?? []).find((x) => x.order_id === id) ?? { order_id: id, billed: false, lines: [] } } }) },
-    permissions: { allowed: o.allowed ?? (() => true), resolution: () => o.comp ?? { grant: 'requires_approval', approver_role_ids: ['R-MGR'], scope: 'branch' } },
+    permissions: { allowed: o.allowed ?? (() => true), requiresApproval: () => false, resolution: () => o.comp ?? { grant: 'requires_approval', approver_role_ids: ['R-MGR'], scope: 'branch' } },
     config: {
       subscribe: () => () => {},
       config: () => ({ comp_reason_chips: ['Quality'], zone_undo_ms: 300_000 }),
       snapshot: () => ({
         delivery: { rider_app_enabled: o.app ?? true, charge_item: { item_id: 'IT_DELIVERY' } },
         billing: {
+          jurisdiction: { rules: [{ effective_from: '2020-01-01', buyer_id: { accepted_types: [{ type: 'NTN', label: 'NTN', pattern: '^[A-Za-z0-9]{7,9}$', strip: '' }] } }] },
           payment_modes: [
             { mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 },
             { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 },
@@ -285,6 +288,7 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     typeAmount('3320');
     act(() => q('[data-settle-go]')!.click());
     await flush();
+    act(() => q('.b5-dlg .dlg__x')!.click()); // ⚠️ 05 v1.0.114 BD-5: the form opens at once; closed, the words stand
     expect(q('[data-settle] [role="alert"]')!.textContent).toContain('D3');
   });
 
@@ -326,6 +330,7 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
       typeAmount('3320');
       act(() => q('[data-settle-go]')!.click());
       await flush();
+      if (blocker === 'BUYER_ID_REQUIRED') act(() => q('.b5-dlg .dlg__x')!.click()); // ⚠️ 05 v1.0.114 BD-5: the form opens at once; closed, the words stand
       const said = q('[data-settle] [role="alert"]')!.textContent!.replace(/[\u2066-\u2069\u00a0]/g, (c) => (c === '\u00a0' ? ' ' : ''));
       expect(said).toContain('D3');
       expect(said).toContain(want);
@@ -1204,5 +1209,154 @@ describe('[12r v0.12 SW-3, SW-4] the rider app off', () => {
     await flush();
     act(() => q('[data-rider-row="S_F"]')!.click());
     expect(q('[data-bag="here"]')).not.toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.114 BD-5 (08e QA P9-75): a rider's delivery above the amount asks for the buyer's details at his settling, with
+// the desk's own form and its Skip. With the rider app on: the same cases as `desk-settle.test.tsx`, and what only this settle has.
+describe('[05 v1.0.114 BD-5; 12r v0.12 §8.1] a delivery that needs the buyer, at the settle with door payments', () => {
+  const above: RiderCash = { ...faisal, deliveries: [{ ...faisal.deliveries[0]!, blocker: 'BUYER_ID_REQUIRED' }, faisal.deliveries[1]!, { ...faisal.deliveries[0]!, order_id: 'O7', token_label: 'D7', cash_due_minor: 0, blocker: 'BUYER_ID_REQUIRED' }] };
+  const waived = new Set<string>();
+  const bill = (order_id: string) => ({ bill_id: null, order_id, identifier: `DELIVERY ${order_id.replace('O', 'D')}`, currency: { code: 'PKR' }, as_of_seq: 1, open_requests: [], blocks: [], splits: [], buyer: { required: true, waived: waived.has(order_id), threshold_minor: 65_000 } });
+  const command = (type: string, p: Record<string, unknown>) => {
+    if (type === 'WaiveBuyerId') waived.add(String(p['order_id']));
+    return type === 'WaiveBuyerId' ? { ok: true, data: { bill_id: 'B3', waived: true } } : undefined;
+  };
+  const byText = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === words) as HTMLButtonElement;
+
+  it('Settle opens the form for the first, then the next; Skip on both; the counted money stays; then it settles once', async () => {
+    waived.clear();
+    const h = harness({ riders: [above], bill, command });
+    await open(h);
+    expect(q('[data-settle-row="O3"] [data-settle-buyer]')!.textContent).toContain('Bill above Rs 650');
+    expect(q('[data-settle-row="O5"] [data-settle-buyer]')).toBeNull();
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands.filter((c) => c.type === 'SettleRider')).toHaveLength(0);
+    expect(document.body.textContent).toContain('D3');
+    act(() => byText('Skip').click());
+    await flush();
+    expect(q('.b5-dlg .tcode')!.textContent).toContain('D7');
+    act(() => byText('Skip').click());
+    await flush();
+    expect(h.commands.filter((c) => c.type === 'WaiveBuyerId').map((c) => c.payload)).toEqual([{ order_id: 'O3' }, { order_id: 'O7' }]);
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('3320');
+    expect(q('[data-settle-row="O3"] [data-settle-buyer]')!.textContent).toContain('Buyer details skipped');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands.filter((c) => c.type === 'SettleRider')).toHaveLength(1);
+    expect(h.commands.at(-1)!.payload).not.toHaveProperty('buyers');
+  });
+
+  it('the details typed for one go with that one only; no answer: Settle again sends the same settlement with them; the answer clears them', async () => {
+    waived.clear();
+    let lost = true;
+    const h = harness({
+      riders: [above],
+      bill,
+      command: (type, p) => {
+        if (type !== 'SettleRider' || !lost) return command(type, p);
+        lost = false;
+        return { ok: false, error: { kind: 'network' } };
+      },
+    });
+    await open(h);
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.b5-dlg .b5-in input')];
+    const put = (el: HTMLInputElement, v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    put(boxes[0]!, 'Test Buyer');
+    act(() => byText('NTN').click());
+    put(boxes[1]!, '1234567');
+    act(() => byText('Use for this close').click());
+    await flush();
+    expect(q('.b5-dlg .tcode')!.textContent).toContain('D7');
+    act(() => byText('Skip').click());
+    await flush();
+    expect(q('[data-settle-row="O3"] [data-settle-buyer]')!.getAttribute('data-settle-buyer')).toBe('added');
+    expect(q('[data-settle-row="O7"] [data-settle-buyer]')!.getAttribute('data-settle-buyer')).toBe('waived');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    const sent = h.commands.filter((c) => c.type === 'SettleRider').map((c) => c.payload);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!['buyers']).toEqual([{ order_id: 'O3', name: 'Test Buyer', tax_id: { type: 'NTN', value: '1234567' } }]);
+    expect(sent[1]).toEqual(sent[0]); // the same settlement_id and attempt_id: the hub books it once
+  });
+
+  it('closing the form sends nothing and leaves the count; the row opens it again', async () => {
+    waived.clear();
+    const h = harness({ riders: [above], bill, command });
+    await open(h);
+    typeAmount('3320');
+    act(() => q('[data-settle-row="O7"] [data-settle-buyer] button')!.click());
+    await flush();
+    expect(q('.b5-dlg .tcode')!.textContent).toContain('D7');
+    act(() => q('.b5-dlg .dlg__x')!.click());
+    await flush();
+    expect(h.commands).toHaveLength(0);
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('3320');
+  });
+
+  it('a bill that went above meanwhile: the refusal names the amount and opens the form', async () => {
+    waived.clear();
+    let first = true;
+    const h = harness({
+      bill,
+      command: (type, p) => {
+        if (type !== 'SettleRider' || !first) return command(type, p);
+        first = false;
+        return { ok: false, error: { kind: 'api', code: 'DELIVERY_NOT_SETTLEABLE', status: 409, details: { order_id: 'O3', state: 'delivered', blocker: 'BUYER_ID_REQUIRED' } } };
+      },
+    });
+    await open(h);
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(q('.b5-dlg .tcode')!.textContent).toContain('D3');
+    act(() => q('.b5-dlg .dlg__x')!.click());
+    await flush();
+    expect(q('[data-settle]')!.textContent).not.toContain('{threshold}');
+    expect(q('[data-settle]')!.textContent).toContain('Rs 650');
+  });
+
+  it('one that came back is not asked; the form comes before the stop is marked at the hub', async () => {
+    waived.clear();
+    const [d3, , d7] = above.deliveries;
+    const h = harness({ riders: [{ ...above, deliveries: [{ ...d3!, state: 'out' }, { ...d7!, state: 'out' }] }], bill, command });
+    await open(h);
+    act(() => q('[data-settle-row="O3"] [data-settle-stop="delivered"]')!.click());
+    act(() => q('[data-settle-row="O7"] [data-settle-stop="came_back"]')!.click());
+    act(() => q('[data-settle-row="O7"] [data-settle-stop-reason="refused"]')!.click());
+    expect(q('[data-settle-row="O7"] [data-settle-buyer]')).toBeNull();
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(q('.b5-dlg .tcode')!.textContent).toContain('D3');
+    expect(h.commands).toHaveLength(0);
+    act(() => byText('Skip').click());
+    await flush();
+    expect(q('.b5-dlg')).toBeNull();
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands.map((c) => c.type)).toEqual(['WaiveBuyerId', 'MarkDeliveryCameBack', 'SettleRider']);
+  });
+
+  it('a bill that cannot be read: nothing is sent, the count stays, and it says so', async () => {
+    const h = harness({ riders: [above], bill: () => ({}) });
+    await open(h);
+    typeAmount('3320');
+    act(() => q('[data-settle-go]')!.click());
+    await flush();
+    expect(h.commands).toHaveLength(0);
+    expect(q('[data-settle] [role="alert"]')!.textContent).toBe(t('ds.err.no_answer'));
+    expect((q('[data-settle-typed]') as HTMLInputElement).value).toBe('3320');
   });
 });

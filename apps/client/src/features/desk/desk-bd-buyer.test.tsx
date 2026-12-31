@@ -6,7 +6,8 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import { createPermissions } from '../staff/shell/permissions';
 import { createToastBus } from '../staff/shell/toast';
-import { DeskScreen } from './DeskScreen';
+import { closedElsewhere, DeskScreen } from './DeskScreen';
+import type { DeskBill } from './data/types';
 import { createFlowsFixture, type FlowsFixtureDesk } from './testing/flows-fake';
 
 // ⚠️ 05 v1.0.114 BD-1 (08e QA P9-43, MAJOR, money): a bill above the buyer details' amount took the money, then the hub
@@ -253,5 +254,15 @@ describe('[05 v1.0.114 BD-1] the buyer\'s details before the money', () => {
     await paid();
     expect(sheet()).toBeNull();
     expect(d.internals().bills.get('seat-T7')!.closed).toBe(true);
+  });
+});
+
+describe('[05 v1.0.114 BD-5; QA P9-75] a bill this same person closed by settling a rider', () => {
+  const closed = { closed_by: { by_staff_name: 'Usman', at: NOW }, splits: [{ payments: [{ taken_by_staff_id: 'S_USMAN', direction: 'in', amount_minor: 104_000 }] }] } as unknown as DeskBill;
+  it('is no news of somebody else; another person\'s close still says whose money is on it (PC-7)', () => {
+    expect(closedElsewhere(closed, { staff_id: 'S_USMAN', name: 'Usman' }, 0)).toBeNull();
+    const other = { ...closed, closed_by: { by_staff_name: 'Imran', at: NOW } } as unknown as DeskBill;
+    expect(closedElsewhere(other, { staff_id: 'S_USMAN', name: 'Usman' }, 0)).toContain('Imran');
+    expect(closedElsewhere(other, { staff_id: 'S_USMAN', name: 'Usman' }, 0)).toContain('1,040');
   });
 });

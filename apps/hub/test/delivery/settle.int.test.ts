@@ -332,6 +332,34 @@ describe('[12 tests 31, 41, 46] [S-1, S-2, S-5] refusals; nothing written', () =
     expect((await settle({ order_ids: [a.order_id], given_minor: due(a.order_id) })).error).toMatchObject({ code: 'DELIVERY_NOT_SETTLEABLE', details: { order_id: a.order_id, blocker: 'DISCOUNT_PENDING' } });
   });
 
+  // ⚠️ 05 v1.0.114 BD-5 (08e QA P9-75): what a rider's settle does with deliveries above the buyer details' amount
+  it('[05 BD-5] above the amount: one Skip counts for its own delivery only, the other refuses the whole settle and nothing is written; the details go with their own bill; sent again → nothing twice', async () => {
+    const entry = currentConfigEntry()!;
+    const billing = (entry.config.billing ?? hubBilling(entry.config)) as SnapshotBilling;
+    const rules = billing.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { threshold_minor: 100, accepted_types: [{ type: 'NTN', label: 'NTN', pattern: '^[A-Za-z0-9]{7,9}$', strip: '' }] } }));
+    swapBranchConfig({ ...entry, config: { ...entry.config, billing: { ...billing, jurisdiction: { ...billing.jurisdiction, rules } } } });
+    await shift();
+    const a = await bag();
+    const b = await bag();
+    const trip_id = ulid();
+    ok(await dispatch([a.order_id, b.order_id], { trip_id }));
+    ok(await h.call(dispatcher(), 'WaiveBuyerId', { order_id: a.order_id }));
+    const body = { settlement_id: ulid(), attempt_id: ulid(), order_ids: [a.order_id, b.order_id], given_minor: due(a.order_id) + due(b.order_id) };
+    const before = count('SELECT COUNT(*) FROM events');
+    expect((await settle(body)).error).toMatchObject({ code: 'DELIVERY_NOT_SETTLEABLE', details: { order_id: b.order_id, blocker: 'BUYER_ID_REQUIRED' } });
+    expect(count('SELECT COUNT(*) FROM events')).toBe(before);
+    for (const k of [a, b]) expect(keyRow(k.order_id).state).toBe('out');
+    const buyers = [{ order_id: b.order_id, name: 'Test Buyer', tax_id: { type: 'NTN', value: '1234567' } }];
+    const done = ok(await settle({ ...body, buyers }));
+    expect(done.events.filter((e) => e.event_type === 'PaymentAdded')).toHaveLength(2);
+    const invoiceOf = db().prepare('SELECT i.invoice_id FROM invoices i JOIN bills b ON b.bill_id = i.bill_id WHERE b.table_key = ?').pluck().get(`delivery:${b.order_id}`);
+    expect(db().prepare('SELECT invoice_id, buyer_name FROM invoice_buyers').all()).toEqual([{ invoice_id: invoiceOf, buyer_name: 'Test Buyer' }]);
+    const after = count('SELECT COUNT(*) FROM events');
+    expect((await settle({ ...body, buyers })).error).toMatchObject({ code: 'SETTLEMENT_ALREADY_EXISTS' });
+    expect(count('SELECT COUNT(*) FROM events')).toBe(after);
+    expect(count('SELECT COUNT(*) FROM invoice_buyers')).toBe(1);
+  });
+
   it('without an open drawer shift → SHIFT_NOT_OPEN', async () => {
     const a = await bag();
     db().prepare("UPDATE delivery_keys SET state = 'delivered', rider_staff_id = 'S_D_RIDER', trip_id = 'T_FIX' WHERE root_order_id = ?").run(a.order_id);

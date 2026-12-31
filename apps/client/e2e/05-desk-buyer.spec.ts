@@ -9,7 +9,7 @@ import { ur as UR } from '../src/i18n/ur';
 //   T1  English: Final bill opens the form with no money taken; the details go with the close; the ID is stored nowhere
 //   T2  Urdu: Skip, one tap and no approval; the bill closes, who skipped is in the events
 //   T3  the branch's amount raised above the bill: nothing is asked
-//   —   Urdu, the takeaway pay panel: the same form before the money, on a bill not opened yet; Skip, then paid
+//   —   Urdu, the takeaway pay panel at 1280, 800 and 390: the same form before the money, on a bill not opened yet; Skip, then paid
 // A new step: a table of its own. The red run of each row: desk-bd-buyer.test.tsx.
 
 test.describe.configure({ mode: 'serial' });
@@ -97,18 +97,21 @@ test('[05 v1.0.114 BD-2] the branch raises its amount above the bill: nothing is
   await c.context.close();
 });
 
-test('[05 v1.0.114 BD-1] the takeaway pay panel asks before the money too: skipped, then paid', async ({ browser }) => {
+// ⚠️ 08e QA P9-76: where the pay panel fills the screen (held upright, a phone's width) the form opened behind it
+for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 1280 }, { width: 390, height: 844 }] as const)
+  test(`[05 v1.0.114 BD-1; QA P9-76] the takeaway pay panel asks before the money too at ${size.width}: skipped, then paid`, async ({ browser }) => {
   await g.setBuyerLimit(100);
-  const c = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1280, height: 800 }, lang: 'ur' });
+  const c = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: size, lang: 'ur' });
   const p = c.page;
   await ui.signIn(p, PEOPLE.sana.name, PEOPLE.sana.pin);
   await p.evaluate(() => (window.location.hash = '#/takeaway'));
-  await expect(p.locator('.osc--tk')).toBeVisible({ timeout: 15_000 });
+  const wide = size.width > 1000;
+  await expect(p.locator(wide ? '.osc--tk' : '.mi').first()).toBeVisible({ timeout: 15_000 });
   const naan = p.locator('.mi[aria-label="Naan"]').first();
   if (!(await naan.isVisible().catch(() => false))) await p.getByRole('button', { name: /Tandoor/ }).first().click();
   await naan.click();
   const submit = p.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
-  await p.locator('.cart').getByRole('button', { name: new RegExp(`^${UR['c.send_pay']}`) }).click();
+  await (wide ? p.locator('.cart').getByRole('button', { name: new RegExp(`^${UR['c.send_pay']}`) }) : p.locator('.sbar .btn--primary')).click();
   expect((await submit).status()).toBe(200);
   const panel = p.locator('.tk-paypanel').first();
   await expect(panel.locator('[data-buyer="needed"]')).toBeVisible({ timeout: 15_000 });
@@ -118,7 +121,7 @@ test('[05 v1.0.114 BD-1] the takeaway pay panel asks before the money too: skipp
   const dlg = p.locator('.dlg').filter({ has: p.locator('.b5-in.text') });
   await expect(dlg).toBeVisible();
   if (process.env['BUYER_SHOTS'] !== undefined)
-    await p.screenshot({ path: `${process.env['BUYER_SHOTS']}/tk-1280.png` });
+    await p.screenshot({ path: `${process.env['BUYER_SHOTS']}/tk-${size.width}.png` });
   expect(events('PaymentAdded')).toHaveLength(before.paid);
   await dlg.getByRole('button', { name: 'تفصیل کے بغیر آگے بڑھیں' }).click();
   await expect(dlg).toHaveCount(0);
