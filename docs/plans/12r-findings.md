@@ -240,7 +240,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
-Kit at 2026-12-31 16:49, commit under test 2820503cc. open: A 4 (0 blocker, 1 major), B 0, C 0; 93 in all; 248 results; last message: RESTART READY 2820503cc
+Kit at 2026-12-31 17:01, commit under test 2820503cc. open: A 4 (0 blocker, 1 major), B 0, C 0; 93 in all; 249 results; last message: RESTART READY 2820503cc
 
 ### Open
 
@@ -419,9 +419,8 @@ Phase Off-list R-30, rider app switched OFF (last full round). Counter 1, 1316x8
 
 ### Results
 
-248 saved. The last ones:
+249 saved. The last ones:
 
-- 9fc5f9816 Last round, R-68 card slip total on a phone · 3304 Hamza, 390x844 en, 360x640 ur · ok: box, Save, 'Short Rs 150' / 'Short Rs 1,575' and 'Matches' on the screen, POS total 3,150 then 4,725 right, nothing cut. New: R-85 (old, minor)
 - 9fc5f9816 Last round, mixed settle of 7 orders: cash, It is there, Not there, Check later, came back, short Rs 1,740 to the rider · Android en, 3301 en, 3304 ur 360x640 and 390x844 · Money ok: petty cash 300 (double click, once) 25,400 -> 25,100; settle 5,320 -> 30,420; debt 1,740 -> 3,480; to verify 14, Rs 22,050; paper = ledger = hub. New: R-86 (the note is not shown to the manager)
 - 9fc5f9816 Last round, door payments: a payment 'not there' comes later (D35, rider had the debt); 'Check later' finished (D36); a used number · 3301 en, 3304 ur 390x844 · ok: D35: no cash back, debt 3,480 -> 1,740; D36 with D34's number refused 'already used for another payment', with its own booked once; to verify 15, Rs 23,625; drawer 30,420 unchanged = ledger = hub
 - 9fc5f9816 Last round, refund: paid delivery D39 sent, came back, cancelled, cash back · 3301 en, 3302 en, 3304 ur 390x844, paper · ok: paid to Usman, given back by Sana: 30,420 -> 28,680 once (double click), Usman 6,740 unchanged, credit note C000001 Rs 1,740, ledger = hub
@@ -451,3 +450,4 @@ Phase Off-list R-30, rider app switched OFF (last full round). Counter 1, 1316x8
 - 7f9a45cb5 R-89 again: trips before and after the switch goes off, and the typed pages (7f9a45cb5) · 3301, 3302, riders 3311, 3312, 3315 full tab, en · ok in the browser app. D14 left with the switch ON: stays on Bilal's phone, delivered in cash after OFF, no Card in the list. D15 left after OFF with Owais, still signed in: not on the phone, settled as today, no bag question. D16 after OFF to Bilal, who still had D14: phone shows only D14 1,740, counter asks 3,480 for both. Waqas's sign-in refused with the right words. #/rider-trips and #/customers go where a made-up page goes. Sana 17,180 -> 18,920 -> 22,400 = ledger = hub. Not tested: a refused tap for a new trip (no way to tap it, the trip is not on the phone), the Android app.
 - 7f9a45cb5 Evening with the switch OFF: two trips, 8 bags, change money, JazzCash, two paid orders, one came back, one short (7f9a45cb5) · 3301 1316x898 en, 3304 390x844 ur, riders 3311 and 3313 · ok. Owais D21+D22 Valencia with 1,000 change: board 8,160; D22 set to JazzCash JC31160401, brings 4,580. Kashif six bags, D23+D24 paid at Usman: board 6,960; D20 came back (no bag question), 5,220; gave 5,120, Hamza on the phone in Urdu: Kashif owes 100. No money moved before the settle. Both riders' phones stayed 'No trip yet'. Sana 22,400 -> 21,400 -> 25,980 -> 31,100, Usman 6,740 -> 10,220, Kashif owes 100 = ledger = hub. Sales on Hamza's phone 34,375 before Kashif's settle = my paper. Not done: day close of this day.
 - 7f9a45cb5 Shift windows and day close page on the phone in Urdu, looked at only (7f9a45cb5) · 3304 390x844 ur, switch ON · R-93, the rest ok. Day close: 2 open shifts, D10 1,840 and D20 1,740 unpaid, 36 to verify. Close Sana's shift: opened with 10,220, JazzCash 2 payments 4,825, cash 11 payments, expected cash hidden. Hand-over: pick who takes over. Sales 39,595, open 3,580 = my paper. Nothing counted or closed. Not done: 360x640.
+- 2820503cc R-57 retest on 2820503cc, switch ON · 3301 Sana and 3302 Hamza, en, full window · ok, 2 of 2. Waqas D25+D26 with D25 open behind, Kashif D27+D28 with D28 open behind: only the green 'Settled with', no red words, right away and 5 s later. Opposite: Sana has D29 open, Hamza settles Bilal D29+D30 at Counter 2: Sana reads 'Hamza paid this at 4:58 PM. If you charged a card, cancel that charge now', as it must. Sana 31,100 -> 34,580 -> 38,060, Hamza 5,000 -> 8,480, ledger = hub.
