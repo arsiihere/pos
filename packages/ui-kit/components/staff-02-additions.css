@@ -352,3 +352,8 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* ⚠️ 02b v1.0.76 LF-11: on the dine-in order a notice stands beside the panel, over the menu, never on Send (a notice
    under a mouse keeps its clock stopped, so it stayed there) */
 .pu.staff:not(.phone):has(.osc:not(.osc--tk) > .cart) .toast { inset-inline-end: calc(var(--cart-w, 400px) + 22px); max-width: calc(100% - var(--cart-w, 400px) - 44px); }
+/* ⚠️ 08e QA P9-76: where the pay panel fills the screen (held upright, a phone) the bill's own forms stand over it, not behind */
+.pu.staff:has(.tk-paypanel--fixed) > .scrim:has(> .b5-dlg) { z-index: 32; }
+/* the desk is wider than a screen held upright: when the focus moved it to its pay column, a bill's form still opens on the
+   screen itself */
+.pu.staff .scrim:has(> .b5-dlg) { position: fixed; }
