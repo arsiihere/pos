@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { hub, signInOn, signOut } from './02b-support';
+import { hub, signInOn, signOut, tr } from './02b-support';
 
 // ⚠️ 08e QA P9-50: a device with four screens or more, held upright (800 × 1280): the tabs took the red head's whole width, the
 // table's or the page's name was squeezed to one letter a line and the head grew to 277 px. Now: name and buttons, then the tabs.
@@ -24,6 +24,8 @@ for (const lang of ['en', 'ur'] as const) {
         await page.evaluate((x) => (window.location.hash = x), hash);
         await expect(page.locator(name === 'tables' ? '.top .brand' : '.top .tk-ctx')).toBeVisible();
         await expect(page.locator('.top .tabs-top .btn.is-sel')).toBeVisible();
+        // the page as it stands: while the socket is still joining, the pill reads "Reconnecting… · as of …" for a moment
+        await expect(page.locator('header.top .live.tk-live')).toHaveText(tr(lang, 'alerts.live'));
         const r = await page.evaluate(() => {
           const top = document.querySelector('.top')!;
           const box = (e: Element) => e.getBoundingClientRect();

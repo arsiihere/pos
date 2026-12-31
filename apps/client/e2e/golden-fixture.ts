@@ -29,6 +29,7 @@ import { boot, type BootHandle } from '../../hub/src/lib/boot';
 import { hasHubProvisioned, openDb } from '../../hub/src/db/connection';
 import { appendHubProvisioned } from '../../hub/test/helpers/provisioned-db';
 import { registerEngineBootSteps } from '../../hub/src/engine-host/boot-steps';
+import { registeredTicks, unregisterTick } from '../../hub/src/alerts/tick';
 import { registerRestaurantBootSteps } from '../../hub/src/sync/boot-steps';
 import { registerPrintBootSteps } from '../../hub/src/print/boot';
 import { E2E_QR } from './t1-fixture';
@@ -385,6 +386,8 @@ const TABLET: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking',
 const KIOSK: DeviceProfileInput['screens'] = ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'];
 const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'manager'];
 
+/** a restart boots the hub as main.ts does, and that registers the engine's ticks once in the process */
+let engineSteps = false;
 export async function bootGoldenHub(): Promise<GoldenHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
@@ -468,6 +471,10 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
     mkdirSync(cfgDir, { recursive: true });
     const configPath = join(cfgDir, 'config.json');
     writeFileSync(configPath, JSON.stringify({ ...deps.config, data_dir: dir, backup_dir: dir, http_port: port, provisioned }));
+    // a spec file that ran before in this process (02-dine-fixture, 12-delivery-shared) may have registered them for its own hub
+    if (!engineSteps)
+      for (const name of ['fires', 'fires_alerts', 'fires_alerts_priority', 'line_not_started']) if (registeredTicks().some((r) => r.name === name)) unregisterTick(name);
+    engineSteps = true;
     registerEngineBootSteps(() => mono);
     registerRestaurantBootSteps();
     registerPrintBootSteps();
