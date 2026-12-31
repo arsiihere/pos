@@ -588,6 +588,36 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     expect(guardNow().value).toBeNull();
   });
 
+  // ⚠️ 05 v1.0.117 CT-1 (rider QA R-85): the total was typed, then more card money came in; the day closed on the old total
+  it('[05 v1.0.117 CT-1] card money after the typed total: the method is asked again, with its difference; a difference that was explained stays accepted until the money changes', async () => {
+    const { m } = await closedQrAndCard();
+    const a = await drawer(STAFF.cashier, 'Kiosk B');
+    const list = async () => (await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement')).data;
+    const missing = { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } };
+    // typed with a reason: accepted as it is
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 300_000, note: 'slip torn' }));
+    expect((await list())[0]).not.toHaveProperty('changed_since_typed');
+
+    const t = fourKarahi(VX.tables.T5);
+    const bill_ref = { seating_id: t.seating_id };
+    const p = ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 504_000, reference: 'CARD10' }));
+    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id: billOf(p.result!['payment_id'] as string) }, split_no: 1, expected_total_minor: 504_000 }));
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+
+    expect((await list())[0]).toMatchObject({ mode_id: 'card', pos_total_minor: 808_000, typed_total_minor: 300_000, difference_minor: -508_000, flagged: true, changed_since_typed: true });
+    expect(guardNow()).toEqual({ value: missing, statements: 6 });
+    const refused = await closeDay(m);
+    expect([refused.status, refused.error]).toEqual([409, missing]);
+
+    // the same total with its reason is an answer too, as is the new one
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 300_000, note: 'the machine was off' }));
+    expect(guardNow().value).toBeNull();
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 808_000 }));
+    expect((await list())[0]).toMatchObject({ difference_minor: 0, flagged: false });
+    expect((await list())[0]).not.toHaveProperty('changed_since_typed');
+    ok(await closeDay(m));
+  });
+
   it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {
     const { m } = await closedQrAndCard({ card_check_at_day_close: false, card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
     expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + the held rounds check (4 → 5); ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)

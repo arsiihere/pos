@@ -7,6 +7,12 @@
 .osc--tk.osc--dl > .cart { overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; }
 .osc--tk.osc--dl > .cart > .lines { flex: none; min-height: auto; overflow: visible; }
 .osc--tk.osc--dl > .cart > .cart__foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface-raised); box-shadow: 0 -1px 0 var(--line); }
+/* ⚠️ 05 v1.0.117 SB-1 (08e QA P9-82): the send bar under an order on a phone never cuts its amount ("Rs 89" stood for
+   Rs 890): when the amount and the buttons do not fit one line, the button to press takes the next one */
+.pu.staff .sbar { flex-wrap: wrap; }
+.pu.staff .sbar > .sbar__t { flex: 999 1 0; min-width: min-content; }
+.pu.staff .sbar > .sbar__t > b { white-space: nowrap; }
+.pu.staff .sbar > .btn--primary { flex: 1 0 auto; }
 /* ⚠️ 08e QA P9-78: while the pay panel stands, it is the cart: whole on the page at the end edge as in Takeaway (sticky in the
    scrolling pane it began at the pane's start, ran out of the page and cut "Rs 1,040" to "Rs 1"), the form behind it away */
 .osc--tk.osc--dl > .cart:has(> .tk-paypanel) { overflow: visible; }

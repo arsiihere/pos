@@ -21,3 +21,22 @@
 .dk-mine__none { font-size: 14px; color: var(--ink-muted); padding: 6px 10px; }
 /* 05 v1.0.58 QA6-20 (R6-20): the pick screen's question in the same fixed slot as the pay screens' message */
 .dk-msgslot.dk-msgslot--q { display: flex; align-items: center; }
+/* 05 v1.0.117 RL-1 (rider QA R-99): with no request of mine waiting, the block is one line and the "To pay" list gets
+   its room (at 1280 × 800 one bill of five was whole). The list ends lower or higher; its rows, the takings and the
+   dock stay where they are (QA5-11) */
+.dk-mine.dk-mine--slot:not(:has(.dk-mine__r)) { height: auto; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.dk-mine--slot:not(:has(.dk-mine__r)) > .tk-sec { padding-block: 4px; }
+/* the bill column's own banner: its words keep a readable width, its button goes under them when both do not fit */
+.dk-bill > .tk-banner { flex-wrap: wrap; row-gap: 8px; padding-inline: 14px; }
+.dk-bill > .tk-banner > span:first-of-type { flex: 1 1 190px; min-width: 0; }
+[lang="ur"] .dk-bill > .tk-banner > span:first-of-type { line-height: 1.9; }
+/* a short window: the rail's fixed parts give what they can, every target stays 56 px */
+@media (max-height: 820px) {
+  .dk-root:not(.dk-root--tablet) .dk-rail__top { padding-block: 8px 4px; gap: 6px; }
+  .dk-root:not(.dk-root--tablet) .dk-list > .tk-sec, .dk-root:not(.dk-root--tablet) .dk-list > div > .tk-sec { padding-block: 4px 2px; }
+  .dk-root:not(.dk-root--tablet) .dk-list .dk-row { min-height: 72px; padding-block: 4px; }
+  .dk-root:not(.dk-root--tablet) .dk-list .dk-row__m { gap: 2px; }
+  .dk-root:not(.dk-root--tablet) .dk-take > div { padding-block: 6px; gap: 2px; }
+  .dk-root:not(.dk-root--tablet) .dk-dock { padding-block: 8px; }
+  .dk-root:not(.dk-root--tablet) .dk-dock .tk-btn { min-height: 60px; padding-block: 2px; }
+}

@@ -597,6 +597,7 @@ export function DayClose(p: DayCloseProps) {
               ? { posSales: c.pos_sales_minor, posRefunds: c.pos_refunds_minor, typedSales: c.typed_sales_minor ?? null, typedRefunds: c.typed_refunds_minor ?? null }
               : null
           }
+          changed={c.changed_since_typed === true}
           online={p.online}
           onSave={async (total, note, refunds) => {
             const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(refunds === undefined ? {} : { typed_refunds_minor: refunds }), ...(note === '' ? {} : { note }) });
@@ -791,14 +792,16 @@ const wholeOf = (text: string): number | null => {
 };
 const startText = (typed: number | null, pos: number) => (typed === null ? (pos === 0 ? '0' : '') : String(majorOf(typed)));
 
-function CardRow(p: { id: string; name: string; pos: number; typed: number | null; split: CardSplit | null; online: boolean; onSave: (total_minor: number, note: string, refunds_minor?: number) => Promise<boolean> }) {
+function CardRow(p: { id: string; name: string; pos: number; typed: number | null; split: CardSplit | null; changed: boolean; online: boolean; onSave: (total_minor: number, note: string, refunds_minor?: number) => Promise<boolean> }) {
   const sp = p.split;
   // ⚠️ 05 v1.0.72 QA14-28 (MINOR): a method with POS Rs 0 starts with 0 typed (Save records it; nothing is saved unasked)
   const [text, setText] = useState(sp === null ? startText(p.typed, p.pos) : startText(sp.typedSales, sp.posSales));
   const [rtext, setRtext] = useState(sp === null ? '' : startText(sp.typedRefunds, sp.posRefunds));
   // ⚠️ 05 v1.0.72 QA14-28: the total the hub just took — the row shows it before the checklist is read again
   const [took, setTook] = useState<{ s: number; r: number } | null>(null);
-  useEffect(() => setTook(null), [p.typed, sp?.typedSales, sp?.typedRefunds]);
+  useEffect(() => setTook(null), [p.typed, sp?.typedSales, sp?.typedRefunds, p.pos, p.changed]);
+  // ⚠️ 05 v1.0.117 CT-1 (rider QA R-85): card money changed after this total was typed — it is asked again
+  const again = p.changed && took === null;
   const stored = took ?? (sp === null ? (p.typed === null ? null : { s: p.typed, r: 0 }) : sp.typedSales === null ? null : { s: sp.typedSales, r: sp.typedRefunds ?? 0 });
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
@@ -812,7 +815,7 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   const diff = typed === null ? null : typed - (sp === null ? p.pos : sp.posSales);
   const rdiff = sp === null || rtyped === null ? null : rtyped - sp.posRefunds;
   const differs = (diff ?? 0) !== 0 || (rdiff ?? 0) !== 0;
-  const saved = stored !== null && typed === stored.s && rtyped === stored.r;
+  const saved = !again && stored !== null && typed === stored.s && rtyped === stored.r;
   const matches = saved && (sp === null ? stored.s === p.pos : stored.s === sp.posSales && stored.r === sp.posRefunds);
   /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
@@ -905,6 +908,11 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
             {status(false)}
           </div>
         </>
+      )}
+      {again && (
+        <span className="dk-u3-msg" role="alert" data-card-changed="">
+          {t('billing.card_check.changed')}
+        </span>
       )}
       {differs && (
         <div className="dk-fld">
