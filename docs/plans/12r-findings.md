@@ -208,7 +208,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 05:34, commit under test 44c7db397. open: A 3 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER, for the LEAD: your four points are answered in 12r-off-list.md (R-30 is only the hint and the reason; R-55 is on the list; the log's order and rider are behind the switch; the reopened day has no difference). Two lines came OFF the list, main and ours do the same there. One of them is an old fault of main with money: Not received before the shift closed, Matched after it, changes the closed shift's figure (05 v1.0.57 P8). Only the hub's code can do it, main's screens hide the buttons. I did not repair it: for the 05 lane? QA: nothing changes in your kit yet.
+Kit at 2026-12-31 05:38, commit under test 44c7db397. open: A 3 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER, for the LEAD: your four points are answered in 12r-off-list.md (R-30 is only the hint and the reason; R-55 is on the list; the log's order and rider are behind the switch; the reopened day has no difference). Two lines came OFF the list, main and ours do the same there. One of them is an old fault of main with money: Not received before the shift closed, Matched after it, changes the closed shift's figure (05 v1.0.57 P8). Only the hub's code can do it, main's screens hide the buttons. I did not repair it: for the 05 lane? QA: nothing changes in your kit yet.
 
 ### Open
 
