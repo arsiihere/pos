@@ -149,7 +149,11 @@ function owedOf(rows: readonly OpenOrder[]): number {
   return [...dues.values()].reduce((a, b) => a + b, 0);
 }
 
-const keyOf = (r: OpenOrder) => (r.token === null ? r.order_id : `${r.business_date}:${r.token}`);
+/**
+ * ⚠️ 02b v1.0.75 TR-1 (QA P9-57): a token = its root order. Number and date are not enough: a day closed and started again on
+ * the same date begins again at Token 1 (O12-QA22). An older hub sends no root: number and date, as before.
+ */
+const keyOf = (r: OpenOrder) => (r.token === null ? r.order_id : r.root_order_id != null ? `token:${r.root_order_id}` : `${r.business_date}:${r.token}`);
 
 /**
  * BUG-12: an order's sub-line — the device copy's lines (frames keep it current between reads), else the open-orders

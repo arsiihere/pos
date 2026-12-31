@@ -172,6 +172,8 @@ export type OrderViewAnswer = { kind: 'order'; order: OrderViewBody } | { kind: 
 /** 02b §6.16 row (hub OpenOrder). */
 export interface OpenOrder {
   order_id: string;
+  /** ⚠️ 02b v1.0.75 TR-1 (QA P9-57): the order whose token this is (an addition: its root); absent from an older hub */
+  root_order_id?: string | null;
   order_type: OrderType;
   table_key: string;
   token: number | null;

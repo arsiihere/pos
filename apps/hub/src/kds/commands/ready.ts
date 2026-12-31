@@ -15,6 +15,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { currentTableOf } from '../../tables/reads.js';
 import { pointOfLine, tableLabel } from '../details.js';
 import { READY_TO_SERVE_KIND } from '../kinds.js';
+import { rootPlacedAtSql, tokenDate } from '../token-date.js';
 import { envelopeOf } from './start-done.js';
 
 export const ReadyPayload = z.object({ order_id: z.string().min(1), point_id: z.string().min(1) });
@@ -71,6 +72,7 @@ interface OrderFacts {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   placed_by: string;
   business_date: string;
+  root_placed_at: number;
   token: number | null;
   car_number: string | null;
   car_type: 'sedan' | 'mini' | 'large' | null;
@@ -97,7 +99,7 @@ export interface PassOrder {
 export function passOrderFacts(ctx: CommandCtx, order_id: string): PassOrder {
   const row = ctx.tx.db
     .prepare(
-      `SELECT order_type, placed_by, business_date, token, car_number, car_type,
+      `SELECT order_type, placed_by, business_date, ${rootPlacedAtSql('orders')} AS root_placed_at, token, car_number, car_type,
               (SELECT json_group_array(json_object('id', l.order_item_id, 'name', l.name, 'units', l.units - l.removed_units - l.voided_units, 'part_of', l.part_of))
                  FROM order_lines l WHERE l.order_id = orders.order_id) AS lines_json
          FROM orders WHERE order_id = ?`,
@@ -135,8 +137,7 @@ export function passOrderFacts(ctx: CommandCtx, order_id: string): PassOrder {
 function identifierOf(ctx: CommandCtx, row: OrderFacts, label: string | null): Identifier {
   if (row.order_type === 'dine_in') return { kind: 'table', label: label ?? '' };
   if (row.order_type === 'takeaway') {
-    const today = ctx.state.business_day?.business_date ?? null;
-    return { kind: 'token', token: row.token ?? 0, date: row.business_date === today ? null : row.business_date };
+    return { kind: 'token', token: row.token ?? 0, date: tokenDate(ctx.state, row) };
   }
   return { kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' };
 }

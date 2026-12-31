@@ -13,6 +13,7 @@ import { hubBilling } from '../../billing/defaults.js';
 import { closeBlockers, keyCashDue, type CloseBlocker } from '../../billing/delivery-reads.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { tokenDate } from '../../kds/token-date.js';
 import { doorModes } from '../door-modes.js';
 
 export const RIDER_CASH_LIMIT = 60;
@@ -21,7 +22,7 @@ export const RIDER_CASH_LIMIT = 60;
 // whether every live order of the key is billed
 const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_name, k.rider_staff_id, k.dispatched_at, k.delivered_at, k.came_back_reason,
-       o.token, o.business_date,
+       o.token, o.business_date, o.placed_at,
        NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.cancelled = 0 AND d.billed = 0) AS paid
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
  WHERE k.rider_staff_id IS NOT NULL AND k.state IN ('out', 'delivered', 'came_back') AND (@rider IS NULL OR k.rider_staff_id = @rider)
@@ -66,6 +67,7 @@ interface KeyRow {
   came_back_reason: string | null;
   token: number | null;
   business_date: string;
+  placed_at: number;
   paid: number;
 }
 
@@ -122,7 +124,11 @@ export function riderCash(
 
   const config = branchConfig();
   const modes = config === null ? [] : doorModes(hubBilling(config), ctx.now);
-  const label = (k: KeyRow) => `D${k.token ?? 0}${k.business_date === today ? '' : ` ${k.business_date}`}`;
+  // ⚠️ 12 v1.8.1 SD-1: also a key carried from an earlier day of the SAME date keeps its date
+  const label = (k: KeyRow) => {
+    const date = tokenDate(ctx.state, { business_date: k.business_date, root_placed_at: k.placed_at });
+    return `D${k.token ?? 0}${date === null ? '' : ` ${date}`}`;
+  };
   const byRider = new Map<string, RiderCashRider>();
   const riderOf = (staff_id: string): RiderCashRider => {
     let r = byRider.get(staff_id);

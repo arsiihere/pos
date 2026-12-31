@@ -43,6 +43,8 @@ export interface LineDetail {
   weight_pending?: boolean;
   /** ⚠️ 03b v1.0.23 KQ1-3 (D1-3): fired by the bill's Paid (engine mark `paid`), "PAID"; absent = an older hub */
   paid?: boolean;
+  /** ⚠️ 03b v1.0.54 TR-1 (QA P9-57): the order whose token this is (02b §6.16); the Pass's card key. Parking / dine-in null; absent = an older hub */
+  root_order_id?: string | null;
   /** 02q §8.2: a guest's round, sent from a phone ("QR"); absent = the staff's */
   qr?: true;
   /** 02q §3.9: the weight the guest asked for ("ABOUT 1 KG"), while the line waits for the real one */

@@ -218,6 +218,26 @@ describe('[03c #1] kitchen ticket golden bytes 32 / 48', () => {
     expect(bytes.filter((b) => b > 0x7e), 'the mapping leaves no byte outside ASCII').toEqual([]);
   });
 
+  it('[03b v1.0.54 TR-1; QA P9-57] a day started again on the SAME date: the carried token\'s ticket, and an addition made to it today, keep the date; the new Token 1 prints none', async () => {
+    await start();
+    const first = engine().business_day!.business_date;
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLD', lines: [{ order_item_id: 'O1', item_id: FX.naan }] });
+    append(hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    hub.clock.advance(60_000);
+    openDay(hub, { menu: menu() });
+    expect(engine().business_day!.business_date).toBe(first);
+    hub.clock.advance(60_000);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'NEW', lines: [{ order_item_id: 'N1', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'ADD', adds_to_order_id: 'OLD', lines: [{ order_item_id: 'A1', item_id: FX.naan }] });
+    const [, m, d] = first.split('-');
+    const dated = `${Number(d)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}`.toUpperCase();
+    const tickets = [['OLD', 'O1'], ['ADD', 'A1'], ['NEW', 'N1']].map(([order_id, id]) => fireTicket(FX.station, order_id!, [id!]));
+    const paper = (state?: EngineState) => tickets.map((t) => renderText(renderJob(ctx(48, offsetFor(t.fired_at), state), kitchen(t.ticket_id))!, 48).includes(dated));
+    expect(paper()).toEqual([true, true, false]);
+    // the same when the order has left the engine (order_lines and orders only)
+    expect(paper({ ...engine(), orders: {}, lines: {} })).toEqual([true, true, false]);
+  });
+
   it('[03c #1] parking with FIRST (boost); RETURN with the old item and table; no prices / COMP / zone-served lines', async () => {
     await start();
     const park = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 1234', lines: [{ order_item_id: 'P1', item_id: FX.naan, quantity: 2 }] });

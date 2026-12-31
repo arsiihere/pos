@@ -1,3 +1,4 @@
+import { rootOrderIdOf } from '../root-order.js';
 import { DomainError } from '@pos/domain';
 import { sentHeldReady } from './seating-orders.js';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
@@ -127,6 +128,8 @@ export interface OpenOrder {
   order_type: OrderType;
   table_key: string;
   token: number | null;
+  /** ⚠️ 02b v1.0.75 TR-1 (QA P9-57): the order whose token this is — itself, or the root of an addition; parking / dine-in null */
+  root_order_id: string | null;
   car_number: string | null;
   car_type: CarType | null;
   has_phone: boolean;
@@ -265,6 +268,7 @@ export function openOrdersBody(
       order_type: r.order_type,
       table_key: r.table_key,
       token: r.token,
+      root_order_id: rootOrderIdOf(r.bill_key),
       car_number: r.car_number,
       car_type: r.car_type,
       has_phone: r.has_phone === 1,
