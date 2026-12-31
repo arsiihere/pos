@@ -156,3 +156,56 @@ test('[02b v1.0.75, 03b v1.0.54 TR-1; QA P9-57] two Token 1s of one date stay ap
   await counter.locator('section.tk-drawer').getByRole('button', { name: /^Hand over all/ }).click();
   await expect(counter.locator('.tk-toast--ok')).toContainText(dated);
 });
+
+// ⚠️ 05 v1.0.117 HO-1 (rider QA R-90): the counter's own "Hand over all" with both Token 1s ready: it gives the food of the
+// token whose window is open, never the other customer's. Proof only: TR-1 repaired it.
+test('[02b TR-1; rider QA R-90] two Token 1s of one date, both ready: "Hand over all" at the counter gives one customer their food, then the other', async ({ browser, request }) => {
+  g = await bootDineHub();
+  const sana = new Api(g, 'sana', g.counter1);
+  await sana.command(request, 'OpenShift', { float_minor: 5_000_00, as_drawer: true });
+  const old = await paidToken(request, sana, ['Chicken Handi']);
+  const date = g.state().business_day!.business_date;
+  g.hub.deps.writer.run((tx) =>
+    tx.append([{ stream_type: 'hub', stream_id: g.branch_id, event_type: 'BusinessDayClosed', schema_version: 1, payload: {}, occurred_at: g.hub.clock.branchNow(), actor_id: null, device_id: 'hub-admin' } as EventDraft]),
+  );
+  g.minutes(1);
+  openDay(g.hub, { menu: dineMenu() });
+  g.minutes(1);
+  expect(g.state().business_day!.business_date, 'the same date').toBe(date);
+  const fresh = await paidToken(request, sana, ['Kheer']);
+  const lines = g.hub.deps.db.prepare("SELECT order_item_id AS id, order_id FROM order_lines WHERE order_id IN (?, ?) AND line_kind = 'item'").all(old.order_id, fresh.order_id) as Array<{ id: string; order_id: string }>;
+  expect(lines).toHaveLength(2);
+  for (const type of ['ItemStarted', 'ItemDone'] as const) {
+    const at = g.hub.clock.branchNow();
+    g.hub.deps.writer.run((tx) =>
+      tx.append(lines.map((l) => ({ stream_type: 'order', stream_id: l.order_id, event_type: type, schema_version: 1, payload: { order_item_id: l.id, [type === 'ItemStarted' ? 'started_at' : 'done_at']: at, source: 'tap' }, occurred_at: at, actor_id: null, device_id: 'hub' }) as EventDraft)),
+    );
+    g.minutes(1);
+  }
+
+  const s = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: VIEW });
+  screens.push(s);
+  const counter = s.page;
+  await ui.signIn(counter, PEOPLE.sana.name, PEOPLE.sana.pin);
+  await takeawayTab(counter);
+  // today's stands under "Ready", the carried one under its day
+  const carried = counter.locator('.tk-qr', { has: counter.locator('[data-carried]') });
+  const today = counter.locator('.tk-rt');
+  await expect(today).toHaveCount(1, { timeout: 20_000 });
+  await expect(carried).toHaveCount(1);
+  const window_ = counter.locator('section.tk-drawer');
+
+  await today.locator('button').first().click();
+  await expect(window_).toContainText('Kheer');
+  await expect(window_, "the other customer's food is not in this window").not.toContainText('Chicken Handi');
+  await window_.getByRole('button', { name: /^Hand over all/ }).click();
+  await expect.poll(() => served(fresh.order_id), { timeout: 15_000 }).toBe(1);
+  expect(served(old.order_id), 'the old token keeps its food').toBe(0);
+  await expect(today).toHaveCount(0, { timeout: 20_000 });
+
+  await carried.click();
+  await expect(window_).toContainText('Chicken Handi');
+  await window_.getByRole('button', { name: /^Hand over all/ }).click();
+  await expect.poll(() => served(old.order_id), { timeout: 15_000 }).toBe(1);
+  await expect(carried).toHaveCount(0, { timeout: 20_000 });
+});
