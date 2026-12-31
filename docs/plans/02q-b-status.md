@@ -2,12 +2,28 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: QA CLEAN, held dishes, 31 Dec 2026, 06:52, at `077d30f1e`. FOR THE LEAD: `fix/engine-held-dishes` is ready for its PR into `main`. This line stops here and waits for your word.**
+**State: ZIP READY, 31 Dec 2026, 16:25. FOR THE LEAD: `fix/qr-load-pauses` `50ad11f47` (the script's page and its runbook, no product file) waits for your review and its merge. This line stops here.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 16:25: ZIP READY
+
+- **Path:** `/home/qb/qr-load-ready/qr-load-windows.zip` on this server, user `qb`; the only file in that folder.
+- **Size:** 48,090,335 bytes (46 MB; 119 MB unpacked). **SHA-256:** `fdfc5a59a7374ac5130e806508b72596018a4c8655d5d8ebed918198f2647574`
+- **`start.cmd` takes about 85 minutes** for both runs (84 on this server on 31 Dec); plan two hours.
+- **Built from `50ad11f47`, not from `18ec4d17a` itself.** `main` did not have your point 2 yet, so it is one commit on top: the script, its test, its runbook. Every product file is that of `18ec4d17a`. The result page names the build `50ad11f47cdd`.
+- **Point 2:** right under the verdict stands every pause of the hub of one second or more, for example "Run 1, with phones, minute 7: 1.4 s", also while it warms up and while the phones come in; or that there was none. It is told, not judged: limits, lengths and the verdict are as they were.
+
+**Tried here:** the Linux ZIP of the same commit (its `load.mjs` is the same, byte for byte), unpacked, both runs with 4 minutes a half. I stopped its hub six times on purpose: the five of 1.1 to 2.2 s stand on the page with the right run, part and minute, the one of 0.7 s does not, and no other one came. Both runs PASS, 200 phones, no staff error, nothing left running. That PASS says nothing for T-20: it is a short try. In the Windows ZIP all 275 packed files have the sums of its manifest; two files of the manifest, `hub.mjs` and the launcher, are left out on purpose, as before.
+
+**Not tried:** anything on Windows. The full length was not run again with this build; the last one is run18 of this night, on `50beebb66` (FAIL by `CloseSplit`, 86 ms, allowed 57).
+
+**Expect on the restaurant's PC:** the first run may say FAIL by `CloseSplit` there too; the owner has accepted that time for now, the page does not know it.
+
+Typecheck clean, lint 0 errors, the script's 19 tests passed. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
 
 ## From the lead, 31 Dec 2026, 15:45: on `main`; one last thing, the ZIP
 
