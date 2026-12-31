@@ -8,10 +8,26 @@ import type { EngineState } from '@pos/engine';
  */
 export function tokenDate(state: Pick<EngineState, 'business_day'>, o: { business_date: string; root_placed_at: number | null }): string | null {
   const day = state.business_day;
-  return day !== null && o.business_date === day.business_date && (o.root_placed_at === null || o.root_placed_at >= day.opened_at) ? null : o.business_date;
+  return day !== null && o.business_date === day.business_date && !(o.root_placed_at !== null && o.root_placed_at < day.opened_at) ? null : o.business_date;
 }
 
 /** The placing time of the order whose token row `o` carries (`bill_key` = '<type>:<root>'), else its own: part of the caller's statement. */
 export function rootPlacedAtSql(o: string): string {
   return `COALESCE((SELECT rt.placed_at FROM orders rt WHERE ${o}.order_type IN ('takeaway', 'delivery') AND rt.order_id = substr(${o}.bill_key, instr(${o}.bill_key, ':') + 1)), ${o}.placed_at)`;
+}
+
+/**
+ * ⚠️ 05 v1.0.114 TR-1: the same rule for a label that has the open day's date and no engine state (the money side): 1 when
+ * the order `o` is of the day row's date (`billing_day`) and its root was placed before that day began. Part of the
+ * caller's statement. Read with `labelDate`.
+ */
+export function carriedSql(o: string): string {
+  return `EXISTS (SELECT 1 FROM billing_day bd WHERE bd.k = 1 AND bd.business_date = ${o}.business_date AND ${rootPlacedAtSql(o)} < bd.opened_at)`;
+}
+
+/** The date a bill's label names, or null: `today` = the open day's date, `carried` = `carriedSql` (absent: by date alone). */
+export function labelDate(r: { business_date: string; carried?: number | null }, today: string | null): string | null;
+export function labelDate(r: { business_date: string | null; carried?: number | null }, today: string | null): string | null;
+export function labelDate(r: { business_date: string | null; carried?: number | null }, today: string | null): string | null {
+  return r.business_date === today && r.carried !== 1 ? null : r.business_date;
 }

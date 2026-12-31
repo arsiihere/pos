@@ -186,6 +186,7 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
     placed_by: '',
     billed_at: null,
     business_date: r.business_date,
+    root_placed_at: r.placed_at,
     token: r.token,
     car_number: r.car_number,
     car_type: r.car_type,

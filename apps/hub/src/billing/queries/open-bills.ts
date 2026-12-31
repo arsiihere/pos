@@ -7,6 +7,7 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { billCodeOf, computeBill, coversOwnTable, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillInput, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
 import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
@@ -123,7 +124,7 @@ WITH ko AS (
   WHERE o.order_type <> 'dine_in' AND o.bill_key IS NOT NULL AND o.cancelled_at IS NULL AND o.billed_at IS NULL AND ${NOT_IN_CORRECTIONS})
 SELECT k.bill_key,
   (SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number,
-          'car_type', r.car_type, 'business_date', r.business_date, 'placed_at', r.placed_at,
+          'car_type', r.car_type, 'business_date', r.business_date, 'carried', ${carriedSql('r')}, 'placed_at', r.placed_at,
           'customer_name', r.customer_name, 'phone', r.phone)
      FROM ko r WHERE r.bill_key = k.bill_key ORDER BY r.placed_at, r.order_id LIMIT 1) AS root,
   (SELECT json_group_array(DISTINCT r.placed_by) FROM ko r WHERE r.bill_key = k.bill_key) AS placed_by,
@@ -160,14 +161,14 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
        )} END AS own_sums,
        CASE WHEN b.reopen_mode = 'corrections' THEN (
          SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number,
-                'car_type', r.car_type, 'business_date', r.business_date, 'placed_at', r.placed_at,
+                'car_type', r.car_type, 'business_date', r.business_date, 'carried', ${carriedSql('r')}, 'placed_at', r.placed_at,
                 'customer_name', r.customer_name, 'phone', r.phone, 'placed_by',
                 (SELECT json_group_array(DISTINCT q.placed_by) FROM orders q WHERE q.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)))
          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) END AS own_root,
        -- ⚠️ 05 v1.0.93 D7F-5: a key bill's root order, cancelled or not — its identifier when no live order is left
        CASE WHEN b.table_key IS NOT NULL THEN (
          SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number,
-                'car_type', r.car_type, 'business_date', r.business_date, 'placed_at', r.placed_at,
+                'car_type', r.car_type, 'business_date', r.business_date, 'carried', ${carriedSql('r')}, 'placed_at', r.placed_at,
                 'customer_name', r.customer_name, 'phone', r.phone)
          FROM orders r WHERE r.bill_key = b.table_key ORDER BY r.placed_at, r.order_id LIMIT 1) END AS key_root,
        EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.subject_stream_type = 'bill' AND a.subject_stream_id = b.bill_id
@@ -197,6 +198,8 @@ interface Root {
   car_number: string | null;
   car_type: string | null;
   business_date: string;
+  /** ⚠️ 05 v1.0.114 TR-1: 1 = carried over a close onto the same date (`carriedSql`) */
+  carried?: number;
   placed_at: number;
   /** ⚠️ 05 v1.0.41 DB-11: the root order's contact; hub memory only — a desk reader gets the phone's last 4 */
   customer_name?: string | null;
@@ -809,7 +812,7 @@ function identifierOf(x: Candidate, nameOf: ReadonlyMap<string, string>, today: 
  * function `tablesIdentifier`), `PARKING <plate> <TYPE>`, `#<token>` (+ its date when not today).
  */
 export function deskIdentifier(
-  x: { order_type: BillOrderType; table_ids: readonly string[]; root: Pick<Root, 'order_type' | 'token' | 'car_number' | 'car_type' | 'business_date'> | null },
+  x: { order_type: BillOrderType; table_ids: readonly string[]; root: Pick<Root, 'order_type' | 'token' | 'car_number' | 'car_type' | 'business_date' | 'carried'> | null },
   nameOf: ReadonlyMap<string, string>,
   today: string | null,
 ): string {
@@ -818,8 +821,9 @@ export function deskIdentifier(
   if (r === null) return '';
   if (r.order_type === 'parking') return `PARKING ${r.car_number ?? ''} ${(r.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
   // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
-  if (r.order_type === 'delivery') return deliveryLabel(r.token, r.business_date === today ? null : r.business_date);
-  return (r.business_date === today ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${r.business_date}`).slice(0, 40);
+  const date = labelDate(r, today); // ⚠️ 05 v1.0.114 TR-1
+  if (r.order_type === 'delivery') return deliveryLabel(r.token, date);
+  return (date === null ? `#${r.token ?? 0}` : `#${r.token ?? 0} ${date}`).slice(0, 40);
 }
 
 export function registerOpenBillsQuery(app: FastifyInstance): void {

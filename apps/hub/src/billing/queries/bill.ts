@@ -6,6 +6,7 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { tokenReadyOf } from '../../print/render/ready-at.js';
 import { returnCarry } from '../return-carry.js';
 import {
@@ -305,6 +306,8 @@ export interface BillOrder {
   car_number: string | null;
   car_type: string | null;
   business_date: string;
+  /** ⚠️ 05 v1.0.114 TR-1: 1 = carried over a close onto the same date (`carriedSql`) */
+  carried?: number;
   /** ⚠️ 02b v1.0.38 S6b: a held round (its lines wait for Send or Paid) */
   held: number;
   /** ⚠️ 05 v1.0.56 L1: the order's stored ready time (read by the same statement) */
@@ -315,7 +318,7 @@ export interface BillOrder {
 // for a live bill or a projected one — the target's orders that are neither billed nor cancelled and are not in
 // another bill's `bill_orders` (a corrections reopen keeps its own). 1 statement. Shared with the bill commands.
 export const ORDERS_OF_BILL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held, o.ready_at_ms -- ⚠️ 05 v1.0.56 L1
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, ${carriedSql('o')} AS carried, o.held, o.ready_at_ms -- ⚠️ 05 v1.0.56 L1
 FROM orders o
 WHERE o.cancelled_at IS NULL AND (
   (@bill_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = @bill_id))
@@ -886,8 +889,8 @@ export function identifierOf(head: BillHead, config: BranchConfig, orders: reado
     const root = orders[0] ?? head.key_root ?? undefined;
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
     // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
-    else if (root !== undefined && root.order_type === 'delivery') id = { kind: 'delivery', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date };
-    else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined || root.business_date === today ? null : root.business_date };
+    else if (root !== undefined && root.order_type === 'delivery') id = { kind: 'delivery', token: root.token ?? 0, date: labelDate(root, today) };
+    else id = { kind: 'token', token: root?.token ?? 0, date: root === undefined ? null : labelDate(root, today) };
   }
   if (id.kind === 'table') return id.label.slice(0, 40);
   if (id.kind === 'token') return (id.date === null ? `#${id.token}` : `#${id.token} ${id.date}`).slice(0, 40);

@@ -1,3 +1,4 @@
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { DomainError, maskCard, maskName, maskPhone, parsePhone, phoneKey, type CustomerCard, type CustomerVisibility, type Permission } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -113,7 +114,7 @@ const PhoneQ = z.string().refine((p) => parsePhone(p) !== null, 'phone must be 1
 // ---- Q1 customer-by-phone ----------------------------------------------------------------------------------------
 
 // ⚠️ 12 v1.5 DR-11 (13 v1.2): the customer's open delivery keys (≤ 3), rider and dispatch when out — 1 statement
-const OPEN_DELIVERIES = `SELECT k.root_order_id AS order_id, k.state, k.rider_staff_id, k.dispatched_at, k.promised_at, o.token, o.business_date
+const OPEN_DELIVERIES = `SELECT k.root_order_id AS order_id, k.state, k.rider_staff_id, k.dispatched_at, k.promised_at, o.token, o.business_date, ${carriedSql('o')} AS carried
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id
  WHERE k.customer_id = ? AND k.state NOT IN ('settled', 'cancelled') ORDER BY k.promised_at, k.root_order_id LIMIT 3`;
 
@@ -132,10 +133,10 @@ export function customerByPhone(ctx: QueryCtx, phone: string): { customer: (Cust
   const head = headByKey(ctx.db, phoneKey(parsePhone(phone)!), staffId);
   if (head === undefined) return { customer: null };
   const today = ctx.state.business_day?.business_date ?? null;
-  const open = (ctx.db.prepare(OPEN_DELIVERIES).all(head.customer_id) as Array<{ order_id: string; state: string; rider_staff_id: string | null; dispatched_at: number | null; promised_at: number; token: number | null; business_date: string }>).map(
+  const open = (ctx.db.prepare(OPEN_DELIVERIES).all(head.customer_id) as Array<{ order_id: string; state: string; rider_staff_id: string | null; dispatched_at: number | null; promised_at: number; token: number | null; business_date: string; carried: number }>).map(
     (r): OpenDelivery => ({
       order_id: r.order_id,
-      token_label: r.business_date === today ? `D${r.token ?? 0}` : `D${r.token ?? 0} ${r.business_date}`,
+      token_label: labelDate(r, today) === null ? `D${r.token ?? 0}` : `D${r.token ?? 0} ${r.business_date}`,
       state: r.state,
       ...(r.state === 'out' && r.rider_staff_id !== null ? { rider_name: ctx.directory.get(r.rider_staff_id)?.display_name ?? r.rider_staff_id, dispatched_at: r.dispatched_at! } : {}),
       promised_at: r.promised_at,

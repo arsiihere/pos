@@ -3,6 +3,7 @@
 // row (no second read) → `BillOpened` (price mode and rounding rule in force now, frozen for the bill) +
 // `ChargeApplied { source: 'rule' }` (⚠️ 05 v1.0.50 S7: the branch's one setting — on → its rate, every bill; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { DomainError, type ComputeRules } from '@pos/domain';
 import { deliveryLabel } from '../delivery-locks.js';
 import { RETURN_CARRY_SQL } from '../return-carry.js';
@@ -102,7 +103,7 @@ export interface BillHead {
   key_label: string | null;
   /** ⚠️ 05 v1.0.93 D7F-5: a key bill's root order (its key's first order, cancelled or not; same read) — the identifier
    *  when every order of the bill is cancelled (a reopened token with its only line removed); null for a seating bill */
-  key_root?: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string } | null;
+  key_root?: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string; carried?: number } | null;
 }
 
 interface OpenBillRow {
@@ -215,7 +216,7 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        ${SEATING_TABLES_JSON('s.seating_id')} AS s_table_ids,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
-       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type, 'business_date', r.business_date)
+       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type, 'business_date', r.business_date, 'carried', ${carriedSql('r')})
           FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root,
        CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json,
        ${PRICING_HASH_SQL('b.bill_id', 'COALESCE(b.seating_id, t.seating_id)', 'COALESCE(b.table_key, t.bill_key)')} AS pricing_hash
@@ -235,12 +236,13 @@ export interface OpenBill {
 /** ⚠️ 05 v1.0.40 DG-14 (B22): "#53" / "#53 2026-11-28" / "PARKING ABC-123" (≤ 40), as the bill view's identifier. */
 function keyLabel(json: string | null, today: string | null): string | null {
   if (json === null) return null;
-  const o = JSON.parse(json) as { order_type: string; token: number | null; car_number: string | null; business_date: string | null };
+  const o = JSON.parse(json) as { order_type: string; token: number | null; car_number: string | null; business_date: string | null; carried?: number };
   if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.trim().slice(0, 40);
   if (o.token === null) return null;
   // ⚠️ Changed by 12 v1.3 (05 v1.0.98 row BL-0 (a)): a delivery key reads "DELIVERY D12" (another day: "+ date")
-  if (o.order_type === 'delivery') return deliveryLabel(o.token, o.business_date === today || o.business_date === null ? null : o.business_date); // ⚠️ 05 v1.0.99 BL-6: one function
-  return (o.business_date === today || o.business_date === null ? `#${o.token}` : `#${o.token} ${o.business_date}`).slice(0, 40);
+  const date = labelDate(o, today); // ⚠️ 05 v1.0.114 TR-1
+  if (o.order_type === 'delivery') return deliveryLabel(o.token, date); // ⚠️ 05 v1.0.99 BL-6: one function
+  return (date === null ? `#${o.token}` : `#${o.token} ${date}`).slice(0, 40);
 }
 
 /** ⚠️ 05 v1.0.40 DG-14 (B22): the bill / token a 05 request card names (`details.identifier`; never on the lock). */
