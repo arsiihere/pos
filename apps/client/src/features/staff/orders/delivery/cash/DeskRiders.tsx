@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
-import { fill } from '../../../../../i18n/en';
+import { errorKey, fill } from '../../../../../i18n/en';
 import { carriedTag, shortDate } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { CloseX, Dialog } from '../../../../alerts/ui';
@@ -18,7 +18,7 @@ import { doorError } from './door-list-model';
 import { selectsAll } from './DoorSheets';
 import type { OwnSettle } from './DoorSettle';
 import { nextRider, RiderSettle } from './RiderSettle';
-import { riderAppOn } from '../shared/rider-app';
+import { riderAppOn, useRiderApp } from '../shared/rider-app';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay; owner 12-Q40 (22)): the Riders section of the
@@ -251,10 +251,11 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
 
 /** the amount field: Rs in whole rupees, as the desk's Petty sheet */
 function AmountField(p: { value: string; onChange(v: string): void; data: string; disabled: boolean }) {
+  const app = useRiderApp();
   return (
     <div className="tk-field">
       <label>{t('dc.amount')}</label>
-      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} disabled={p.disabled} {...selectsAll} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} disabled={p.disabled} {...(app ? selectsAll : {})} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
     </div>
   );
 }
@@ -266,13 +267,14 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
   const [modeId, setModeId] = useState<string | null>(modes[0]?.mode_id ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67)
+  const app = useRiderApp();
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67; also with the rider app off, SW-5)
   const id = useRef(newUlid());
   const [lost, setLost] = useState(false);
   const refused = (e: HubError) => {
     setLost(e.kind !== 'api');
     if (e.kind === 'api') id.current = newUlid();
-    setErr(doorError(e));
+    setErr(app || e.kind !== 'api' ? doorError(e) : t(errorKey(e.code))); // ⚠️ 12r v0.12 SW-3: off, a refusal has 12 v1.7's words
   };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);
@@ -339,13 +341,14 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67)
+  const app = useRiderApp();
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67; also with the rider app off, SW-5)
   const id = useRef(newUlid());
   const [lost, setLost] = useState(false);
   const refused = (e: HubError) => {
     setLost(e.kind !== 'api');
     if (e.kind === 'api') id.current = newUlid();
-    setErr(doorError(e));
+    setErr(app || e.kind !== 'api' ? doorError(e) : t(errorKey(e.code))); // ⚠️ 12r v0.12 SW-3: off, a refusal has 12 v1.7's words
   };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);

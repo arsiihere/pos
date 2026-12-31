@@ -36,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; command?: (type: string, p: unknown) => unknown; me?: string } = {}) {
+function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; command?: (type: string, p: unknown) => unknown; me?: string; app?: boolean } = {}) {
   const live = createLiveBus();
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
@@ -56,7 +56,7 @@ function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; co
       },
     },
     permissions: { allowed: o.allowed ?? (() => true) },
-    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
+    config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: o.app === true }, billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
     toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {} },
     phone: false,
@@ -177,6 +177,20 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     await flush();
     expect(h.commands).toHaveLength(2);
     expect(h.commands[1]).toEqual(h.commands[0]);
+  });
+
+  it.each([true, false])('[12r R-65, R-66; v0.12 SW-3] a tap selects the amount and a refusal names the drawer only with the rider app on (%s)', async (app) => {
+    const h = harness({ app, command: () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Ali' } } }) });
+    await render(h);
+    m!.click(q('[data-rider-row="S_F"]'));
+    m!.click(q('[data-receivable="R1"] [data-repay]'));
+    const amount = q('[data-repay-amount]') as HTMLInputElement;
+    const select = vi.spyOn(amount, 'select');
+    m!.click(amount);
+    expect(select.mock.calls.length > 0).toBe(app);
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(document.querySelector('[role="alert"]')!.textContent!.includes('Ali')).toBe(app);
   });
 
   it('Write off: only with close-shift-for-others; a reason, Other needs a note; #10', async () => {
