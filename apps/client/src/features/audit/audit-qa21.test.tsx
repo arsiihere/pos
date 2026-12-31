@@ -80,6 +80,15 @@ describe('[05 v1.0.83 QA21-F2b] the Activity log presets are business days', () 
   const flt = () => m!.container.querySelector<HTMLButtonElement>('.au__bar .flt')!;
   const pop = () => m!.container.querySelector<HTMLElement>('.pop')!;
 
+  it('[04 §8 a11y] the panel opened before the hub has named the day keeps the focus when it does: Escape still closes it', async () => {
+    open({ business_date: '2026-12-11', opened_at: DAY2, closed_at: null, prev_closed_at: CLOSED, prev_opened_at: OPENED, prev_business_date: '2026-12-10' }, NOW);
+    m!.click(flt());
+    expect(pop().contains(document.activeElement)).toBe(true);
+    await flush(6);
+    expect(m!.button('This business day', pop())).toBeTruthy();
+    expect(pop().contains(document.activeElement)).toBe(true);
+  });
+
   it('This business day (pressed) · Previous business day · Last 7 days · This month; Previous → Day 1 whole, the filter marked set', async () => {
     const calls = open({ business_date: '2026-12-11', opened_at: DAY2, closed_at: null, prev_closed_at: CLOSED, prev_opened_at: OPENED, prev_business_date: '2026-12-10' }, NOW);
     await flush(6);
