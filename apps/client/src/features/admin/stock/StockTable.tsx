@@ -67,7 +67,7 @@ function Qty({ text, unit, bare = false }: { text: string; unit: Unit; bare?: bo
   const space = text.indexOf(' ');
   return (
     <>
-      <span className="pos-list__num">
+      <span className="pos-list__num num--line">
         {space < 0 ? text : text.slice(0, space)}
         {space >= 0 && <small>{text.slice(space)}</small>}
       </span>
@@ -219,7 +219,7 @@ export function StockTable({
       )),
       ...(restored.has(id) ? [<Chip key="kept" tone="warn">{t('admin_stock.kept.not_saved_yet')}</Chip>] : []),
       ...(note !== undefined ? [<Chip key="note" tone={note.tone}>{note.text}</Chip>] : []),
-      ...(counted !== null && !restored.has(id) ? [<small key="counted" className="pos-list__meta pos-ltr">{counted}</small>] : []),
+      ...(counted !== null && !restored.has(id) ? [<small key="counted" className="pos-list__meta">{counted}</small>] : []),
     ];
   };
 

@@ -98,6 +98,9 @@ export function typeClass(className: string): string {
     .join(' ');
 }
 
+/** Urdu round (QA P9-50): "3:22 PM", "2 × Naan", "+Rs 1" stay whole and in their order inside a line written from the right */
+export const piece = (text: string): string => (current === 'ur' && text !== '' ? `\u2068${text}\u2069` : text);
+
 export function t(key: MessageKey): string {
   return (current === 'ur' ? ur[key] : undefined) ?? en[key];
 }

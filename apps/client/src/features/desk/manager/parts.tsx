@@ -69,7 +69,7 @@ export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boole
         <div className="tk-banner tk-banner--danger" role="alert">
           <Ico n="wifioff" />
           <span>
-            <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf === null ? '—' : clockText(asOf, utcOffsetMs)}</Tm> }} />
+            {asOf === null ? dt('shell.offline.banner_only') : <DtText k="shell.offline.banner" v={{ t: <Tm>{clockText(asOf, utcOffsetMs)}</Tm> }} />}
           </span>
           <span className="dk-x-offdo">{dt('shell.offline.do')}</span>
         </div>

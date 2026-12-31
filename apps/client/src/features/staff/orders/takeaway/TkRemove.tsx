@@ -131,13 +131,15 @@ export function TkRemove(p: TkRemoveProps) {
   const one = [...units.keys()];
   const oneName = one.length === 1 ? (rows.find((r) => r.line.order_item_id === one[0])?.line.name ?? null) : null;
   const go = total === 0 ? t('tr.pick') : oneName !== null ? fill(t('tr.go'), { n: String(total), item: oneName }) : fill(t('tr.go_n'), { n: String(total) });
+  const [before, after = ''] = t('tr.title').split('{id}');
   return (
     <Dialog sheet={shell.phone} labelledBy="tr-t" onClose={p.onClose} className="dlg--w tk-dlg tk-remove">
       <h2 id="tr-t" className="tk-dlg__t">
-        {t('tr.title')}{' '}
+        {before}
         <span dir="ltr" className="num">
           {p.ident}
         </span>
+        {after}
       </h2>
       <div className="tk-remove__rows">
         {rows.map(({ line, order }) => {

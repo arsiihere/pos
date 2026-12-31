@@ -84,7 +84,7 @@ test('[05 v1.0.105 PC-1, PC-2, PC-3] a void asked around Paid: the desk names it
     const sana = await new Person('sana', g.counter1).signIn(request);
     await sana.ok(request, 'OpenShift', { float_minor: 500_000, as_drawer: true });
     await one.page.reload();
-    if (await one.page.getByText('Who is signing in?').isVisible({ timeout: 3_000 }).catch(() => false)) await ui.signIn(one.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+    if (await one.page.getByText('Who is signing in?').waitFor({ timeout: 3_000 }).then(() => true, () => false)) await ui.signInLanded(one.page, PEOPLE.sana.name, PEOPLE.sana.pin);
     const pay = one.page.locator('.dk-pay');
 
     // PC-1
@@ -119,7 +119,7 @@ test('[05 v1.0.105 PC-1, PC-2, PC-3] a void asked around Paid: the desk names it
     const ali = await new Person('ali', g.counter2).signIn(request);
     await ali.ok(request, 'OpenShift', { float_minor: 0, as_drawer: true });
     await two.page.reload();
-    if (await two.page.getByText('Who is signing in?').isVisible({ timeout: 3_000 }).catch(() => false)) await ui.signIn(two.page, PEOPLE.ali.name, PEOPLE.ali.pin);
+    if (await two.page.getByText('Who is signing in?').waitFor({ timeout: 3_000 }).then(() => true, () => false)) await ui.signInLanded(two.page, PEOPLE.ali.name, PEOPLE.ali.pin);
     await openOnDesk(two.page, T3);
     await expect(two.page.locator('.dk-pay')).toContainText('Nothing left to pay', { timeout: 10_000 });
     const closed = two.page.waitForResponse((r) => r.url().endsWith('/commands/close-split'));

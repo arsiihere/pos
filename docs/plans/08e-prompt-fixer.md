@@ -1,5 +1,7 @@
 # Prompt: FIXER, 08e Phases 8C and 9, one common round ("What orders teach", "Tasks and forms")
 
+**NOW: the Urdu round (2026-12-31).** Phases 8C and 9 are on `main`. The lane holds the Urdu for the staff screens and the small batch after 9. Build the kit from the lane's head, write KIT READY, Urdu round, with the commit; QA's list is the first part of `08e-prompt-qa.md`. A wrong or odd Urdu word that QA finds: you change it in `ur.ts` with QA's better word and keep the {places}; a changed `alert.*.lock` text also needs `node apps/tablet/scripts/gen-lock-strings.mjs`. All minor ones in one batch, one build. When QA is clean, write READY FOR MERGE. The rest below stands for the way of working.
+
 The fixer session on the server reads this file at its start and after every restart (`docs/runbooks/qa-server.md`). The lead changes it for each phase.
 
 You are the FIXER for 08e Inventory in arsiihere/pos, Phases 8C and 9, tested together on one build (8C: suppliers compared, money in stock, one thing ordered now, 15 v0.4 §3.7,

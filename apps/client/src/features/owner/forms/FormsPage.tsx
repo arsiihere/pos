@@ -70,6 +70,10 @@ function Making({ api, route, ...branch }: BranchProps & { route: FormsRoute }) 
     setError(r.ok ? null : errorText(r.error));
   }, [api, branchId]);
   useEffect(() => void load(), [load]);
+  // P9-33: "Saved" is about the save just made; it ends when a form is opened
+  useEffect(() => {
+    if (route.name !== 'forms') setSaid(null);
+  }, [route.name]);
 
   /** null = saved */
   const save = async (forms: readonly FormDraft[]): Promise<Refused | null> => {

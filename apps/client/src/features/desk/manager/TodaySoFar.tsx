@@ -2,6 +2,7 @@ import { riderLineText } from '../../billing/rider-lines';
 import { supplierDayRows } from '../../suppliers/day-rows';
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
+import { seedName } from '../../../i18n/seed-names';
 import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
@@ -110,7 +111,7 @@ export function TodaySoFar(p: ReportProps) {
                 {/* ⚠️ 05 v1.0.50 S1 / QD-4: a wallet is its own line; ⚠️ 05 v1.0.74 QA16 NIT: a card always by its bank ("Card ·
                     Meezan"), one card method or several — Day 2 read "Card" where Day 1 split by bank */}
                 {/* ⚠️ 05 v1.0.76 QA17-20: the "Card" word translated, the bank as named */}
-                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? methodName({ mode_id: '', name: x.mode_name, kind: 'card' }) : x.mode_name}
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? methodName({ mode_id: '', name: x.mode_name, kind: 'card' }) : seedName(x.mode_name)}
                 {x.to_verify !== undefined && (
                   <small className="dk-take__verify" data-unverified="">
                     {' · '}

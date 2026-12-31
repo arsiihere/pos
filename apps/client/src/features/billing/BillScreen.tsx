@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { defaultBillingSettings } from '@pos/events';
 import { withShortDate } from '../../i18n/token-label';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -815,12 +816,12 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
             {dues.card_refund_due_minor > 0 && dueCard('refund', t('billing.refund.card_k'), dues.card_refund_due_minor, fill(t('billing.refund.card'), { amount: money(dues.card_refund_due_minor) }))}
           </div>
         )}
-        {split.payments.length > 0 && <div className="b5-paid num">{fill(t('billing.dues.paid_left'), { paid: money(paid), left: money(split.balance_minor) })}</div>}
+        {split.payments.length > 0 && <div className="b5-paid num num--line">{fill(t('billing.dues.paid_left'), { paid: money(paid), left: money(split.balance_minor) })}</div>}
         {split.payments.length > 0 && (
           <div className="b5-pays">
             {split.payments.map((p) => (
               <div key={p.payment_id} className="b5-pay">
-                <span>{p.mode_name}</span>
+                <span>{seedName(p.mode_name)}</span>
                 <span className="num" dir={MONEY_DIR}>
                   {money(p.direction === 'in' ? p.amount_minor : -p.amount_minor)}
                 </span>

@@ -291,7 +291,7 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
   it.each([
     ['en', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'drawer_of_other', staff_name: 'Sana' } }, "This drawer is Sana's — take cash on your own drawer, or ask for a handover"],
     ['en', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'no_shift' } }, 'Open your shift to take money'],
-    ['ur', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'no_shift' } }, 'رقم لینے کے لیے اپنی شفٹ کھولیں'],
+    ['ur', { kind: 'api', code: 'SHIFT_NOT_OPEN', status: 409, details: { reason: 'no_shift' } }, 'پیسے لینے کے لیے اپنی شفٹ کھولیں'],
     ['en', { kind: 'network' }, 'No answer from the hub. Nothing is lost: press Settle again when it is back.'],
     ['ur', { kind: 'network' }, 'ہب سے جواب نہیں آیا۔ کچھ ضائع نہیں ہوا: واپس آنے پر دوبارہ حساب کریں۔'],
   ] as const)('[12r R-66, R-67] (%s) a settle at another drawer, without a shift, or with no answer says so; the next tap sends the same settle', async (lang, error, words) => {

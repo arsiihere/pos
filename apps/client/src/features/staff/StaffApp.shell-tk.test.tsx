@@ -311,6 +311,24 @@ describe('[02b-TK TK-SH01, TK-SH03] the day / shift banners under the bar', () =
     expect(window.location.hash).toBe('#/shift?back=%2Ftakeaway');
   });
 
+  it('[QA P9-50] a phone: the bar over My shift says "My shift", not "Inbox"', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 760px'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      const h = hub({ permissions: { 'take-payment': ALLOWED, 'manage-own-shift': ALLOWED } });
+      render(h.fetch);
+      await pin('Imran');
+      await flush();
+      act(() => {
+        window.location.hash = '#/shift';
+      });
+      await flush();
+      expect(m.container.querySelector('header.ph-top h1')?.textContent).toBe('My shift');
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it('[05 §6.16] an open shift: no banner; the menu\'s My shift says when it opened and the float; ShiftClosed reads again', async () => {
     let state = 'open';
     const h = hub({

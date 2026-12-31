@@ -80,7 +80,7 @@ export function TestAlert({
     setError(null);
     const result = await send(to);
     setBusy(false);
-    if (result.ok) onSent(result.alert_id, summary.name);
+    if (result.ok) onSent(result.alert_id, mode === 'device' ? t('test.to_this_device') : summary.name);
     else setError(errorText(result.code));
   };
 

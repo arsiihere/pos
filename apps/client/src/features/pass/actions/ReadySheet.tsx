@@ -43,7 +43,7 @@ function Count({ n, total, onChange }: { n: number; total: number; onChange: (n:
       <button type="button" aria-label={t('cart.less')} disabled={n <= 0} onClick={() => onChange(n - 1)}>
         −
       </button>
-      <output className="num">{fill(t('pass.ready_pick_of'), { n: String(n), total: String(total) })}</output>
+      <output className="num num--line">{fill(t('pass.ready_pick_of'), { n: String(n), total: String(total) })}</output>
       <button type="button" aria-label={t('cart.more')} disabled={n >= total} onClick={() => onChange(n + 1)}>
         +
       </button>

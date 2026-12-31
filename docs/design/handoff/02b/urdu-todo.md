@@ -13,15 +13,11 @@ Needs native review as well: the 02b entries of `ur.ts` that are not on a frame 
 | `stage.badge.sent_back` | Sent back |  |
 | `stage.badge.from_counter` | From the counter |  |
 | `stage.badge.billed` | Billed |  |
-| `comp.takeaway_card` | Comp · Takeaway order |  |
 | `held.only_you` | Only {name} sees these. They don't keep the table locked. |  |
 | `zone.alert_low` | A zone item is running low |  |
 | `zone.empty_sent` | Zone empty — {item} sent to the {place} |  |
 | `zone.place.kitchen` | kitchen |  |
 | `zone.place.counter` | counter |  |
-| `idle.title` | Signed out after {n} min idle |  |
-| `idle.sub` | Your order is kept. {n} waiting item was sent first. |  |
-| `idle.sub_none` | Your order is kept. |  |
 
 ## In `ur.ts` but not on a frame (needs native review)
 

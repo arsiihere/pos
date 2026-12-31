@@ -12,6 +12,7 @@ import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { reasonWithNote } from './reason-note';
 import { qtyText } from '../../i18n/line-qty';
+import { seedName } from '../../i18n/seed-names';
 import { billChargeMinor } from '../billing/delivery-charge';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
@@ -184,7 +185,7 @@ export function BillCol(p: BillColProps) {
                 {qtyText(l) ?? '—' /* ⚠️ 05 v1.0.94 D7G-1: a weighed line its weight ("1.25 kg"), never "1×" */}
               </span>
               <span className="n">
-                <span className="dk-ln__name">{l.name}</span>
+                <span className="dk-ln__name">{seedName(l.name)}</span>
                 {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
                 {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
                 {/* ⚠️ 05 v1.0.53 S6b: a held round's line — on the bill, not in the kitchen yet */}

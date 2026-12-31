@@ -1,5 +1,5 @@
 import { lineItemText, lineQtyText, type Unit } from '@pos/domain';
-import { t } from './index';
+import { piece, t } from './index';
 
 // ⚠️ 05 v1.0.94 D7G-1 (07 final kit: a 1.25 kg Fried Fish read "1×" on the desk bill and the order panel): THE client
 // form of an order line's quantity — `lineQtyText` / `lineItemText` (@pos/domain, 02b v1.0.64 DN-B91) with the
@@ -19,9 +19,9 @@ export function qtyText(l: QtyLine): string | null {
   return lineQtyText({ sale_unit: l.sale_unit ?? null, quantity: l.quantity ?? null, units: l.units }, words());
 }
 
-/** "2 × Naan" · "1.25 kg Fried Fish"; no weight yet: the name */
+/** "2 × Naan" · "1.25 kg Fried Fish"; no weight yet: the name. In Urdu one piece, so a list keeps each count at its dish (QA P9-50) */
 export function itemText(name: string, l: QtyLine): string {
-  return lineItemText(name, { sale_unit: l.sale_unit ?? null, quantity: l.quantity ?? null, units: l.units }, words());
+  return piece(lineItemText(name, { sale_unit: l.sale_unit ?? null, quantity: l.quantity ?? null, units: l.units }, words()));
 }
 
 /** a weighed line (g / ml): its units are one weighed piece, never a count to step or sum */
