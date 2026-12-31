@@ -1,5 +1,6 @@
 import { billCodeOf, currencyExponent, currencyText, DomainError, formatMoney, type Doc } from '@pos/domain';
 import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
+import type { EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -11,7 +12,8 @@ import { hubTime } from '../../lib/hub-time.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
-import { clock12 } from '../render/jobs.js';
+import { tokenDate } from '../../kds/token-date.js';
+import { clock12, shortDay } from '../render/jobs.js';
 import { counterOnlyOrders, tokenReadyOf } from '../render/ready-at.js';
 import { slipDue, type SlipDue } from '../slip-due.js';
 export { slipDue };
@@ -34,6 +36,8 @@ export interface TokenOrder {
   billed_at: number | null;
   cancelled_at: number | null;
   pickup_at_ms: number | null;
+  /** 03c v1.0.45 CD-1: the token's business date (every order of a token has its root's) */
+  business_date: string;
 }
 
 /**
@@ -96,6 +100,8 @@ export interface SlipBuild {
   reprint: boolean;
   token: number;
   root: TokenOrder;
+  /** ⚠️ 03c v1.0.45 CD-1: the engine's open day, which says whether the token is a carried one (`tokenDate`); absent = no day line */
+  state?: Pick<EngineState, 'business_day'>;
   ready_at: number | null;
   /** ⚠️ 03c v1.0.35 PQ24-14: every live line of the token is at a counter station (05 `counterOnlyLines`); absent = false */
   ready_now?: boolean;
@@ -121,6 +127,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
   const total = cash ?? b.parts.reduce((n, p) => n + p.total_minor, 0);
   const money = (minor: number) => `${currencyText(branch?.currency_code ?? '')} ${formatMoney(minor, exponent)}`.trim();
   const others = cash === null ? [] : [...new Set((b.due ?? []).filter((m) => m.class !== 'cash' && m.total_minor !== null && m.total_minor !== cash).map((m) => m.total_minor!))];
+  const day = b.state?.business_day === undefined ? null : tokenDate(b.state, { business_date: b.root.business_date, root_placed_at: b.root.placed_at });
   return buildTakeawaySlipDoc(
     {
       reprint: b.reprint,
@@ -129,6 +136,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
       restaurant_phone: branch?.billing?.receipt.phone ?? null,
       customer_first_name: customerFirstName(b.parts.find((p) => p.customer_name !== null)?.customer_name ?? null),
       token: b.token,
+      day_text: day === null ? null : shortDay(day),
       ready_at_text: b.ready_at === null ? null : clock12(b.ready_at, utc_offset_ms),
       ...(b.ready_now === true ? { ready_now: true } : {}), // ⚠️ 03c v1.0.35 PQ24-14
       item_count: b.parts.reduce((n, p) => n + p.item_count, 0),
@@ -157,7 +165,7 @@ export function queueSlipJob(tx: WriterTx, printer_id: string, doc: Doc, root_or
 // §6.14 step 3: the named order LEFT JOIN the takeaway orders of its (business_date, token) (index orders_token_day).
 // A non-takeaway order has no token, so only its own row returns. 1 statement.
 const TOKEN_SQL = `SELECT n.order_type, n.cancelled_at AS n_cancelled_at, n.billed_at AS n_billed_at, n.token,
-       t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
+       t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, t.business_date, ${TOKEN_SLIP_COLUMNS}
   FROM orders n
   LEFT JOIN orders t ON n.order_type = 'takeaway' AND t.order_type = 'takeaway'
                     AND t.business_date = n.business_date AND t.token = n.token AND t.bill_key IS n.bill_key -- ⚠️ 02b v1.0.75 TR-1
@@ -223,7 +231,7 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
   const due = slipDue(db, liveRows.find((o) => o.order_id === root.order_id)?.bill_key ?? liveRows[0]?.bill_key); // ⚠️ PQ17-3
   // ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): a token of counter items only is "Ready now" — the receipt's rule (memory)
   const ready_now = counterOnlyOrders(ctx.state, branchConfig(), liveRows.map((o) => o.order_id));
-  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts, due, ready_now }, printer.paper_width_mm, log);
+  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, state: ctx.state, ready_at, parts, due, ready_now }, printer.paper_width_mm, log);
   const { job_id } = queueSlipJob(ctx.tx, printer.printer_id, doc, root.order_id);
   return { printed: true, job_id, skipped: null };
 }

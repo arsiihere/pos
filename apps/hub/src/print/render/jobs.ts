@@ -67,6 +67,12 @@ export const COMING_UP_STALE_MS = 600_000;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** A business date on paper, "7 Mar" (the kitchen ticket's form beside a carried token; 03c v1.0.45 CD-1: the token slip's). */
+export function shortDay(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`;
+}
+
 /** 03b §3.1 identifier text: "T4 + T5", "#12", "#12 10 Nov", "PARKING LEB 1234 SEDAN". */
 export function identifierText(id: Identifier): string {
   if (id.kind === 'table') return id.label;
@@ -74,8 +80,7 @@ export function identifierText(id: Identifier): string {
     // ⚠️ Changed by 12 v1.3 (row ID-1): a delivery reads "D12"
     const mark = id.kind === 'token' ? '#' : 'D';
     if (id.date === null) return `${mark}${id.token}`;
-    const [, m, d] = id.date.split('-');
-    return `${mark}${id.token} ${Number(d)} ${MONTHS[Number(m) - 1] ?? m}`;
+    return `${mark}${id.token} ${shortDay(id.date)}`;
   }
   return `PARKING ${id.car_number} ${id.car_type.toUpperCase()}`;
 }

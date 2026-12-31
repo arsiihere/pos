@@ -34,6 +34,16 @@ describe('[03c §3.11 #57, SL-7] takeaway slip', () => {
     expect(renderText(doc, width)).toContain('1 item - Rs 60 - 1:20 PM');
   });
 
+  it.each([32, 48] as const)('[03c v1.0.45 CD-1; 08e QA P9-65] a carried token: its day on a line of its own under the number, normal size; without a day the slip is as it was (%s columns)', (width) => {
+    const plain = buildTakeawaySlipDoc(input, width);
+    expect(buildTakeawaySlipDoc({ ...input, day_text: null }, width)).toEqual(plain);
+    const carried = buildTakeawaySlipDoc({ ...input, day_text: '7 Mar' }, width);
+    const at = plain.blocks.findIndex((b) => 'text' in b && b.text === String(input.token));
+    expect(carried.blocks.slice(0, at + 1)).toEqual(plain.blocks.slice(0, at + 1));
+    expect(carried.blocks[at + 1]).toEqual({ text: '7 Mar', align: 'center' });
+    expect(carried.blocks.slice(at + 2)).toEqual(plain.blocks.slice(at + 1));
+  });
+
   it('labels a reprint and omits an unknown ready time', () => {
     const doc = buildTakeawaySlipDoc({ ...input, reprint: true, ready_at_text: null }, 32);
     expect(doc.blocks[0]).toEqual({ text: 'REPRINT', align: 'center', bold: true });

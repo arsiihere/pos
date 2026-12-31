@@ -15,6 +15,8 @@ export interface TakeawaySlipInput {
   /** DO-5: the first word of the order's `customer_name`, ≤ 16 characters; null = no name line */
   customer_first_name: string | null;
   token: number;
+  /** ⚠️ 03c v1.0.45 CD-1 (08e QA P9-65): the day of a token carried over a day close, "7 Mar"; null or absent = no line */
+  day_text?: string | null;
   ready_at_text: string | null;
   /** ⚠️ 03c v1.0.35 PQ24-14: a token of counter items only — "Ready now" in place of `Ready ~time`; absent = false */
   ready_now?: boolean;
@@ -63,6 +65,7 @@ export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 
     { text: 'TOKEN', align: 'center', bold: true },
     { text: String(token), w: big, h: big, align: 'center', bold: true },
   );
+  if (input.day_text != null) blocks.push({ text: input.day_text, align: 'center' });
   if (input.ready_now === true) {
     // ⚠️ 03c v1.0.35 PQ24-14: the receipt's "Ready now" and the ticket's READY NOW (05 counterOnlyLines)
     blocks.push({ text: 'Ready now', align: 'center', bold: true, ...(width_cols === 48 ? { w: 2 as const } : {}), h: 2 });
