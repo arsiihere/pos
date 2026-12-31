@@ -1361,7 +1361,7 @@ export function applyEvents(state: EngineState, events: readonly PosEvent[], opt
   for (const event of events) {
     if (!handles(event)) continue;
     const { next, named } = foldNamed(s, event, opts, own);
-    s = upkeepSlips(s, next, event.recorded_at, named);
+    s = upkeepSlips(s, next, event.recorded_at, named, own.flight);
     own.adopt(state, s);
   }
   return s;
