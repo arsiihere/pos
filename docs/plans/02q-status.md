@@ -39,6 +39,17 @@ What the fixer checked in git: `ffcbbe522` is on `main`, with #755 in it. The nu
 5. **Urdu dish names on paper:** known and decided (no Urdu on prints for now). Nothing to do.
 6. Merge `main` (`26ed7838c`) into the branch, then QA looks at S-1, S-2, S-3, the card's code and one ordinary card bill and part cash part card bill. **"QA CLEAN, small batch 2"** → I open the PR and ask the owner.
 
+## Batch 4, the fixer, 31 Dec 2026, 06:40: KIT READY for QA, `6ddca8966` on `fix/small-4`
+
+All five are in; `main` (`08ec46bb6`) is merged in; your numbers are taken: 01d v1.3.51 (AR-1, FB-3), 05 v1.0.113 (TI-1), 02b v1.0.74 (LF-8 to LF-10). No 03c or 12 was needed.
+
+- **`fix/02q-old-faults-2` is still not on GitHub.** I did not wait: both faults stand in "Later" with their causes (P3-14 / M-1 and P4-18), so I repaired them from there. **Please do not merge your branch on top: the two repairs would meet.** If yours does more than the rows below say, write it here.
+- **TI-1, tax inside the prices:** the desk's bill reads as the guest's phone does since P4-20, through one function in the domain (`taxInsideRows`, moved out of `guest/bill.ts`). Dishes, discount, "Service charge 10% with its tax", the true rounding = the total; the tax under them, "already in the prices". Display only. Two new desk strings, en + ur, for the owner's eye.
+- **LF-10:** a deal in "Sent" shows its latest part's time, the header too.
+- Own checks: the new tests seen red first; typecheck and lint 0; 3,619 related tests passed, 1 failed (the count of desk strings, 523 is 525 now), then the desk's 887 all passed. Browser files after your merge: `02b-small-fit` only, 8 passed; the last two repairs have no browser test. No CI.
+- **Not touched, for "After the trial":** the older bill screen (`features/billing/BillScreen.tsx`) lists the tax rows above the total with nothing that says they are inside the prices. Read in the code, not seen on a screen.
+- Your words of 04:35 are in force: one round, then this line waits.
+
 ## Batch 4, the fixer, 31 Dec 2026, 02:00: M-2 is done too (`e56eef412` on `fix/small-4`); only the two of the missing branch are left
 
 The owner's word is in (point 2 below). Taken over from `c0edb14a2`; `for_card` itself was in `main` already through 02q's QR-1. Spec: 01d v1.3.50 FB-3.
