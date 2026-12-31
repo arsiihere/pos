@@ -161,6 +161,8 @@ html,body{margin:0;height:100%}
 .rd[data-letters=big] :is(.dl-ras--done,.rd-ways button,.dl-note,.rd-pic,.rd-sum>div){flex-wrap:wrap}
 .rd[data-letters=big] .rd-pic>div{flex:1 0 100%;width:auto;height:auto;min-height:104px}
 .rd[data-letters=big] .money{white-space:nowrap}
+/* QA R-100: the amount he takes is always whole: Android multiplies this size by --letters, and "Rs 174,000" is 5.6 of its letter sizes wide */
+.rd[data-letters=big] :is(.dl-hand,.dl-stopc__m) .money{font-size:min(44px,calc((100vw - 84px) / 5.8 / var(--letters)))}
 .rd[data-letters=big][dir=rtl] .tk-btn{padding-block:12px}
 /* QA R-49: a typed name on the Urdu font's low line lost its lower edge in the box that cuts after two lines */
 .rd[dir=rtl] .dl-stopc__t bdi{font-family:Figtree,var(--font-urdu);padding-block:2px 4px}

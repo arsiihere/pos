@@ -43,7 +43,10 @@ function useBigLetters(): [boolean, (el: HTMLElement | null) => void] {
     seen.current?.disconnect();
     seen.current = null;
     if (el === null || typeof ResizeObserver === 'undefined') return;
-    const read = () => setBig(el.offsetHeight >= BIG_LETTERS);
+    const read = () => {
+      el.parentElement?.style.setProperty('--letters', String(el.offsetHeight / 100)); // QA R-100: the amount to take keeps to the screen by it
+      setBig(el.offsetHeight >= BIG_LETTERS);
+    };
     seen.current = new ResizeObserver(read);
     seen.current.observe(el);
     read();

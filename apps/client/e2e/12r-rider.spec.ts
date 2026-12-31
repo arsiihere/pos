@@ -107,6 +107,8 @@ async function look(page: Page, name: string, info: TestInfo): Promise<void> {
 /**
  * ⚠️ 12r v0.12 RT-4 (QA R-62): Android's letters at 200 %: every text twice as big, the boxes as they are; at 360 × 640 in both
  * languages. Nothing is cut or over another thing, and all he must read or type into stands before the buttons.
+ * ⚠️ QA R-100: as Android does it: the page first takes its form for big letters, then every size of that form is doubled; and
+ * each big amount is also looked at as Rs 174,000.
  */
 async function bigLetters(page: Page, name: string, info: TestInfo, must: readonly string[] = []): Promise<void> {
   await page.setViewportSize(SIZES[1]);
@@ -114,12 +116,15 @@ async function bigLetters(page: Page, name: string, info: TestInfo, must: readon
     await page.evaluate((l) => (window as W).riderStandIn.setLanguage(l), lang);
     await expect(page.locator('.rd')).toHaveAttribute('lang', lang);
     await page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>('.rd, .rd *')].filter((el) => el.closest('svg') === null);
-      for (const el of all) el.style.fontSize = '';
+      document.querySelectorAll<HTMLElement>('.rd, .rd *').forEach((el) => !el.classList.contains('rd-probe') && (el.style.fontSize = ''));
+      document.querySelector<HTMLElement>('.rd-probe')!.style.setProperty('font-size', '200px', 'important');
+    });
+    await expect(page.locator('.rd')).toHaveAttribute('data-letters', 'big');
+    await page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>('.rd, .rd *')].filter((el) => el.closest('svg') === null && !el.classList.contains('rd-probe'));
       const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
       all.forEach((el, i) => el.style.setProperty('font-size', `${sizes[i]! * 2}px`, 'important'));
     });
-    await expect(page.locator('.rd')).toHaveAttribute('data-letters', 'big');
     const file = `${name}_letters200_${lang}`;
     for (const [part, y] of [['a', 0], ['b', 1e6]] as const) {
       await page.evaluate((to) => document.querySelector('.rd')!.scrollTo(0, to), y);
@@ -136,6 +141,20 @@ async function bigLetters(page: Page, name: string, info: TestInfo, must: readon
         const r = el.getBoundingClientRect();
         if (r.width > 0 && (r.left < -0.5 || r.right > w + 0.5)) out.push(`sideways ${label(el)}`);
         if (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline') out.push(`cut ${label(el)}`);
+      }
+      for (const el of document.querySelectorAll<HTMLElement>('.rd :is(.dl-hand, .dl-stopc__m) .money')) {
+        const digits = [...el.querySelectorAll('*'), el].flatMap((x) => [...x.childNodes]).find((x) => x.nodeType === 3 && /\d/.test(x.nodeValue ?? ''));
+        if (digits === undefined) { out.push(`no digits ${label(el)}`); continue; }
+        const was = digits.nodeValue!;
+        const box = el.parentElement!;
+        for (const amount of ['1,740', '17,400', '174,000']) {
+          digits.nodeValue = was.replace(/[\d,]+/, amount);
+          const all = document.createRange();
+          all.selectNodeContents(el);
+          const [a, b, css] = [all.getBoundingClientRect(), box.getBoundingClientRect(), getComputedStyle(box)];
+          if (a.left < b.left + parseFloat(css.paddingLeft) - 0.5 || a.right > b.right - parseFloat(css.paddingRight) + 0.5) out.push(`the amount runs out: ${el.textContent} in ${box.className || box.tagName}, ${Math.round(a.width)} wide`);
+        }
+        digits.nodeValue = was;
       }
       const foot = document.querySelector('.rd > :is(.dl-raf, .dl-apf)')?.getBoundingClientRect();
       for (const s of sel) {
