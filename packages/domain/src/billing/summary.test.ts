@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billSummary, type BillSummary, type BillSummaryInput, type SummaryTotals } from './summary.js';
+import { billSummary, taxInsideRows, type BillSummary, type BillSummaryInput, type SummaryTotals } from './summary.js';
 
 // ⚠️ 05 v1.0.54 QA5-3 (R5-3, MAJOR): ONE hub-computed bill summary. QA's footers that did not add up, replayed with
 // their Rs amounts: T9 done, Family 2 part payment, T4 + T5 left to pay, T14 after the return, a mixed bill.
@@ -161,5 +161,23 @@ describe('[05 v1.0.62 QA9-2 (R9-2)] a reopened bill already paid reads as the in
     expect(s.total_minor).toBe(121_300);
     adds(s);
     whole(s);
+  });
+});
+
+// Karahi Rs 1,450 + Fish Rs 1,810, discount Rs 260, service 10 %, tax 16 % inside the prices, to the next Rs 10
+describe('[05 v1.0.113 TI-1] taxInsideRows: tax inside the prices', () => {
+  const inside = (service: number, scTax: number, total: number, rounding: number): SummaryTotals => ({ subtotal_minor: 326_000, discount_minor: 26_000, service_charge_minor: service, taxes: [{ payment_class: 'cash', rate_bp: 1_600, tax_minor: 41_379 + scTax }], rounding_minor: rounding, total_minor: total });
+  const of = (t: SummaryTotals) => {
+    const s = billSummary(input({ open: [{ totals: { cash: t, digital: t }, payments: [], dues_by_mode: [{ mode_id: 'cash', due_minor: t.total_minor }] }] }), null);
+    return { s, r: taxInsideRows(s, [{ state: 'open', totals: { cash: t, digital: t, as_paid: t } }], 'cash', 2) };
+  };
+  it('the service charge carries its own tax, the rounding is the true one, the tax is told apart; the rows add up', () => {
+    const { s, r } = of(inside(30_000, 4_800, 335_000, 200));
+    expect(r.adds.map((x) => [x.kind, x.minor])).toEqual([['items', 326_000], ['discount', -26_000], ['service', 34_800], ['rounding', 200]]);
+    expect(r.inside.map((x) => [x.kind, x.minor])).toEqual([['tax', 46_200]]);
+    expect(r.adds.reduce((n, x) => n + x.minor, 0)).toBe(s.total_minor);
+  });
+  it('no service charge and nothing to round: no rounding row at all', () => {
+    expect(of(inside(0, 0, 300_000, 0)).r.adds.map((x) => [x.kind, x.minor])).toEqual([['items', 326_000], ['discount', -26_000]]);
   });
 });

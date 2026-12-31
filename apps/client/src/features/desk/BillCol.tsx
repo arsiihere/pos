@@ -3,7 +3,7 @@ import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
 import { itemCount, receiptsOf, returnedText, summaryOf, unitsLeft, type DeskSplit } from './model';
-import { optionLines, type BillSummary } from '@pos/domain';
+import { optionLines, taxInsideRows, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
@@ -69,6 +69,9 @@ export function BillCol(p: BillColProps) {
   const rcs = p.receipts ?? receiptsOf(b);
   // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
   const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
+  // ⚠️ 05 v1.0.113 TI-1 (QA P3-14): tax inside the prices → the rows that make the total, then the tax as a remark
+  const inside = b.prices_include_tax === true ? taxInsideRows(sum, b.splits, sum.left_key === 'cash' ? 'cash' : 'digital', b.currency?.exponent ?? 2) : null;
+  const serviceTaxed = inside !== null && inside.adds.find((r) => r.kind === 'service')?.minor !== sum.rows.find((r) => r.kind === 'service')?.minor;
   // ⚠️ 12 v1.6 note D-15 (owner D-15; QA R3-07 (5)): the hub's `items` row shown as Items + "Delivery charge" (the charge
   // line's base in whole units, "Free" at 0) — the two still add up to the hub's row, so the footer still adds up
   const unit = 10 ** (b.currency?.exponent ?? 2);
@@ -216,7 +219,7 @@ export function BillCol(p: BillColProps) {
       {/* ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's bill summary, rendered — never recomputed here. Its rows add
           up to its total in every case (part paid, split, mixed, after a return); a mixed bill says "Total". */}
       <div className="dk-tot" data-summary>
-        {sum.rows.map((r, i) =>
+        {(inside === null ? sum.rows : [...inside.adds, ...inside.inside]).map((r, i) =>
           r.kind === 'items' ? (
             <Fragment key={i}>
               <div className="dk-tot__r" data-sum-row="items">
@@ -238,8 +241,16 @@ export function BillCol(p: BillColProps) {
             </div>
           ) : r.kind === 'service' ? (
             <div key={i} className="dk-tot__r" data-svc-row data-sum-row="service">
-              <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
+              <DtText k={serviceTaxed ? 'bill.service_pct_taxed' : 'bill.service_pct'} v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
               <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'tax' && inside !== null ? (
+            <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax" data-tax-inside="">
+              <span>
+                <DtText k={TAX_KEY[r.key]} v={{ n: <Num>{pct(r.rate_bp)}</Num> }} />
+                {dt('bill.tax_inside')}
+              </span>
+              <small dir="ltr">{money(r.minor)}</small>
             </div>
           ) : r.kind === 'tax' ? (
             <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax">

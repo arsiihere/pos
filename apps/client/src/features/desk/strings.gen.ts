@@ -9,6 +9,7 @@
 // ⚠️ 05 v1.0.83 QA21-F2a: "today.closed" added by hand (between days the last closed day reads "Closed · 10 Dec").
 // ⚠️ 05 v1.0.84 QA22-14: "trail.sub" reworded by hand with a {day} slot, "trail.day_today" / "trail.day_closed" added
 // (the Money trail names the day it shows: "Every money change · 11 Dec, closed").
+// ⚠️ 05 v1.0.113 TI-1: "bill.service_pct_taxed", "bill.tax_inside" added by hand (tax inside the prices).
 // ⚠️ 01d v1.3.41 QA26-3: "appr.none" added by hand (Manager tools' Requests block is always there, empty or not).
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
@@ -475,6 +476,8 @@ export const DESK_STRINGS = {
   "bill.tax_qr": ["Sales tax · QR / wallet {n}", "سیلز ٹیکس · کیو آر / والیٹ {n}"],
   "bill.total_qr": ["Total · QR / wallet", "کل · کیو آر / والیٹ"],
   "bill.service_pct": ["Service charge {n}", "سروس چارج {n}"],
+  "bill.service_pct_taxed": ["Service charge {n} with its tax", "سروس چارج {n}، ٹیکس سمیت"],
+  "bill.tax_inside": [", already in the prices", "، قیمتوں میں پہلے سے شامل"],
   "bill.svc_add": ["Add service charge {n}", "سروس چارج {n} لگائیں"],
   "bill.svc_remove": ["Remove", "ہٹائیں"],
   "svc.added": ["Service charge added to {n} · written in the money trail", "{n} پر سروس چارج لگ گیا · منی ٹریل میں درج"],
