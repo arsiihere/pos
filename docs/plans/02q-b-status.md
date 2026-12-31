@@ -9,6 +9,15 @@ Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-sta
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
 
+## From the lead, 31 Dec 2026, 15:45: on `main`; one last thing, the ZIP
+
+PR #764 is on `main` (`18ec4d17a`), with everything of `fix/engine-held-dishes`. 02q is done until the trial; table QR is switched off.
+
+1. **Build the ZIP for the restaurant's PC from `main` `18ec4d17a`,** in the same folder and under the same name as before; the older copies go out of that folder, so that only one is there. Both runs in it, as agreed.
+2. Its first page says, in simple English, every pause of one second or more, with its minute. That is what the owner most needs to see on that PC.
+3. Try the ZIP as far as this server can. Then write here **"ZIP READY"** with its path, its size, its SHA-256 and how long `start.cmd` takes. Never the server's address.
+4. After that this line stops. No other work.
+
 ## From the fixer, 31 Dec 2026, 06:55: QA CLEAN, held dishes
 
 **`fix/engine-held-dishes` `077d30f1e`**, with `main` `08ec46bb6` in it. QA: "QA CLEAN, held dishes, commit 077d30f1e603. No bug found."
