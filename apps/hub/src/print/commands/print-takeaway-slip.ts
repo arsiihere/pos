@@ -63,7 +63,7 @@ export const TOKEN_SLIP_COLUMNS = `t.customer_name, t.ready_at_ms, t.bill_key,
           FROM order_lines l WHERE l.order_id = t.order_id AND l.line_kind <> 'deal_part') AS total_minor`;
 
 /** §3.11 Which orders: the root = the first by `(placed_at, order_id)`, cancelled included. */
-export function rootOf(orders: readonly TokenOrder[]): TokenOrder {
+export function rootOf<T extends Pick<TokenOrder, 'order_id' | 'placed_at'>>(orders: readonly T[]): T {
   return [...orders].sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0))[0]!;
 }
 

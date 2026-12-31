@@ -192,7 +192,7 @@ describe('[03b v1.0.16 §3.5, R8 / D8] order-level counter alert', () => {
     const { p1 } = await start();
     device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
     const place = (id: string, order_type: 'takeaway' | 'delivery' = 'takeaway', adds_to_order_id?: string) =>
-      appendOrder(hub, { order_type, placed_by: 'S_CASH', ...(adds_to_order_id === undefined ? {} : { adds_to_order_id }), lines: [{ order_item_id: id, item_id: FX.naan }] }).order_id;
+      appendOrder(hub, { order_type: order_type as 'takeaway', placed_by: 'S_CASH', ...(adds_to_order_id === undefined ? {} : { adds_to_order_id }), lines: [{ order_item_id: id, item_id: FX.naan }] }).order_id;
     const old = place('A1');
     const oldDelivery = place('A2', 'delivery');
     const date = engine().business_day!.business_date;
