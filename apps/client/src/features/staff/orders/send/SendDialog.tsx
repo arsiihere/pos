@@ -155,7 +155,12 @@ export function SendDialog(p: SendDialogProps) {
   // ⚠️ 02b v1.0.51 DN-B59, v1.0.52 DN-B64; ⚠️ Changed by v1.0.67 DN-B93 (QA27 #46): every time shown here — each line's
   // and the header's — comes from ONE function over the lines shown (`sentTimes`), so the header says what they say
   const shownLines = result === undefined ? [] : result.lines.filter((l) => cart.lines.some((c) => c.key === l.order_item_id));
-  const times = sentTimes(result?.groups ?? [], shownLines, counterItem);
+  // ⚠️ 02b v1.0.74 LF-10: a deal's parts, by the ids the cart gave them; the hub adds "-p2" … for the second deal and on
+  const partsOf = (key: string) => {
+    const ids = cart.lines.find((l) => l.key === key)?.deal_choices?.map((c) => c.order_item_id) ?? [];
+    return ids.length === 0 ? [] : (result?.lines ?? []).filter((l) => ids.includes(l.order_item_id.replace(/-p\d+$/, '')));
+  };
+  const times = sentTimes(result?.groups ?? [], shownLines, counterItem, partsOf);
   const promise = times.readyBy;
   const atCounter = times.atCounter;
   const done = (
