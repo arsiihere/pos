@@ -118,3 +118,37 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// 08e QA P9-63: a phone's Live stock card stands the count, the tick, the unit and Add in one row; in Urdu "Add" is
+// wider and the count was left 37 px: 125 read as 12. The whole number is seen as it is typed, in both languages.
+for (const lang of LANGS) {
+  test(`[01a §8.2; QA P9-63] Live stock on a phone: a count of three and of four digits is seen whole (${lang})`, async ({ browser }, info) => {
+    runsHere(info);
+    const context = await browser.newContext({ ...info.project.use, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    try {
+      await signInAdmin(page, '/admin/stock/', lang);
+      const fields = page.locator('.pos-pcard__count [data-field="on_hand"] input');
+      await expect(fields.first()).toBeVisible({ timeout: 15_000 });
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (let i = 0; i < (await fields.count()); i += 1) {
+          for (const typed of ['125', '1250']) {
+            await fields.nth(i).fill(typed);
+            const { needs, room } = await fields.nth(i).evaluate((el: HTMLInputElement) => {
+              const box = getComputedStyle(el);
+              const pen = document.createElement('canvas').getContext('2d')!;
+              pen.font = `${box.fontWeight} ${box.fontSize} ${box.fontFamily}`;
+              return { needs: pen.measureText(el.value).width + el.value.length * (parseFloat(box.letterSpacing) || 0), room: el.offsetWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight) };
+            });
+            expect(room, `${width} px, card ${i + 1}, "${typed}" needs ${needs} px`).toBeGreaterThanOrEqual(needs);
+          }
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await capture(page, info, `LiveStockPhone-${width}-${lang}`, page.locator('.pos-pcard').first());
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
