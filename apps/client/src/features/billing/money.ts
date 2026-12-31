@@ -1,4 +1,5 @@
 import { currencyExponent } from '@pos/domain';
+import { language, piece } from '../../i18n';
 
 // 05 §8 i18n (D47, J-1, row F-6): amounts are formatted only here, with the currency's ISO 4217 exponent — never a
 // hard-coded 2 decimals. PKR reads "Rs 6,624.00" (the 02b / brief look); another code is its own symbol
@@ -39,6 +40,8 @@ export const MONEY_DIR = 'ltr' as const;
 /** Brief §3.1.1: "46 min", "1 h 05 min", "4 h 12 min" (Latin, unchanged in Urdu, frame OpenBillsUrdu). */
 export function durationText(minutes: number): string {
   const m = Math.max(0, Math.floor(minutes));
+  // Urdu round, QA P9-50: one piece, the number first from the right
+  if (language() === 'ur') return piece(m < 60 ? `${m} منٹ` : `${Math.floor(m / 60)} گھنٹے ${m % 60} منٹ`);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }

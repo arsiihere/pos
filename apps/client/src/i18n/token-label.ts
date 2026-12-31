@@ -1,4 +1,4 @@
-import { t } from './index';
+import { language, t } from './index';
 import { fill } from './en';
 
 // ⚠️ 05 v1.0.55 QA5-18 (R5-18, R4-19, R3-29): ONE helper for a takeaway token's name on every screen — the desk, its
@@ -39,6 +39,8 @@ export function billLabel(identifier: string | null | undefined): string | null 
   if (raw === '') return null;
   const s = withShortDate(raw);
   const m = /^#(\d+)(.*)$/.exec(s);
+  // QA P9-50 (Urdu round): the hub's "DELIVERY D2" in Urdu words; English shows it as it is
+  if (m === null && language() === 'ur' && /^DELIVERY\s+/.test(s)) return s.replace(/^DELIVERY\s+/, `${t('order.delivery')} `);
   return m === null ? s : `${tokenLabel(m[1]!)}${m[2]!}`;
 }
 

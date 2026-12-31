@@ -233,7 +233,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .dn-lock :is(b, span, small) { line-height: 2; }
 .pu.staff[lang="ur"] .tk-mi :is(b, small) { line-height: 2; }
 /* a one-line text in a box that cuts: room above and below that takes no space of its own */
-.pu.staff[lang="ur"] :is(.top .tk-ctx b, .top .brand span, .dk-row__m > b, .dk-alerts__text, .dk-row__m .tk-chip) { padding-block: 10px; margin-block: -10px; }
+.pu.staff[lang="ur"] :is(.top .tk-ctx b, .top .brand span, .dk-row__m > b, .dk-alerts__text) { padding-block: 10px; margin-block: -10px; }
 .pu.staff[lang="ur"] .dk-row__m .tk-chip { padding-block: 4px; margin-block: 0; height: auto; line-height: 1.6; }
 /* and a step between a title and the line under it */
 .pu.staff[lang="ur"] .dk-tool > span > small { margin-block-start: 4px; }
@@ -272,6 +272,38 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .dl-say :is(p, small, em) { line-height: 2; }
 .pu.staff[lang="ur"] .dl-load :is(b, small) { line-height: 2; }
 .pu.staff[lang="ur"] .dk-alerts__strip > span[aria-hidden="true"] { display: none; }
-.pu[lang="ur"] .pc .pl__ib.btn--confirm { height: auto; overflow: visible; padding-block: 6px; }
-.pu[lang="ur"] .pc .pl__ib.btn--confirm .btn__2r { row-gap: 4px; }
-.pu[lang="ur"] .pc .pl__ib.btn--confirm .btn__ask { line-height: 1.9; }
+/* the Pass's early-Done ask is in the page layer (`.pl__ask`, card-layer.tsx), not in the card: its box keeps Done's
+   height and grows with its text, so in Urdu the timer stands beside the words, not under them */
+.pu[lang="ur"] .pl__ask.btn--confirm .btn__2r { flex-direction: row; align-items: center; gap: 8px; }
+.pu[lang="ur"] .pl__ask.btn--confirm .btn__ask { overflow: visible; line-height: 1.9; }
+/* build 15 on the kit: one-line texts whose box cut the tops and tails of Nastaliq (room that takes no space of its own) */
+.pu[lang="ur"] .pc.pc--r3 .pc__n { position: relative; top: 4px; padding-block: 14px; margin-block: -14px; }
+.pu[lang="ur"] .pc.pc--r3 .pc__ty { padding-block: 6px; margin-block: -6px; }
+.pu[lang="ur"] .rfn__r, .pu[lang="ur"] .rfn__r > :is(b, span) { padding-block: 8px; margin-block: -8px; line-height: 1.9; }
+.pu[lang="ur"] .dl-who small:not(.dl-addr) { padding-block: 7px; margin-block: -7px; line-height: 1.7; }
+.pu[lang="ur"] .dl-who .dl-addr { line-height: 1.5; }
+/* delivery: the picked bar in one line (the search goes under it), the head's lines, the three tabs of the 800 board */
+.pu[lang="ur"].dl--p .dl-tools, .pu[lang="ur"] .dl--p .dl-tools { flex-wrap: wrap; }
+:is(.pu[lang="ur"].dl--p, .pu[lang="ur"] .dl--p) .dl-tools:has(.dl-sum) .tk-search { order: 9; flex: 1 0 100%; }
+.pu[lang="ur"] .dl-sum :is(b, span) { white-space: nowrap; line-height: 2; }
+.pu[lang="ur"] .top .tk-ctx .bind { line-height: 1.9; row-gap: 6px; }
+.pu[lang="ur"] .dl-tabs { min-height: 48px; padding-inline: 14px; }
+.pu[lang="ur"] .dl-tabs .tk-tab { width: auto; min-width: 72px; line-height: 1.9; }
+.pu[lang="ur"] .toast > div > small { display: block; margin-block-start: 6px; }
+/* the cash pad: the head of a box and the figure under it  */
+@media (min-height: 760px) { /* a lower window keeps the whole keypad without a scroll bar (05 v1.0.91 QA26-10) */
+  .pu.staff[lang="ur"] .dk-due > span, .pu.staff[lang="ur"] .dk-due > span small { line-height: 1.9; }
+  .pu.staff[lang="ur"] .tk-tendered > span { line-height: 1.9; }
+  .pu.staff[lang="ur"] .tk-notes > button { line-height: 1.7; }
+}
+.pu.staff[lang="ur"] .tk-tendered > span { white-space: nowrap; }
+/* Close the day: the tail of a row's second line stays inside its box */
+.pu.staff[lang="ur"] .dk-check { padding-block: 6px 16px; }
+/* a bill's row at the desk: the lines keep their height, no chip lies on the line above */
+.pu.staff[lang="ur"] .dk-row__m > * { flex: none; }
+.pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; }
+/* the held tablet's top bar: the line under the page's name ends with dots inside its box, not over the mark beside it */
+@media (max-width: 1000px) {
+  .pu.staff[lang="ur"] .top .tk-ctx > div { min-width: 0; overflow: hidden; }
+  .pu.staff[lang="ur"] .top .tk-ctx > div > :is(b, small) { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}

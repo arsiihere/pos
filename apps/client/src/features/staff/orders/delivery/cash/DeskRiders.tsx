@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
 import { t, type MessageKey } from '../../../../../i18n';
+import { seedName } from '../../../../../i18n/seed-names';
 import { errorKey, fill } from '../../../../../i18n/en';
 import { carriedTag, shortDate } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
@@ -271,7 +272,7 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
         <div className="bchips" role="group" aria-label={t('dc.mode')}>
           {modes.map((m) => (
             <button key={m.mode_id} type="button" className={`bchip${modeId === m.mode_id ? ' is-sel' : ''}`} data-repay-mode={m.mode_id} aria-pressed={modeId === m.mode_id} onClick={() => setModeId(m.mode_id)}>
-              {m.name}
+              {seedName(m.name)}
             </button>
           ))}
         </div>

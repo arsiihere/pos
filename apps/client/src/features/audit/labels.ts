@@ -251,6 +251,7 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   pin_invalid: { tone: 'warn', icon: 'lock' },
   answer_failed: { tone: 'warn', icon: 'x' },
   done: { tone: 'ok', icon: 'check' },
+  verified: { tone: 'ok', icon: 'check' }, // QA P9-50: a QR payment checked; the hub's word stood there raw
   obsolete: { tone: 'mute', icon: 'x' },
   overridden: { tone: 'mute', icon: 'x' },
   undone: { tone: 'mute', icon: 'undo' },
@@ -291,7 +292,7 @@ export function reasonText(action: string, reason: string | null): string | null
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
-  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? reason;
+  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? seedName(reason);
   const words = t(key(`audit.reason.${code}`));
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }

@@ -78,7 +78,10 @@ type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
 
 /** ⚠️ 05 v1.0.94 D7G-1: a held / kitchen list line — "4 × Naan", a weighed line "1.25 kg Fried Fish" (`itemText`) */
 type DayLine = { name: string; units: number; sale_unit?: string | null; quantity?: number | null };
-const lineText = (l: DayLine): string => itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null });
+/** QA P9-50 (Urdu round): a dish broke over two lines in an Urdu list and its count then stood at the next dish: a short
+ *  dish keeps its spaces unbreakable in Urdu, a long one may still wrap on a phone */
+const whole = (text: string): string => (text.startsWith('\u2068') && text.length <= 34 ? text.replaceAll(' ', '\u00a0') : text);
+const lineText = (l: DayLine): string => whole(itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null }));
 
 /**
  * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
@@ -584,7 +587,7 @@ export function DayClose(p: DayCloseProps) {
         <CardRow
           key={c.mode_id}
           id={c.mode_id}
-          name={c.name}
+          name={seedName(c.name)}
           pos={c.pos_total_minor}
           typed={c.typed_total_minor}
           // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): a method with card refunds today (or a refunds line

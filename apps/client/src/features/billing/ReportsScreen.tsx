@@ -1,4 +1,4 @@
-import { piece } from '../../i18n';
+import { language, piece } from '../../i18n';
 import { seedName } from '../../i18n/seed-names';
 import { supplierDayRows } from '../suppliers/day-rows';
 import type { ReportDocInput } from '@pos/domain';
@@ -22,7 +22,7 @@ import { BIco } from './icons';
 import { durationText, rateText, wholeAmount, wholeMoney } from './money';
 
 // ⚠️ 05 v1.0.54 R5-17: the day report screens show whole rupees (a rounding row signed: "+1" / "−1")
-const wholeSigned = (minor: number, code: string) => (minor > 0 ? piece(`+${wholeAmount(minor, code)}`) : wholeAmount(minor, code));
+const wholeSigned = (minor: number, code: string) => (minor > 0 ? piece(`+${wholeAmount(minor, code)}`) : minor < 0 ? piece(wholeAmount(minor, code)) : wholeAmount(minor, code));
 import './styles';
 
 // 05 v1.0.24 §8 "Reports" (X any time and the Z list, `view-reports`), §6.26 (R-83 field names of ReportDocInput;
@@ -350,11 +350,13 @@ const SIGNOFF: Partial<Record<string, { key: MessageKey; tone: string }>> = {
   disputed: { key: 'billing.report.signoff_disputed', tone: 'c-danger' },
 };
 
+/** ⚠️ QA P9-60 (Urdu round): the value box reads left to right; a text with an Urdu word in it ("2 bills · 2,990") is one piece of
+ *  its own, or the count stood right before the amount and read as 22,990 */
 function Row({ k, v, cls, children }: { k: ReactNode; v?: ReactNode; cls?: 'ind' | 'b' | 'rnd'; children?: ReactNode }) {
   return (
     <div className={cls === undefined ? 'b5-rr' : `b5-rr ${cls}`}>
       <span>{k}</span>
-      {children ?? <span className="v">{v}</span>}
+      {children ?? <span className="v">{typeof v === 'string' ? piece(v) : v}</span>}
     </div>
   );
 }
@@ -380,6 +382,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
   const name = (id: string | null) => (id === null ? '—' : (names[id] ?? '—'));
   const discountLabel = useDiscountLabels(code);
   const day = (iso: string) => shortDayText(dateOf(iso), 0);
+  /** Urdu: "7 March" is one piece and never broken over two lines */
+  const shiftDay = (d: string) => (language() === 'ur' ? piece(day(d).replace(/ /g, '\u00a0')) : day(d));
   const variance = (v: number) => (v === 0 ? t('billing.shift.exact') : fill(t(v < 0 ? 'billing.shift.short' : 'billing.shift.over'), { amount: amt(Math.abs(v)) }));
   const f = r.fiscal;
   const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : f.acked === 0 ? t('billing.report.kpi_none_required') : t('billing.report.kpi_all_sent'); // ⚠️ 05 v1.0.72 QA14 NIT: nothing sent, nothing to send
@@ -418,7 +422,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             <Row k={t('billing.report.gross')} v={amt(r.sales.gross_minor)} />
             <Row k={fill(t('billing.report.discounts'), { count: String(r.sales.discounts.count) })} v={neg(r.sales.discounts.value_minor)} />
             {r.sales.discounts.by_reason.map((d) => (
-              <Row key={d.reason_code} cls="ind" k={`${discountLabel.get(d.reason_code) ?? d.reason_code} · ${d.count}`} v={neg(d.value_minor)} />
+              <Row key={d.reason_code} cls="ind" k={`${seedName(discountLabel.get(d.reason_code) ?? d.reason_code)} · ${d.count}`} v={neg(d.value_minor)} />
             ))}
             {/* §6.26: who asked and who approved each discount (method from the audit fold, R-83 (3)) */}
             {r.sales.discounts.entries.map((d, i) => (
@@ -550,13 +554,13 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row
                 key={`s${i}`}
                 cls="ind"
-                k={`${name(x.staff_id)} · ${day(x.shift_date)} · ${wholeSigned(x.amount_minor, code)}`}
+                k={`${name(x.staff_id)} · ${shiftDay(x.shift_date)} · ${wholeSigned(x.amount_minor, code)}`}
                 v={`${fill(t(x.outcome === 'approved' ? 'billing.report.signed_approved' : 'billing.report.signed_disputed'), { name: name(x.approver_staff_id) })} · ${timeText(x.at, offset)}`}
               />
             ))}
             <Row k={t('billing.report.pending_signoffs')} v={String(r.pending_signoffs.length)} />
             {r.pending_signoffs.map((x, i) => (
-              <Row key={`p${i}`} cls="ind" k={`${name(x.staff_id)} · ${day(x.shift_date)}`} v={wholeSigned(x.amount_minor, code)} />
+              <Row key={`p${i}`} cls="ind" k={`${name(x.staff_id)} · ${shiftDay(x.shift_date)}`} v={wholeSigned(x.amount_minor, code)} />
             ))}
           </Card>
         </div>

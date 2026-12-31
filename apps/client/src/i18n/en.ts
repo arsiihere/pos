@@ -4783,6 +4783,7 @@ export const en = {
   'audit.out.undone': 'Undone',
   'audit.out.expired': 'Expired',
   'audit.out.remake': 'Remake',
+  'audit.out.verified': 'Checked',
   'audit.out.fix': 'Fix',
   'audit.out.manual': 'Removed here',
   'audit.out.owner_removed': 'Removed by owner',

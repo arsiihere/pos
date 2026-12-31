@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { setLanguage } from '../../i18n';
 import { billMoney, durationText } from './money';
 
 // 05 §8 i18n: amounts formatted only in the client (D47) with the currency's exponent (J-1, row F-6: never a
@@ -25,6 +26,16 @@ describe('[05 §8 i18n; row F-6] billMoney', () => {
 });
 
 describe('[05 §8; brief §3.1.1] durationText', () => {
+  it('[QA P9-50] in Urdu the minutes are in Urdu, one piece', () => {
+    setLanguage('ur');
+    try {
+      expect(durationText(46)).toBe('\u206846 منٹ\u2069');
+      expect(durationText(65)).toBe('\u20681 گھنٹے 5 منٹ\u2069');
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('minutes under an hour as "n min", else "h h mm min"', () => {
     expect(durationText(0)).toBe('0 min');
     expect(durationText(46)).toBe('46 min');

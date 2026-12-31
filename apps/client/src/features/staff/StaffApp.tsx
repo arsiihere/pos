@@ -1944,7 +1944,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) && !drawerless(device.type, phone) // ⚠️ 05 v1.0.48 QB-11 (R2-31); ⚠️ 05 v1.0.76 QA17-17
         ? t('shell.shift.closed')
         : null;
-  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/ready' && device.type === 'phone' ? t('ph.title') : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
+  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/ready' && device.type === 'phone' ? t('ph.title') : path === '/requests' && showRequests ? t('alerts.nav.requests') : path === '/shift' && (showShift || shiftQueryId !== null) ? t('shell.me.shift') : t('alerts.nav.inbox'); // ⚠️ QA P9-50: My shift was headed 'Inbox'
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): on the cashier desk (not the phone) the alerts never float: a strip at the top of the
   // rail counts the open unseen ones and opens them in a sheet; the "No one can approve" line reads in it too
   const deskStrip = !phone && path === '/bills' && me !== null && !switching;
