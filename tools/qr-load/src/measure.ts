@@ -18,6 +18,13 @@ export interface StaffNumbers {
   /** `<command> <code>` → how often */
   errors: Record<string, number>;
 }
+/** a pause of the hub this long is named on the page, each one with its minute */
+export const LONG_MS = 1000;
+/** second: from the start of the part it was in */
+export interface LongPause {
+  second: number;
+  ms: number;
+}
 export interface HubNumbers {
   longest_pause_ms: number;
   rss_mb: number;
@@ -26,6 +33,8 @@ export interface HubNumbers {
   pc_cpu_pct: number;
   /** where the hub stood for more than 50 ms: second of the half, ms, and what the writer did in it (for us, in numbers.json) */
   slow: Array<{ second: number; ms: number; writer_ms: number; wrote: string }>;
+  /** every one of LONG_MS or more */
+  long: LongPause[];
   /** the hub's writer busy with one largest cart */
   biggest_cart_ms: number[];
   /** the dishes in the engine at that moment, with the served ones whose order has not left it yet */
@@ -34,6 +43,8 @@ export interface HubNumbers {
 export interface Half {
   staff: StaffNumbers;
   hub: HubNumbers;
+  /** the long pauses of the time just before this half: warming up, or the phones coming in */
+  before: LongPause[];
 }
 export interface PhoneNumbers {
   where: 'this PC' | 'a second computer';
