@@ -11,6 +11,8 @@ With the rider app switched off the counter works as on `main`, except these lin
 3. Lead's ruling, done: R-41 and R-73 are out (behind the switch). Of **R-38** only what was cut or lay on each other is here.
 4. In simple Hinglish, one short line each, for the owner: written, at the end of this file. The lead reads it first.
 
+**With 08e on `main` (rider/with-08e):** 08e repairs a part of R-38 itself (12 v1.6 §8, its P9-45 and P9-55): the tabs on an upright tablet and a phone, and the counter under 1,500 px. That part is then `main`'s and no repair of ours; ours is what is left: one column under 1,100 px, the shared width from 1,100 to 1,500 px, the time labels, the top bar, the menu's colour. No line with money is new.
+
 | Finding | Where | Before | Now |
 |---|---|---|---|
 | R-68 | Close the day on a phone or an upright tablet, card slips | The box for the slip's total, Save and "Short" stood outside the screen | The row breaks into lines: the box, then Save with "Short" or "Matches" beside it (`main`'s spec: 05 v1.0.90 QA25-11). Test: `05-desk-qa19` R-68, `05-manager-qa25` |

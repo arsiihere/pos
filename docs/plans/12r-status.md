@@ -2,6 +2,12 @@
 
 **State:** READY FOR MERGE 625c051d8 (fixer, 2026-12-31): QA CLEAN 625c051d8, no finding open. The merge itself waits for 08e on `main`, QA's look at its four places, and the full CI green (12-Q73). All seven phases are written; the lane is the lead's again. Pictures A, B, C approved.
 
+**Branch `rider/with-08e` (owner, 2026-12-31 21:44; replaces his 21:32 message):** our lane 162135229 with `origin/lane-05/inventory-08e` 456fa91ea (build 20). The lane itself stays at READY FOR MERGE. Order: build 21 in as well → this branch on the QA kit, QA's four places with the switch on and off and the money of one day → when 08e is on `main`, `main` into this branch; if `main` brings nothing new QA is not repeated → PR from this branch, full CI, merge commit, switched off. Nothing is pushed to the inventory lane. If 08e is not on `main` by 1 January, 12:00, the lead tells the owner.
+- **Kept from both sides:** the desk knows its own rider settle AND the buyer's details form; the delivery board has 08e's tabs and its narrow counter, and our map tab, one column under 1,100 px, and three columns that share the width from 1,100 to 1,500 px; `rider-cash` has our columns and 08e's date for a carried number.
+- **Taken further:** 08e's rule for a number carried onto the same date (12 v1.8.1 SD-1) now also holds in our own reads: the rider's phone, door payments, the map, Rider trips, the return's request and slip, a number that is used already, the phone's row on Devices. Else the counter said "D1 2026-12-31" and the phone only "D1".
+- **Numbers:** cloud 0049 to 0051 (names only, the same bytes); 01 v2.28, v2.29; 03c v1.0.46; 05 v1.0.115, v1.0.116 and 12 v1.9 to v1.11 hold 08e's rows too.
+- **Green:** typecheck, lint, the full set: hub 7,479, screens 7,028, cloud 1,363, shared 2,558. Not run here: the browser files.
+
 | Phase | Written | Left |
 |---|---|---|
 | 1. Ground | 12 of 12 | QA |
