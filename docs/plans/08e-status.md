@@ -4,6 +4,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 
 **State: READY FOR MERGE, step 1 of the last scope: the small round before the trial, build 21, `219906aae` (2026-12-31).** QA CLEAN on that commit; after it only documents. The money of one full day is right: day close DR-0070 518,660 with 31 bills equal to QA's own sum, shift difference 0, the owner app and the Food cost equal; a delivery carried over the day close and closed above the buyer details' amount. One PR lane to `main`, one full CI, merge commit. A branch database step: cloud 0048 only; no hub migration, no event.
 
+**After QA CLEAN, one line of code, by the lead for the red CI of PR #766:** `audit/Filters.tsx`, the Activity log's date panel keeps the focus when the hub names the business day, so Escape closes it (unit test failed first). The other two red tests were test setups only: the golden day after a dine-in file in the same process, and the upright head measured while "Reconnecting…".
+
 **Not run by QA in the browser, covered by tests only:** the buyer form filled in with a name and an ID number, at a rider's settle and elsewhere (QA types no identity numbers; it does so in the round of step 2 with made-up ones); P9-56 on another counter and after a refused close; the date on the kitchen ticket (no kitchen printer there); the tax remark TI-1. The void of food already started was not repeated on this build. **Open, not holding step 1:** P9-82, repaired by the lead with step 2.
 
 | Phase | State |
@@ -147,6 +149,7 @@ Build 21, 2026-12-31: P9-75, P9-76, P9-78, P9-79 (1), P9-80 and P9-81; the pages
 ## After the trial (one line each)
 
 - D-13, above: a share Rs 1 off the typed amount.
+- Held upright (800) with four screens or more, while the hub is reconnecting: the table's name in the red head is squeezed into lines.
 - Cash desk held upright (800) or on a phone: amounts and Final bill cut at the side; needs its own layout.
 - P9-77, all ten points: the Pass in Urdu at 1280 breaks words beside a late timer; "Hand over 1 of 2" runs out of its button in English; "1 of 2 handed to customer" names no day; the table order's head with 7 tabs; the desk's list low in Urdu at 1280; the words of a refused split of a delivery still in the kitchen; the Paid tab does not find "2 8 Mar"; the "not started" alert of a delivery names no order; the card slip's box on a phone in Close the day; Esc in the buyer form after a double tap.
 - With the "drawer above the limit" card on the desk, the open bill's list of dishes has no room at 1280; the total and the pay column are right.
