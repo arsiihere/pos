@@ -219,7 +219,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 10:38, commit under test 5f42295f2. open: A 4 (0 blocker, 3 major), B 0, C 0; 87 in all; 229 results; last message: RESTART READY 5f42295f2. QA: to test: R-83 (app 0.1.13 is on the emulator), R-84 (both ways: a free dish given, and one taken back), R-86, R-87. New from main: Urdu words and readable rows. The kit's check is 13 of 13, your data is all there. Now part 74 can start; I do not restart in the middle of it.
+Kit at 2026-12-31 12:01, commit under test 5f42295f2. open: A 4 (0 blocker, 3 major), B 0, C 0; 87 in all; 229 results; last message: RESTART READY 5f42295f2. QA: to test: R-83 (app 0.1.13 is on the emulator), R-84 (both ways: a free dish given, and one taken back), R-86, R-87. New from main: Urdu words and readable rows. The kit's check is 13 of 13, your data is all there. Now part 74 can start; I do not restart in the middle of it.
 
 ### Open
 
