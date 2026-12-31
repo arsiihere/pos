@@ -274,7 +274,7 @@ export function StockTable({
         {countField(row)}
         {/* 01a hand-off CHANGES §2: "{n} on orders" sits in the Left to sell number's tooltip. */}
         {stock.reserved > 0 ? (
-          <span className={`pos-numhint${tip === id ? ' is-open' : ''}`} data-numhint={id}>
+          <span className={`pos-numhint${tip === id ? ' is-open' : ''}`} data-numhint={id} data-word={t('admin_stock.left')}>
             <button
               type="button"
               className="pos-numbtn"
@@ -296,7 +296,7 @@ export function StockTable({
             </span>
           </span>
         ) : (
-          <span className="pos-stock__left">
+          <span className="pos-stock__left" data-word={t('admin_stock.left')}>
             <Qty text={left} unit={meta.stock_unit} />
           </span>
         )}
