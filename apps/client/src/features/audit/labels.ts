@@ -1,3 +1,5 @@
+import { piece } from '../../i18n';
+import { seedName } from '../../i18n/seed-names';
 import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { isWeighed, itemText, type QtyLine } from '../../i18n/line-qty';
 import { t, type MessageKey } from '../../i18n';
@@ -274,6 +276,7 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   pin_invalid: { tone: 'warn', icon: 'lock' },
   answer_failed: { tone: 'warn', icon: 'x' },
   done: { tone: 'ok', icon: 'check' },
+  verified: { tone: 'ok', icon: 'check' }, // QA P9-50: a QR payment checked; the hub's word stood there raw
   obsolete: { tone: 'mute', icon: 'x' },
   overridden: { tone: 'mute', icon: 'x' },
   undone: { tone: 'mute', icon: 'undo' },
@@ -289,6 +292,8 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   // 12r v0.9 RC-8 (delivery_bag_checked)
   here: { tone: 'ok', icon: 'box' },
   missing: { tone: 'danger', icon: 'x' },
+  full: { tone: 'mute', icon: 'undo' },
+  corrections: { tone: 'mute', icon: 'undo' },
 };
 
 export const OUTCOMES: readonly string[] = Object.keys(OUTCOME);
@@ -315,7 +320,7 @@ export function reasonText(action: string, reason: string | null): string | null
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
-  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? reason;
+  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? seedName(reason);
   const words = t(key(`audit.reason.${code}`));
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }
@@ -433,7 +438,7 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const bill = billText(e.bill_identifier ?? null);
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
-  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
+  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name == null ? null : seedName(e.payment_mode_name)) : (e.advance_staff_name ?? null);
   // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
   const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
@@ -443,7 +448,7 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   }
   // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
   // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
-  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };
+  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: piece(`${units} × ${item}`) };
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
   return { table, text: parts.length === 0 ? null : parts.join(' ') };
 }

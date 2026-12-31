@@ -2116,7 +2116,7 @@ describe('[final kit Q07-100] a weighed void evidence row', () => {
 
 describe('[re-check F1] no screen describes void value the old way', () => {
   const OLD_EN = /voided before the bill was paid|food voided after the bill was printed/;
-  const OLD_UR = /بل کی ادائیگی سے پہلے وائیڈ/;
+  const OLD_UR = /بل کی ادائیگی سے پہلے (وائیڈ|ووئڈ)/;
   it('no en / ur string carries the old void definition', () => {
     const enAll = en as Record<string, string>;
     const urAll = ur as Record<string, string | undefined>;
@@ -2133,7 +2133,7 @@ describe('[re-check F1] no screen describes void value the old way', () => {
     setLanguage('ur');
     window.location.hash = '#/?tab=leakage';
     await show(fixtureApi().api);
-    expect(m.text()).toContain('وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں');
+    expect(m.text()).toContain('ووئڈ کی مالیت منظور شدہ ووئڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں');
   });
 });
 

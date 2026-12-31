@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { alertsTick } from '../../hub/src/alerts/tick';
-import { bootGoldenHub, itemId, PEOPLE, type GoldenHub } from './golden-fixture';
+import { bootGoldenHub, itemId, PEOPLE, tableId, type GoldenHub } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
 import { answerDialog, dineIn, imranPhone, openCard, Person, PHONE, WIDE } from './05-manager-qa24-shared';
 
@@ -12,7 +12,7 @@ import { answerDialog, dineIn, imranPhone, openCard, Person, PHONE, WIDE } from 
 //   neither card nor an Open, and her "Your requests waiting" reads "waiting for Imran"; the sheet says "Asked by Owais".
 // - QA26-9: a return of one share of an equal split: Imran's Approve / Reject dialog reads "½ of 1 × Chicken Karahi — Half".
 // Fail first: each test fails on dfc07568 at its QA26 assertion.
-// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; QA26-9 Family 2).
+// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; QA26-9 Family 2; P9-61 a hub of its own).
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -44,13 +44,14 @@ async function seated(request: APIRequestContext, table: string): Promise<{ ask:
 }
 
 /** Sana takes `n` takeaways by Easypaisa (a static QR: rows on To verify) */
+let taken = 0;
 async function qrPayments(request: APIRequestContext, n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) {
-    const order_id = `QA26-V-${process.pid}-${i}`;
+    const order_id = `QA26-V-${process.pid}-${++taken}`;
     await sana.ok(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Chai'), quantity: 1 + i }] });
     const bill = await sana.query<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?order_id=${order_id}`);
     const due = bill.totals_by_mode.find((m) => m.mode_id === 'easypaisa')!.total_minor;
-    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${i}` });
+    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${taken}` });
   }
 }
 
@@ -277,3 +278,56 @@ for (const lang of ['en', 'ur'] as const)
       }
     }
   });
+
+test('[QA P9-52] a phone (390): the "Not received" sheet of To verify stands inside the screen, every reason and button in reach (en, ur)', async ({ browser, request }) => {
+  await qrPayments(request, 1);
+  for (const lang of ['en', 'ur'] as const) {
+    const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: PHONE, lang });
+    try {
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
+      await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
+      await phone.page.getByRole('button', { name: lang === 'en' ? 'Not received' : /نہیں ملا/ }).first().click();
+      const sheet = phone.page.locator('.tk-dlg[role="dialog"], .tk-sheet[role="dialog"], .dlg[role="dialog"]').last();
+      await expect(sheet).toBeVisible();
+      const out = await sheet.evaluate((el) =>
+        [el, ...el.querySelectorAll('button, input, textarea, h2, p')].filter((x) => {
+          const r = x.getBoundingClientRect();
+          return r.width > 0 && (r.left < 0 || r.right > window.innerWidth);
+        }).map((x) => `${x.tagName} ${(x.textContent ?? '').slice(0, 30)}`),
+      );
+      expect(out, `${lang}: nothing is cut at the sides`).toEqual([]);
+    } finally {
+      await phone.context.close();
+    }
+  }
+});
+
+test('[QA P9-61] Cancel this table\'s order takes off BOTH of a dish with count 2 (the hub keeps two lines of one unit)', async ({ browser, request }) => {
+  // every table of the file's hub is taken by the tests above: a hub of its own
+  const own = await bootGoldenHub();
+  try {
+    const imran = await new Person(own, 'imran', own.imranPhone).signIn(request);
+    const opened = await imran.ok<{ seating_id: string }>(request, 'OpenTable', { table_id: tableId('T1'), party_size: 2 });
+    const order_id = `QA26-C-${process.pid}`;
+    await imran.ok(request, 'SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableId('T1'), seating_id: opened.seating_id, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Paye'), quantity: 2 }] });
+    const s = await ui.screenOn(browser, own.baseURL, own.imranPhone, { viewport: { width: 1280, height: 800 } });
+    try {
+      await ui.signInLanded(s.page, PEOPLE.imran.name, PEOPLE.imran.pin);
+      await ui.openTable(s.page, 'T1', 'GF_0');
+      await s.page.locator('.dn-slots .dn-slot').last().click();
+      await s.page.locator('[data-more="cancel"]').click();
+      const sheet = s.page.locator('.dlg--all');
+      await expect(sheet.locator('.vrow')).toHaveCount(2);
+      await sheet.getByRole('button', { name: 'Customer changed mind' }).click();
+      await sheet.locator('.acts .btn').last().click();
+      await expect(sheet).toHaveCount(0);
+      const again = await new Person(own, 'imran', own.imranPhone).signIn(request);
+      const view = await again.query<{ lines: Array<{ live_units: number }> }>(request, `order-view?order_id=${order_id}`);
+      expect(view.lines.map((l) => l.live_units), 'nothing of the order is left, to cook or to pay').toEqual([0, 0]);
+    } finally {
+      await s.context.close();
+    }
+  } finally {
+    await own.close();
+  }
+});

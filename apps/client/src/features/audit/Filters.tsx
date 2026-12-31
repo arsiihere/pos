@@ -316,11 +316,11 @@ export function DatePopover({
       <div className="dr">
         <label>
           {t('audit.range.from')}
-          <span className="inp num">{longDayText(draft.from, off)}</span>
+          <span className="inp num num--line">{longDayText(draft.from, off)}</span>
         </label>
         <label>
           {t('audit.range.to')}
-          <span className="inp num">{longDayText(last, off)}</span>
+          <span className="inp num num--line">{longDayText(last, off)}</span>
         </label>
       </div>
       <p className="hint">

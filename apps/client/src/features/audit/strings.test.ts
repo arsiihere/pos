@@ -25,7 +25,7 @@ describe('[04 §8 Rules] audit strings', () => {
     for (const o of OUTCOMES) expect(en, o).toHaveProperty(`audit.out.${o}`);
   });
 
-  it('[05 P0.15, R-28] the new actions sit in the two 05 groups, walk_out has a reason label, and every new key is in the 05 section of urdu-todo.md', () => {
+  it('[05 P0.15, R-28] the new actions sit in the two 05 groups, walk_out has a reason label, and every new key has Urdu (owner 2026-12-30; until then it stood in urdu-todo.md)', () => {
     const bills = ['fiscal_token_changed', 'bill_opened', 'check_bill_printed', 'bill_requested', 'splits_set', 'discount_requested', 'discount_answered', 'discount_applied', 'discount_removed', 'service_charge_applied', 'service_charge_removed', 'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_reopened', 'invoice_credited', 'fiscal_rejected', 'comp_removed', 'bill_closed_empty', 'money_request_raised', 'money_request_answered'] as const;
     const shifts = ['shift_opened', 'shift_counted', 'shift_count_skipped', 'handover_counted', 'shift_closed', 'shift_variance_signed_off', 'petty_cash', 'drawer_opened', 'orders_carried_over', 'z_report_issued'] as const;
     for (const a of bills) expect(ACTION_META[a].group, a).toBe('bills_payments');
@@ -40,21 +40,19 @@ describe('[04 §8 Rules] audit strings', () => {
     // both). ⚠️ 02a v1.1.29 DN-88 (QA21-23): the void sheet's keys have draft Urdu now, so it left the VU1 list.
     const vu1 = todoText.split(/^## /m).find((x) => x.startsWith('VU1')) ?? '';
     expect(ur['void.reason.walk_out'] !== undefined || vu1.includes('| `void.reason.walk_out` |')).toBe(true);
-    const section = todoText.split(/^## /m).find((x) => x.startsWith('05 P0.15')) ?? '';
     for (const k of [...bills, ...shifts].map((a) => `audit.action.${a}`).concat(['audit.actions.group.bills_payments', 'audit.actions.group.shifts_cash', 'audit.reason.walk_out'])) {
-      expect(section, k).toContain(`| \`${k}\` |`);
+      expect(ur[k as keyof typeof ur], k).toBeTruthy();
     }
   });
 
-  it('[04 v1.0.9 §3.6] the takeaway pilot actions sit in Bills and payments, have en labels and are in the 02b-TK section of urdu-todo.md', () => {
+  it('[04 v1.0.9 §3.6] the takeaway pilot actions sit in Bills and payments, have labels in both languages', () => {
     const tk = ['cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved'] as const;
     for (const a of tk) expect(ACTION_META[a].group, a).toBe('bills_payments');
     expect(en['audit.action.cart_check_bill_printed']).toBe('Cart check bill printed');
     expect(en['audit.action.unpaid_handover_requested']).toBe('Unpaid hand-over asked');
     expect(en['audit.action.unpaid_handover_answered']).toBe('Unpaid hand-over answered');
     expect(en['audit.action.unpaid_handover_approved']).toBe('Unpaid hand-over approved');
-    const section = todoText.split(/^## /m).find((x) => x.startsWith('02b-TK')) ?? '';
-    for (const a of tk) expect(section, a).toContain(`| \`audit.action.${a}\` |`);
+    for (const a of tk) expect(ur[`audit.action.${a}`], a).toBeTruthy();
   });
 
   it('[02q §3.5 H-2, T-26; QA P1-22] "I\'ll take it" reads as taking a table a guest opened, in both languages: never a "phone order" (delivery), never "the order taker" (a manager takes tables too)', () => {

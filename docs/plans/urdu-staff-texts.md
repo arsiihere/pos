@@ -2,6 +2,8 @@
 
 Owner, 2026-12-30: only words, no other change; done by 12 January. Work starts on a branch of its own from `main` **after 8C and 9 are there** (they change `ur.ts` too).
 
+**Built 2026-12-30/31** on `claude/08e-staff-urdu`: 949 texts in `ur.ts`. More than the lists below: the hub admin's sign-in, what a printer says, and the 159 texts of the Activity log, which the scan had taken for the owner's report, although a manager opens it on a tablet. `apps/client/test/staff-urdu.test.ts` finds the screen of every text in the code and fails when a staff screen shows one without Urdu, or an "Urdu" one written in English. English on purpose: the kitchen wall screen, the owner app, the installer's pages, key caps (Esc, Enter), durations ("46 min", brief §3.1.1), names. Looked at in Urdu: every staff page at 390, 800 and 1568, the cash desk at 1280 and 1568, Live stock and Food cost at 390 and 800.
+
 Rules: simple spoken Urdu with the words the app already has (ریسیپی، کلو، بل، رعایت، دراز، شفٹ، حصہ, 08 v1.4.12 W-1); placeholders stay; the meaning of an amount, a warning or a button never changes; the owner approved the 30 most used texts on 2026-12-30 (below): the same words for the same thing everywhere. Then: a test that no staff text is missing, and the longest texts looked at on the real screens (nothing cut off, numbers in the right order).
 
 Counted on `a76c38175`, before 8B's last fixes; count again when the work starts. Sorted by the code that shows each text, by a scan, so check a doubtful one on its screen. The kitchen wall screen is English on purpose (03b; `features/kds/main.tsx`): it needs a language switch, not only words, so it is out. **Owner, 2026-12-30:** it stays English for now.

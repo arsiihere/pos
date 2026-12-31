@@ -550,7 +550,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             </h2>
             <div className="dk-kv">
               {p.shift.staff_name ?? ''}
-              <span>
+              <span dir="ltr">
                 {clockText(p.shift.opened_at, p.utcOffsetMs)}
               </span>
             </div>

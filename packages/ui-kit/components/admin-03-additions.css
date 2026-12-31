@@ -2,3 +2,31 @@
 /* The printer card is the anchor of its ⋯ menu: `.pos-menu` is position: absolute against the nearest positioned
    ancestor, and with none it opened above the viewport (y = -56 at 1280 x 800), out of reach of a tap. */
 .pr { position: relative; }
+
+/* the hub admin's "Food cost" (08 v1.4 §8 item 4) on a tablet held upright and on a phone (QA P9-37): the columns of
+   admin-03.css are for a wide window; there a row keeps its name whole and its amounts inside the card */
+:where(.pos-list--out) > button.pos-list__row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pos-list--out .pos-list__row[data-day] > .pos-list__name { align-items: flex-start; }
+[data-section="items"] .pos-list--out .pos-list__row > :last-child { direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 1000px) {
+  [data-section="totals"] .pos-list--out .pos-list__row { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-section="items"] .pos-list--out :is(.pos-list__head, .pos-list__row) { grid-template-columns: minmax(0, 1fr) 56px 128px 128px 72px; }
+}
+@media (max-width: 480px) {
+  [data-section] .pos-list--out :is(.pos-list__head, .pos-list__row), .pos-list--out .pos-list__row[data-day] { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  [data-section] .pos-list--out .pos-list__row > .pos-list__name, .pos-list--out .pos-list__row[data-day] > .pos-list__name { flex: 1 1 150px; }
+  [data-section] .pos-list--out > * > .pos-money { margin-inline-start: auto; }
+  [data-section] .pos-list--out .pos-list__name > .pos-chip { align-self: flex-start; }
+  /* a sold item: its name on the first line, its four figures under the four words of the head */
+  [data-section="items"] .pos-list--out :is(.pos-list__head, .pos-list__row) { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-1) var(--space-2); padding-inline: var(--space-3); }
+  [data-section="items"] .pos-list--out :is(.pos-list__head, .pos-list__row) > :first-child { grid-column: 1 / -1; }
+  [data-section="items"] .pos-list--out .pos-list__row > :not(:first-child) { margin: 0; font-size: 14px; }
+}
+/* QA P9-47: an amount is written from the left, so in Urdu it began at the left of its column, away from its head */
+[dir="rtl"] .pos-list--out > .pos-list__row > :not(.pos-list__name) { text-align: right; }
+/* QA P9-50: "5 کلو" is read from the right */
+.pos-list__num.num--line:lang(ur) { direction: rtl; }
+/* QA P9-50: the "more" menu's lines and a number in its field are not cut in Urdu */
+[lang="ur"] .pos-menu-list__item, [lang="ur"] .pos-menu-list__item small { font-family: var(--font-urdu); line-height: 2; }
+/* QA P9-50: Live stock, a count and its unit read "5 kilo" in Urdu, not "kilo 5"; the digits themselves stay left to right */
+.pos-count.pos-ltr:lang(ur) { direction: rtl; }

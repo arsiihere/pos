@@ -268,3 +268,32 @@ test('[05 v1.0.91 QA26-6] sign-in "take over": after a tap on its message the ke
     await s.context.close();
   }
 });
+
+// Urdu round (lead, 31 Dec): a large "Customer gave" broke its label into three lines, over the box and the button above
+test('a large amount given in cash (en, ur): its label and the amount stand in one line inside the box', async ({ browser, request }) => {
+  for (const lang of ['en', 'ur'] as const) {
+    const sana = await new Person('sana', g.counter1).signIn(request);
+    const order_id = `QA26-GAVE-${lang}`;
+    const { token } = await sana.ok<{ token: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Chai'), quantity: 1 }] });
+    const s = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: QA, lang });
+    try {
+      await ui.signIn(s.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+      await openOnDesk(s.page, new RegExp(`^${token}$`));
+      await s.page.keyboard.press('/');
+      const given = s.page.locator('.dk-pay .tk-tendered');
+      await expect(given).toBeVisible();
+      for (const d of '180000') await s.page.keyboard.press(d);
+      await expect(given).toContainText('180,000');
+      const box = await given.evaluate((b) => {
+        const o = b.getBoundingClientRect();
+        const rects = (x: Element) => { const r = document.createRange(); r.selectNodeContents(x); return [...r.getClientRects()].filter((q) => q.width > 1); };
+        const label = b.children[0]!, all = [...rects(label), ...rects(b.children[1]!)];
+        return { inside: all.every((q) => q.left >= o.left + 4 && q.right <= o.right - 4), oneLine: label.getBoundingClientRect().height <= o.height };
+      });
+      await s.page.locator('.dk-pay').screenshot({ path: test.info().outputPath(`gave-${lang}.png`) });
+      expect.soft(box, lang).toEqual({ inside: true, oneLine: true });
+    } finally {
+      await s.context.close();
+    }
+  }
+});

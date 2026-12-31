@@ -8,63 +8,14 @@ Needs native review as well: every 01d entry in `ur.ts` (frame drafts), and `ale
 
 | Key | English | Note |
 |---|---|---|
-| `alerts.table` | T{code} |  |
 | `alerts.amount` | Rs {amount} |  |
-| `requests.empty` | No requests waiting. |  |
-| `answer.accept` | Accept |  |
-| `answer.decline` | Decline |  |
-| `answer.done_approved` | Approved |  |
-| `answer.done_rejected` | Rejected |  |
 | `answer.waiting_for` | Waiting for {name} or a manager. |  |
-| `answer.ro_team` | You can’t approve this — not your team. Find {name} or a manager. |  |
-| `answer.ro_informed` | For your information. Find {name} or a manager. | task 41: spec §8.1 / brief B02 copy ("Find <approver> or a manager") |
 | `answer.ro_removed` | You can’t approve this any more. |  |
-| `answer.error.already_approved` | Already approved by {name}. |  |
-| `answer.error.already_rejected` | Already rejected by {name}. |  |
-| `answer.error.withdrawn_by` | Withdrawn by {requester}. |  |
-| `answer.error.closed` | This request is already closed. |  |
-| `answer.error.out_of_range` | Not your team — a manager can approve. |  |
-| `answer.error.in_person_elsewhere` | In person only on the requester's device. |  |
-| `answer.error.self` | You can't approve your own request. |  |
-| `answer.error.not_approver` | You can't approve this. |  |
-| `answer.error.pin_invalid` | Wrong PIN. |  |
-| `answer.error.locked_out` | Too many tries — wait {n} min. |  |
-| `answer.error.not_found` | This request is no longer there. |  |
-| `answer.error.staff_not_found` | That person can't approve here. |  |
-| `errors.ALERT_NOT_FOUND` | This request is no longer there. |  |
-| `errors.REQUEST_NOT_PENDING` | This request is already closed. |  |
-| `errors.REQUEST_PIN_REQUIRED` | Enter your PIN to answer this. |  |
-| `notice.in_person_title` | You approved the {kind} on {table} at {requester}’s tablet |  |
 | `notice.pin_failed_title` | Your PIN was entered on {device} and the answer failed |  |
-| `notice.not_you` | Not you? Change your PIN and tell the owner. |  |
 | `lock.title` | Alerts |  |
 | `lock.sign_in` | Sign in to see details |  |
-| `receipts.person` | Person |  |
-| `receipts.route` | Device / route |  |
-| `receipts.delivered` | Delivered |  |
-| `receipts.seen` | Seen |  |
-| `receipts.note` | Note |  |
-| `receipts.updating` | Updating |  |
-| `receipts.nobody` | Nobody could be reached. |  |
-| `receipts.no_route` | No route |  |
 | `receipts.hidden_seat` | Hidden (answering seat) |  |
 | `admin.stuck` | Stuck alerts: {n} — an alert stopped sending reminders. It can still be answered. |  |
-| `requests.empty_sub` | Requests you can answer appear here, oldest first. | task 41 (staff entry) |
-| `answer.an_approver` | an approver | task 41 (staff entry) |
-| `answer.fact.when` | When | task 41 (staff entry) |
-| `answer.fact.device` | Device | task 41 (staff entry) |
-| `answer.fact.request` | Request | task 41 (staff entry) |
-| `receipts.sent_by` | Sent {time} by {name} · to {target} | task 41 (staff entry) |
-| `receipts.step.sent` | Sent | task 41 (staff entry) |
-| `receipts.step.reminder` | Reminder | task 41 (staff entry) |
-| `receipts.step.escalated` | Escalated | task 41 (staff entry) |
-| `receipts.people` | · {n} people | task 41 (staff entry) |
-| `receipts.route.screen` | {device} (signed in) | task 41 (staff entry) |
-| `receipts.route.bound` | {device}, bound to {name} (not signed in) | task 41 (staff entry) |
-| `receipts.route.device` | {device} (screen) | task 41 (staff entry) |
-| `receipts.route.other` | {route} · {ref} | task 41 (staff entry) |
-| `receipts.not_found` | This alert is no longer there. | task 41 (staff entry) |
-| `receipts.for` | for {name} | task 41 (staff entry) |
 
 ## v1.3 deep links — Urdu drafted, to check
 
@@ -88,12 +39,7 @@ Needs native review as well: every 01d entry in `ur.ts` (frame drafts), and `ale
 
 | Key | English | Note |
 |---|---|---|
-| `answer.approve_on_listed` | Approve on a listed device | everyone device, money card, no button |
-| `answer.approve_elsewhere` | Approve this on your own phone or tablet | 01d v1.3.12 DN-1: an `answer_elsewhere` kind (05 petty_cash, petty_settle) on the device it was raised on, no button |
 | `answer.confirm_on_phone` | Confirm on your phone | downgraded request, named to its requester |
-| `answer.error.device_not_set_up` | This device is not set up for you | `DEVICE_ACCESS_DENIED`, `DEVICE_NOT_OWNED` |
-| `answer.error.listed_device_only` | Do this on your own phone | `PERMISSION_DENIED { reason: 'listed_device_only' }` |
-| `answer.error.device_access_self` | You would lose access on this device | `DEVICE_ACCESS_SELF` |
 
 ## 05a client (task 25, carry-over from the task 26 review) — `device_waiting`, no Urdu yet
 

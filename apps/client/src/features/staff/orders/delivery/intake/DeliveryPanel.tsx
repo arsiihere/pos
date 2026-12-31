@@ -472,9 +472,13 @@ export function DeliveryPanel(p: DeliveryPanelProps) {
       {readBack !== null && (
         <div className="tk-readback" data-read-back="">
           <b>{t('dl.v15.read_back')}</b>
-          <span dir="auto">
-            {readBack.who === null ? '' : `${readBack.who}, `}
-            {readBack.where}.{' '}
+          <span>
+            {readBack.who !== null && (
+              <>
+                <bdi>{readBack.who}</bdi>,{' '}
+              </>
+            )}
+            <bdi>{readBack.where}</bdi>.{' '}
             {/* ⚠️ 12 v1.6 §8 (QA items 2, 6): the whole order — the lines, the charge, the change to bring */}
             {readBack.items !== undefined && readBack.items !== '' && <span data-read-back-items="">{`${readBack.items}. `}</span>}
             {/* ⚠️ 12 v1.6 (QA R3-11 (3)): each amount and the time is a left-to-right island (LRI … PDI), so an Urdu read-back

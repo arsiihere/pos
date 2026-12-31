@@ -1,3 +1,4 @@
+import { piece } from '../../../../i18n';
 import { useEffect, useState } from 'react';
 import { newUlid } from '../../../../app/ulid';
 import { navigate } from '../../../../app/router';
@@ -59,7 +60,7 @@ export function roundLines(e: QueueEntry, menu: MenuNames): string {
     const deal = l.deal_id === undefined ? undefined : menu?.deals?.find((d) => d.deal_id === l.deal_id);
     return deal?.name ?? t('queue.item');
   };
-  return lines.map((l) => `${l.quantity ?? 1} × ${name(l)}`).join(', ');
+  return lines.map((l) => piece(`${l.quantity ?? 1} × ${name(l)}`)).join(', ');
 }
 
 /**

@@ -122,6 +122,11 @@ describe('[01d §3.12] labels', () => {
     const card = { ...base, card: { kind_label_key: 'alert.request_result.card', table_code: null, details: { identifier: '#4', amount: 50_000 } } };
     expect(titleText(card)).toBe('Discount · Token 4 · Rs 500 · Approved by Imran');
     expect(alertText(card)).toBe('Discount · Token 4 · Rs 500 · Approved by Imran');
+    // [QA P9-41] a card cuts the end of its line: in Urdu, where the verb stands last, the answer comes first
+    setLanguage('ur');
+    expect(alertText(card).replace(/[\u2066-\u2069]/g, '')).toMatch(/^Imran نے منظور کیا · /);
+    expect(alertText({ ...card, outcome: 'rejected' }).replace(/[\u2066-\u2069]/g, '')).toMatch(/^Imran نے رد کیا · /);
+    setLanguage('en');
     // lock-only (no card): the request and the bill by its table, never an amount
     const t12 = { ...base, lock: { ...lock, table_code: '12' }, request_label_key: 'alert.return_items.lock' };
     expect(lockText(t12)).toBe('Return items · T12 · Approved by Imran');

@@ -385,14 +385,14 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): a cash difference card shows what was counted and what should have been there
   if (card?.kind_label_key === 'alert.shift_variance.card' && d.counted_minor !== undefined && d.expected_minor !== undefined) {
     parts.push(
-      <span key="ce" className="num">
+      <span key="ce" className="num num--line">
         {fill(t('alerts.counted_expected'), { counted: amountText(d.counted_minor), expected: amountText(d.expected_minor) })}
       </span>,
     );
   }
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): a discount card reads "Rs 286 off Rs 6,624 (4.3%)" (one line, no restyle)
   const ofTotal = discountOfTotalText(d);
-  if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
+  if (ofTotal !== null) parts.push(<span key="t" className="num num--line">{ofTotal}</span>);
   else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{cardAmountText(d.amount, card)}</span>);
   // 02q §6.5 (QA P3-8): a guests' order says how many items; its reason is an allergy, so it is on the banner too
   const guests = card?.kind_label_key === 'alert.guest_order.card';

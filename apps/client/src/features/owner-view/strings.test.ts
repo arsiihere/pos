@@ -21,6 +21,8 @@ const rows: Row[] = table
   .map((m) => ({ key: m[1]!, source: m[2]!, en: m[3]!, ur: m[4]! }));
 
 const nbsp = (s: string): string => s.replace(/\u00a0/g, ' ');
+// Urdu round (QA P9-51): the app writes "void" in one way, ووئڈ; the hand-off's table still has the other spelling
+const oneVoid = (s: string): string => s.replaceAll('وائیڈ', 'ووئڈ');
 const enAll = en as Record<string, string>;
 const urAll = ur as Record<string, string | undefined>;
 const ownerKeys = Object.keys(enAll).filter((k) => k.startsWith('owner_view.') || k.startsWith('admin.owner.'));
@@ -36,7 +38,7 @@ describe('[07 §8, strings-table.md] owner view strings', () => {
     for (const r of fresh) {
       expect(enAll[r.key], r.key).toBe(r.en);
       // v0.9.9 §23 Q07-84: a no-break space ("2:31 PM تک") reads as a space in the table, as for the desk keys
-      expect(nbsp(urAll[r.key] ?? ''), r.key).toBe(r.ur);
+      expect(nbsp(urAll[r.key] ?? ''), r.key).toBe(oneVoid(r.ur));
     }
   });
 
