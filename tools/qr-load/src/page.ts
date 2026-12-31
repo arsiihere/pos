@@ -1,4 +1,4 @@
-import { allowed, MORE_MS, p95, sum, TIMES, type Half, type Judged, type PhoneNumbers } from './measure';
+import { allowed, MORE_MS, p95, sum, TIMES, type Half, type Judged, type LongPause, type PhoneNumbers } from './measure';
 
 // 02q T-20: one plain page. No names, addresses or keys in it.
 
@@ -60,6 +60,28 @@ const facts = (r: Result): string[] => [
   `${r.system}. Build ${r.build}.`,
 ];
 
+/** every pause of the hub of one second or more: which run, which part, which minute. Told, not judged. */
+function pauses(runs: readonly [Result, Result?]): string[] {
+  const where = runs[1] === undefined ? 'in the first run' : 'in both runs';
+  const lines: string[] = [];
+  let times = 0;
+  runs.forEach((r, i) => {
+    if (r === undefined) return;
+    const parts: Array<[string, LongPause[]]> = [['warming up', r.without.before], ['without phones', r.without.hub.long], ['while the phones came in', r.with.before], ['with phones', r.with.hub.long]];
+    for (const [part, all] of parts) {
+      const minutes = new Map<number, string[]>();
+      for (const p of all) {
+        const minute = Math.floor(p.second / 60) + 1;
+        minutes.set(minute, [...(minutes.get(minute) ?? []), `${(p.ms / 1000).toFixed(1)} s`]);
+      }
+      times += all.length;
+      for (const [minute, long] of minutes) lines.push(`Run ${i + 1}, ${part}, minute ${minute}: ${long.join(', ')}`);
+    }
+  });
+  if (times === 0) return [`The hub never stood still for one second or more, ${where}.`];
+  return [`The hub stood still for one second or more ${times === 1 ? 'once' : `${times} times`}, ${where}. The staff wait during such a pause.`, ...lines];
+}
+
 const SECOND = 'Second run: the largest cart only at the start, in the middle and at the end';
 const SECOND_IS = 'Everything else as in the first run, on a new hub. For comparison only: the verdict is the first run\'s.';
 const NO_SECOND = 'The second run is not here: it was still going on, or it was stopped.';
@@ -68,7 +90,7 @@ const NO_SECOND = 'The second run is not here: it was still going on, or it was 
 export function textPage([r, second]: readonly [Result, Result?]): string {
   const table = (x: Result): string[] => rows(x).map(([n, a, b]) => `${n}\n    without phones: ${a || '-'}\n    with phones:    ${b}`);
   const more = second === undefined ? [NO_SECOND] : [`=== ${SECOND} ===`, SECOND_IS, '', `By itself: ${second.judged.verdict}`, ...second.judged.reasons, '', ...table(second), '', ...facts(second)];
-  return [HEAD[r.judged.verdict], '', ...r.judged.reasons, '', '--- Numbers (the largest cart about each minute) ---', '', ...table(r), '', ...facts(r), '', ...more, ''].join('\r\n');
+  return [HEAD[r.judged.verdict], '', ...r.judged.reasons, '', ...pauses([r, second]), '', '--- Numbers (the largest cart about each minute) ---', '', ...table(r), '', ...facts(r), '', ...more, ''].join('\r\n');
 }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -79,6 +101,7 @@ export function htmlPage([r, second]: readonly [Result, Result?]): string {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Table QR load test</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#222;background:#fff}h1{color:${colour};font-size:26px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}</style>
 <h1>${esc(HEAD[r.judged.verdict])}</h1>${ps(r.judged.reasons)}
+<h2>Pauses</h2>${ps(pauses([r, second]))}
 <h2>Numbers (the largest cart about each minute)</h2>${table(r)}
 ${second === undefined ? ps([NO_SECOND]) : `<h2>${esc(SECOND)}</h2>${ps([SECOND_IS, `By itself: ${second.judged.verdict}`, ...second.judged.reasons])}${table(second)}`}</html>
 `;

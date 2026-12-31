@@ -317,3 +317,6 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
   .pu.staff[lang="ur"] .top .tk-ctx > div > :is(b, small) { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pu.staff[lang="ur"] .top .tk-ctx > div > small { padding-block: 5px; margin-block: -5px; } /* its tall letters and tails are not cut */
 }
+/* ⚠️ 02b v1.0.76 LF-11: on the dine-in order a notice stands beside the panel, over the menu, never on Send (a notice
+   under a mouse keeps its clock stopped, so it stayed there) */
+.pu.staff:not(.phone):has(.osc:not(.osc--tk) > .cart) .toast { inset-inline-end: calc(var(--cart-w, 400px) + 22px); max-width: calc(100% - var(--cart-w, 400px) - 44px); }
