@@ -313,25 +313,30 @@ test('[DP-5, P-13] sent again with a rider who said nothing: did he take cash? T
       const m = await ui.screenOn(browser, d.baseURL, { token: own.token, device_id: own.deviceId, device_type: 'phone' }, { viewport: { width: 360, height: 640 }, lang });
       try {
         await ui.signInLanded(m.page, PEOPLE.manager.name, PEOPLE.manager.pin, true);
-        await expect(async () => {
-          await m.page.evaluate(() => (window.location.hash = '#/approve'));
-          await expect(m.page.locator('[data-short-owed]')).toBeVisible({ timeout: 3_000 });
-        }).toPass({ timeout: 30_000 });
-        await expect(m.page.locator('.ph-card').first()).toContainText(NOTE);
-        for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
-          await m.page.setViewportSize(size);
-          await m.page.locator('[data-short-owed]').scrollIntoViewIfNeeded();
-          const out = await m.page.locator('.ph-acts').evaluate((root) =>
-            [...root.querySelectorAll('button')].flatMap((b) => {
-              const words = document.createRange();
-              words.selectNodeContents(b);
-              const [w, box] = [words.getBoundingClientRect(), b.getBoundingClientRect()];
-              const whole = w.left >= box.left + 4 && w.right <= box.right - 4 && w.top >= box.top - 0.5 && w.bottom <= box.bottom + 0.5 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
-              return whole ? [] : [`${b.textContent}: words ${[w.left, w.top, w.right, w.bottom].map(Math.round).join(' ')}, button ${[box.left, box.top, box.right, box.bottom].map(Math.round).join(' ')}`];
-            }),
-          );
-          await info.attach(`12r-settle-short-phone-${size.width}-${lang}`, { body: await m.page.screenshot(), contentType: 'image/png' });
-          expect(out, `${lang} ${size.width}`).toEqual([]);
+        // the manager tools' own page, and the card that opens from the requests list
+        for (const way of [{ hash: '#/approve', card: '.ph-card', acts: '.ph-acts', open: false }, { hash: '#/requests', card: '.dlg', acts: '.dlg .acts', open: true }]) {
+          await m.page.setViewportSize({ width: 360, height: 640 });
+          await expect(async () => {
+            await m.page.evaluate((h) => (window.location.hash = h), way.hash);
+            if (way.open) await m.page.locator('article[data-alert]').first().click({ timeout: 3_000 });
+            await expect(m.page.locator('[data-short-owed]')).toBeVisible({ timeout: 3_000 });
+          }).toPass({ timeout: 30_000 });
+          await expect(m.page.locator(way.card).first()).toContainText(NOTE);
+          for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
+            await m.page.setViewportSize(size);
+            await m.page.locator('[data-short-owed]').scrollIntoViewIfNeeded();
+            const out = await m.page.locator(way.acts).evaluate((root) =>
+              [...root.querySelectorAll('button')].flatMap((b) => {
+                const words = document.createRange();
+                words.selectNodeContents(b);
+                const [w, box] = [words.getBoundingClientRect(), b.getBoundingClientRect()];
+                const whole = w.left >= box.left + 4 && w.right <= box.right - 4 && w.top >= box.top - 0.5 && w.bottom <= box.bottom + 0.5 && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+                return whole ? [] : [`${b.textContent}: words ${[w.left, w.top, w.right, w.bottom].map(Math.round).join(' ')}, button ${[box.left, box.top, box.right, box.bottom].map(Math.round).join(' ')}`];
+              }),
+            );
+            await info.attach(`12r-settle-short-${way.acts.slice(1, 3)}-${size.width}-${lang}`, { body: await m.page.screenshot(), contentType: 'image/png' });
+            expect(out, `${way.hash} ${lang} ${size.width}`).toEqual([]);
+          }
         }
       } finally {
         await m.context.close();

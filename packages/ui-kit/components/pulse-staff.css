@@ -699,6 +699,11 @@
 .pu[lang="ur"] .fact--amt b { font-family: var(--font-num); }
 :where(.pu) .acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
 :where(.pu) .acts .btn { min-height: 72px; font-size: 19px; border-radius: var(--r-lg); }
+/* ⚠️ 12 v1.8 §8 H4-m15 (12r QA R-86): a rider's short has three answers; their words wrap inside the button (Urdu, a phone) */
+.pu .acts:has(> [data-short-loss]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pu .acts:has(> [data-short-loss]) > :first-child { grid-column: 1 / -1; }
+.pu .acts > :is([data-short-loss], [data-short-owed]) { min-width: 0; height: auto; padding: 8px 12px; line-height: 1.3; white-space: normal; text-align: center; }
+.pu[lang="ur"] .acts > :is([data-short-loss], [data-short-owed]) { line-height: 1.8; }
 :where(.pu) .btn[disabled] { opacity: 0.4; box-shadow: none; }
 :where(.pu) .here { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border-radius: var(--r-md); color: var(--accent-text); font-weight: 750; text-decoration: underline; text-underline-offset: 4px; }
 :where(.pu) .ro { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: var(--r-md); background: var(--surface-3); color: var(--ink); font-weight: 650; font-size: 16px; line-height: 1.45; }
