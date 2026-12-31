@@ -266,7 +266,7 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
 
   it('[RS-3, RS-5; QA R-95] sign out with a tap still here: it goes by itself; with the sign-in ended it waits for his PIN, and the page leads there', async () => {
     native.signOut.mockResolvedValue({ result: 'unsent' });
-    const waiting = base([{ ...STOP, state: 'delivered_here', said: 'cash' }], { queue: [{ command_id: 'C', staff_id: 'A', order_id: 'O12', trip_id: 'T', undo_ms: 0 }] });
+    const waiting = base([{ ...STOP, state: 'delivered_here', said: 'cash' }], { queue: [{ command_id: 'C', staff_id: 'A', order_id: 'O12', trip_id: 'T', undo_ms: 0, stuck: false }] });
     await show(waiting);
     await press(EN.sign_out);
     expect(at()).toBe('sign_out');
