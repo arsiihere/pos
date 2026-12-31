@@ -414,7 +414,7 @@ const openSetting = (native: RiderNative, which: PhoneSetting | 'location') => v
 
 // ---------------------------------------------------------------------------------------------- PIN
 
-const PIN_WHY: Record<string, Word> = { PIN_INVALID: 'pin_wrong', PIN_LOCKED_OUT: 'pin_locked', DEVICE_LOCKED_OUT: 'pin_locked', PERMISSION_DENIED: 'pin_not_rider', DEVICE_ACCESS_DENIED: 'pin_not_rider', STAFF_NOT_FOUND: 'pin_not_rider' };
+const PIN_WHY: Record<string, Word> = { PIN_INVALID: 'pin_wrong', PIN_LOCKED_OUT: 'pin_locked', DEVICE_LOCKED_OUT: 'pin_locked', PERMISSION_DENIED: 'pin_not_rider', DEVICE_ACCESS_DENIED: 'pin_not_rider', STAFF_NOT_FOUND: 'pin_not_rider', RIDER_APP_OFF: 'pin_app_off' };
 
 function Pin({ native, state, home, now }: P & { now: () => number }) {
   const word = useWord();

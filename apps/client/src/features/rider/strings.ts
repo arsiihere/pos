@@ -45,6 +45,7 @@ export const EN = {
   pin_locked: 'Too many wrong PINs. Wait a little.',
   pin_no_wifi: 'You can sign in only on the staff Wi-Fi.',
   pin_not_rider: 'You cannot deliver now. Ask the manager.',
+  pin_app_off: 'The rider app is off. The owner turns it on in the owner app, under Delivery.', // 12r SW-2
   take_head: 'Take over?',
   take_title: '{name} is signed in on this phone',
   take_help: 'If you go on, {name} is signed out here. His unsent taps stay saved and go when he signs in again.',
@@ -258,6 +259,7 @@ export const UR: Record<Word, string> = {
   pin_locked: 'بہت زیادہ غلط PIN۔ تھوڑی دیر رکیں۔',
   pin_no_wifi: 'سائن اِن صرف اسٹاف وائی فائی پر ہوتا ہے۔',
   pin_not_rider: 'آپ ابھی ڈیلیوری نہیں کر سکتے۔ مینیجر سے کہیں۔',
+  pin_app_off: 'رائیڈر ایپ بند ہے۔ مالک اسے مالک والی ایپ میں ڈیلیوری کے صفحے سے آن کرتا ہے۔',
   take_head: 'فون آپ لیں گے؟',
   take_title: 'اس فون پر {name} سائن اِن ہے',
   take_help: 'آگے بڑھیں گے تو {name} یہاں سے سائن آؤٹ ہو جائے گا۔ اس کے باقی اندراج محفوظ رہیں گے اور اس کے دوبارہ سائن اِن کرنے پر جائیں گے۔',

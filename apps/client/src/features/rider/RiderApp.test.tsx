@@ -135,6 +135,18 @@ describe('[12r RT-4, QA R-63] the back button of the phone', () => {
   });
 });
 
+describe('[12r SW-2, QA R-89] the owner has switched the rider app off', () => {
+  it.each([['en', 'The rider app is off. The owner turns it on in the owner app, under Delivery.'], ['ur', 'رائیڈر ایپ بند ہے۔']] as const)('the PIN page says so (%s), not "It did not work"', async (language, words) => {
+    native.signIn.mockResolvedValue({ result: 'refused', code: 'RIDER_APP_OFF' });
+    await show(base([], { language, people: [{ staff_id: 'A', name: 'Owais' }], session: null }));
+    for (const d of ['1', '2', '3', '4']) await press(d);
+    m.click(m.container.querySelector('.rd-ok')!);
+    await act(async () => undefined);
+    expect(native.signIn).toHaveBeenCalledTimes(1);
+    expect(m.text()).toContain(words);
+  });
+});
+
 describe('[12r §8.1] one stop', () => {
   it('a paid order asks nothing about money', async () => {
     await show(base([{ ...STOP, paid: true, dues: [] }]));
