@@ -20,6 +20,10 @@
 }
 /* ⚠️ 08e QA P9-75: a delivery of the rider's settle that needs the buyer's details: the words, then the button, on one line */
 .dl-settle-buyer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 12px; border-radius: 12px; font-size: 15px; }
+/* 05 v1.0.114 BD-5 at 390 wide (12r): the row takes the whole width, else its button stood out of the box */
+@media (max-width: 480px) { .pu .dk-row:has(.dl-settle-buyer) { flex-wrap: wrap; } }
+/* …and the form's two buttons in Urdu: "Skip" is a sentence there and ran off the screen */
+@media (max-width: 480px) { [dir="rtl"] .b5-dlg .acts:not(.one) { grid-template-columns: 1fr 1fr; } [dir="rtl"] .b5-dlg .acts .btn { min-width: 0; padding-inline: 8px; white-space: normal; font-size: 16px; line-height: 1.8; } }
 /* ⚠️ 05 v1.0.114 BD-6 (08e QA P9-80): takings of six figures and more, whole in their cells */
 .dk-take.dk-take--big { grid-template-columns: repeat(3, auto); }
 .dk-take.dk-take--4.dk-take--big { grid-template-columns: repeat(4, auto); }

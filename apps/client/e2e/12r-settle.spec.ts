@@ -14,6 +14,7 @@ import * as ui from './helpers/dine-ui';
 //   2 (ur) one is Not there (his cash), one is Check later; the later one is settled the next time with Rs 0
 //   3 (en) he handed in cash for an order he marked Came back: it is named, and he does not bring it again
 //   R-09 (en, ur) one of two dishes was refused: asked, waiting, approved, settled exactly
+//   BD-5 (en, ur) bills above the buyer's amount beside a door payment: Skip, details, one that came back is not asked
 //   4 (en) sent again with another rider who said nothing: "Did Usman take cash?"; then a rider with no cash asks a manager
 // The pictures are attached to the report (12r-settle-*).
 
@@ -346,3 +347,123 @@ test('[DP-5, P-13] sent again with a rider who said nothing: did he take cash? T
     await context.close();
   }
 });
+
+/** every part of the window is on the screen, and its buttons can be reached with nothing over them, at the counter, upright and as narrow as a phone */
+async function atEveryWidth(page: Page, info: TestInfo, sel: string, name: string): Promise<void> {
+  for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 1280 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await expect(page.locator(sel)).toHaveCount(1);
+    await page.waitForTimeout(300); // the window finds its place
+    await info.attach(`${name}-${size.width}`, { body: await page.screenshot(process.env['BUY_PIC'] ? { path: `${process.env['BUY_PIC']}/${name}-${size.width}.png` } : {}), contentType: 'image/png' });
+    const bad = await page.locator(sel).evaluate((root) => {
+      const out: string[] = [];
+      const said = (el: Element) => (el.textContent ?? '').trim().slice(0, 40);
+      for (const el of root.querySelectorAll<HTMLElement>('button, input, .money, [data-settle-buyer], h2')) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0) continue;
+        if (r.left < -0.5 || r.right > innerWidth + 0.5) out.push(`outside ${said(el)} ${Math.round(r.left)}..${Math.round(r.right)}`);
+        if (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline') out.push(`cut ${said(el)}`);
+      }
+      for (const b of root.querySelectorAll<HTMLElement>('[data-settle-buyer] button, [data-settle-go], .acts button')) {
+        b.scrollIntoView({ block: 'center' }); // the window's foot stays in view over the list
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit === null || !b.contains(hit)) out.push(`under ${String(hit?.className)}: ${said(b)}`);
+        if (r.height < 44) out.push(`low ${said(b)} ${Math.round(r.height)}`);
+      }
+      for (let el: Element | null = root; el !== null; el = el.parentElement) el.scrollTop = 0; // scrollIntoView moves the page behind it too
+      return out;
+    });
+    expect.soft(bad, `${name} ${size.width}`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
+/** QA R-101: the field, what he gave and the difference stand above the buttons, nothing over them; nobody scrolled */
+async function sumInSight(page: Page, what: string): Promise<void> {
+  const under = await page.locator('[data-settle]').evaluate((root) => {
+    const foot = root.querySelector('.dl-foot')!.getBoundingClientRect().top;
+    const window_ = root.closest('.dlg')!.getBoundingClientRect().top;
+    return ['[data-settle-typed]', '[data-settle-verdict]'].flatMap((sel) => {
+      const r = root.querySelector(sel)!.getBoundingClientRect();
+      return r.top >= window_ && r.bottom <= foot + 0.5 ? [] : [`${sel} ${Math.round(r.top)}..${Math.round(r.bottom)}, buttons from ${Math.round(foot)}`];
+    });
+  });
+  if (process.env['BUY_PIC']) await page.screenshot({ path: `${process.env['BUY_PIC']}/sum-${what.replaceAll(' ', '-')}.png` });
+  expect(under, what).toEqual([]);
+}
+
+// ⚠️ 05 v1.0.114 BD-5 in the settle with door payments (12r v0.12 §8.1): `main`'s own settle is 12-delivery-settle-buyer.spec.ts
+for (const lang of ['en', 'ur'] as const) {
+  test(`[05 v1.0.114 BD-5; DP-5] (${lang}) bills above the buyer's amount: one in cash, one by JazzCash at the door, one came back: asked for the two, nothing is sent before, settled once`, async ({ browser, request }, info) => {
+    const was = branchConfig()!;
+    const rules = was.billing!.jurisdiction.rules.map((x) => ({ ...x, buyer_id: { threshold_minor: 100_000, accepted_types: [{ type: 'NTN', label: 'NTN', pattern: '^[0-9]{7}$', strip: '' }] } }));
+    const set = (config: typeof was, hash: string) => swapBranchConfig({ config, snapshotHash: hash.repeat(64), configVersion: was.config_version, snapshotSchemaVersion: 4, appliedAt: d.hub.clock.branchNow() });
+    set({ ...was, billing: { ...was.billing!, jurisdiction: { ...was.billing!.jurisdiction, rules } } } as typeof was, lang === 'en' ? '1' : '2');
+    const NTN = lang === 'en' ? '7654321' : '7654322';
+    const count_ = (type: string) => d.hub.deps.db.prepare('SELECT COUNT(*) FROM events WHERE event_type = ?').pluck().get(type) as number;
+    const cash_ = () => d.hub.deps.db.prepare("SELECT COALESCE(SUM(json_extract(payload, '$.amount_minor')), 0) FROM events WHERE event_type = 'PaymentAdded'").pluck().get() as number;
+    const [a, b, c] = (await ready(request, 3)) as [string, string, string];
+    const t = await trip(request, [a, b, c], 'rider2'); // Bilal still waits for an answer above
+    await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: a, trip_id: t.trip_id, rider_said: 'cash' });
+    const jc = await paidByWallet(request, t, b, JC, lang === 'en' ? '8100 1' : '8100 2'); // c is still on the road
+    const s = await screen(browser, d.counter, 'cashier', { width: 1280, height: 800 }, lang);
+    const { page } = s;
+    const form = page.locator('.b5-dlg');
+    try {
+      await openSettle(page, USMAN.staff_id);
+      const needed = page.locator('[data-settle-buyer="needed"]');
+      await expect(needed).toHaveCount(3);
+      await row(page, c).locator('[data-settle-stop="came_back"]').click();
+      await row(page, c).locator('[data-settle-stop-reason="refused"]').click();
+      await expect(needed).toHaveCount(2); // one that came back is not asked
+      await act(page, b, 'there').click();
+      await page.locator('[data-door-checked]').click();
+      await count(page, '1840');
+      await sumInSight(page, 'typed');
+      await atEveryWidth(page, info, '.dl-settle-dlg', `12r-buyer-settle-${lang}`);
+      const before = { back: count_('DeliveryCameBack'), paid: cash_(), waived: count_('BuyerIdWaived'), settled: count_('RiderSettled') };
+
+      await go(page).click();
+      await expect(form.locator('.tcode')).toContainText(keyOf(a).token_label);
+      await atEveryWidth(page, info, '.b5-dlg', `12r-buyer-form-${lang}`);
+      expect([count_('DeliveryCameBack'), cash_()], 'nothing is sent before the answers').toEqual([before.back, before.paid]);
+      // the cross: back at the count, all she typed stays
+      await form.locator('.dlg__x').click();
+      await expect(form).toHaveCount(0);
+      await expect(page.locator('[data-settle-typed]')).toHaveValue('1840');
+      await expect(row(page, b)).toContainText('8100');
+
+      await go(page).click();
+      await form.getByRole('button', { name: trl(lang, 'billing.buyer.refuses') }).click();
+      await expect(form.locator('.tcode')).toContainText(keyOf(b).token_label); // the next one, by itself
+      await form.locator('.b5-in.text input').first().fill('Ali Raza');
+      await form.locator('.b5-chip', { hasText: 'NTN' }).click();
+      await form.locator('.b5-in.text input').last().fill('12');
+      await expect(form).toContainText(trl(lang, 'billing.buyer.check_number')); // a wrong number goes nowhere
+      await expect(form.locator('.acts .btn--primary')).toHaveAttribute('aria-disabled', 'true');
+      await form.locator('.b5-in.text input').last().fill(NTN);
+      await form.locator('.acts .btn--primary').click();
+      await expect(form).toHaveCount(0);
+      await expect(row(page, a).locator('[data-settle-buyer="waived"]')).toBeVisible();
+      await expect(row(page, b).locator('[data-settle-buyer="added"]')).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(NTN);
+      await expect(page.locator('[data-settle-typed]')).toHaveValue('1840');
+      await sumInSight(page, 'after the forms');
+      await atEveryWidth(page, info, '.dl-settle-dlg', `12r-buyer-answered-${lang}`);
+      expect(count_('DeliveryCameBack')).toBe(before.back);
+      await done(page);
+
+      expect([a, b, c].map((x) => keyOf(x).state)).toEqual(['settled', 'settled', 'came_back']);
+      expect(doorRow(jc)).toEqual({ state: 'settled', mode_id: JC, seen_minor: WALLET });
+      expect([cash_() - before.paid, count_('BuyerIdWaived') - before.waived, count_('RiderSettled') - before.settled]).toEqual([CASH + WALLET, 1, 1]);
+      const buyers = d.hub.deps.db.prepare('SELECT di.bill_key, ib.* FROM invoice_buyers ib JOIN delivery_invoices di USING (invoice_id) WHERE di.bill_key IN (SELECT bill_key FROM delivery_keys WHERE root_order_id IN (?, ?))').all(a, b);
+      expect(buyers).toHaveLength(1);
+      expect(JSON.stringify(buyers)).toContain('Ali Raza');
+      expect(JSON.stringify(d.hub.deps.db.prepare('SELECT payload FROM events').pluck().all())).not.toContain(NTN); // B19
+    } finally {
+      await s.context.close();
+      set(was, lang === 'en' ? '3' : '4');
+    }
+  });
+}

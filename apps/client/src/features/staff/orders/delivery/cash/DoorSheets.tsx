@@ -17,7 +17,7 @@ import { doorDue, doorModesOf, numberError, toggleExtra, type DoorAsk, type Door
 export function Sheet(p: { id: string; title: string; sub?: string; onClose(): void; children: ReactNode; foot: ReactNode; back?: string }) {
   const shell = useShell();
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy={p.id} onClose={p.onClose} className="dl-settle-dlg">
+    <Dialog sheet={shell.phone || shell.portrait} labelledBy={p.id} onClose={p.onClose} className="dl-settle-dlg dl-door-dlg">
       <div className="dlg__h">
         <div className="dlg__t">
           <h2 id={p.id}>{p.title}</h2>
