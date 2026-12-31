@@ -27,29 +27,7 @@ Needs native review as well: the 02a entries of `ur.ts` that are not on a frame 
 | `join.free` | Free tables |  |
 | `join.parties` | Other parties |  |
 | `join.summary_absorb` | {table}'s party ({n} order) joins {into}. One bill. |  |
-| `call.chip.water` | Water |  |
-| `call.chip.clear` | Clear the table |  |
-| `call.chip.come` | Come to the table |  |
-| `call.chip.other` | Other |  |
-| `tables.reason.note` | Note (optional) |  |
 | `tables.toast.cleaned` | Clean {table} |  |
-| `tables.err.TABLE_NEEDS_CLEANING` | This table must be cleaned first |  |
-| `tables.err.TABLE_NOT_OPEN` | This table is free — nothing to do here |  |
-| `tables.err.TABLE_HANDOVER_PENDING` | A handover is already waiting for an answer |  |
-| `tables.err.TABLE_HANDOVER_STALE` | Bill paid, waiting for cleaning |  |
-| `tables.err.HANDOVER_TARGET_INVALID` | This person cannot take the table |  |
-| `tables.err.HANDOVER_TARGET_UNAVAILABLE` | This person is not working now |  |
-| `tables.err.TABLE_NOT_FREE` | That table is not free any more |  |
-| `tables.err.TABLE_MERGED` | Joined tables move together — split them first |  |
-| `tables.err.MERGE_BLOCKED_BY_VOID` | A void is waiting on this table |  |
-| `tables.err.SPLIT_INVALID` | Pick at least one order, and leave one behind |  |
-| `tables.err.TABLE_NO_ORDERS` | No orders on this table yet |  |
-| `tables.err.TABLE_HAS_OPEN_ORDERS` | The bill must be paid first |  |
-| `tables.err.TABLE_NOT_FOUND` | This table is not in the setup any more |  |
-| `tables.err.TABLE_ALREADY_LOCKED` | Someone is taking an order here |  |
-| `tables.err.TABLE_LOCK_NOT_HELD` | You no longer hold this table |  |
-| `tables.err.PERMISSION_DENIED` | You do not have permission for this |  |
-| `tables.err.VALIDATION_FAILED` | Something in this request was not accepted |  |
 
 ## In `ur.ts` but not on a frame (needs native review)
 

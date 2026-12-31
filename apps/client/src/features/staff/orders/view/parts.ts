@@ -5,7 +5,8 @@ import type { SeatingLine } from '../contracts';
 // `part_ids` = its members; a child (option_child) follows its parent's row. An action on n of a grouped row names n
 // parts of one unit each (`partEntries`); every command already takes several lines.
 
-export type GroupedLine = SeatingLine & { part_ids?: string[] };
+/** `parts` = the lines the row was made of, as the hub sent them (⚠️ QA P9-61: `ungroupParts`) */
+export type GroupedLine = SeatingLine & { part_ids?: string[]; parts?: SeatingLine[] };
 
 const SUMMED = ['quantity', 'units', 'live_units', 'comped_units', 'removed_units', 'voided_units', 'returned_units', 'refundable_minor', 'comp_minor', 'comp_voided_minor', 'removed_minor', 'refund_minor', 'line_total_minor', 'billed_minor'] as const;
 
@@ -26,7 +27,7 @@ export function groupParts(lines: readonly SeatingLine[]): GroupedLine[] {
     const key = `${keyOf(l)}|${parentRow}`;
     const row = byKey.get(key);
     if (row === undefined) {
-      const first: GroupedLine = { ...l, parent_order_item_id: l.parent_order_item_id === null ? null : parentRow, part_ids: [l.order_item_id] };
+      const first: GroupedLine = { ...l, parent_order_item_id: l.parent_order_item_id === null ? null : parentRow, part_ids: [l.order_item_id], parts: [l] };
       byKey.set(key, first);
       rows.push(first);
       rowOfPart.set(l.order_item_id, l.order_item_id);
@@ -38,6 +39,7 @@ export function groupParts(lines: readonly SeatingLine[]): GroupedLine[] {
       (row as unknown as Record<string, unknown>)[f] = a === null || b === null ? null : a + b;
     }
     row.part_ids!.push(l.order_item_id);
+    row.parts!.push(l);
     rowOfPart.set(l.order_item_id, row.order_item_id);
   }
   return rows;
@@ -49,3 +51,9 @@ export function partEntries(rows: readonly GroupedLine[], order_item_id: string,
   if (row?.part_ids === undefined) return [{ order_item_id, units: n }];
   return row.part_ids.slice(0, n).map((id) => ({ order_item_id: id, units: 1 }));
 }
+
+/**
+ * ⚠️ QA P9-61: the hub's own lines behind the rows. Cancel order / Cancel table names EVERY live line (04 §8): from the
+ * grouped row it named the first part only, so one of "2 × Chicken tikka" stayed on the table, cooking and billed.
+ */
+export const ungroupParts = (rows: readonly GroupedLine[]): SeatingLine[] => rows.flatMap((r) => r.parts ?? [r]);

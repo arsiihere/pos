@@ -1,3 +1,4 @@
+import { seedName } from '../../../i18n/seed-names';
 import { returnLineText } from '@pos/domain';
 import { itemText, type QtyLine } from '../../../i18n/line-qty';
 import { t, type MessageKey } from '../../../i18n';
@@ -222,7 +223,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
     // ⚠️ 05 v1.0.81 QA21-31: petty cash out / in read their category ("Supplies"; the reason was blank)
-    reason: ownerWord !== null ? ownerWord : (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [e.category_name, e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: ownerWord !== null ? ownerWord : (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [seedName(e.category_name!), e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     // ⚠️ 05 v1.0.86 QA23-8: the typed note of every request row (a return's "Guest left"), after its reason — the rows
     // whose reason already reads it (petty out / in, a difference, a Not received mark) keep their own text
     ...((e.note_text ?? '') !== '' && pk !== 'out' && pk !== 'in' && kind !== 'diff' && kind !== 'not_received' ? { note: e.note_text! } : {}),

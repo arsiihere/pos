@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/en';
 import { ur } from '../../i18n/ur';
 import { BILLING_ERROR_KEYS_05_1, BILLING_KIND_KEYS_05_1 } from './errors';
-import { TODO_05 } from './urdu-todo-05';
+import { TODO_05, todoKeys } from './urdu-todo-05';
 
 // 05 §8 "Errors" (every §9 code has an errors.<code> key, EN + UR, D12) and §3.14 / §3.15 kind labels; brief §6.7,
 // §6.8 copy; plan §3.1 task 43a (05-1 codes and kinds; 05-2's petty / Z / day-close ones are task 43b).
@@ -16,10 +16,9 @@ describe('[05 §8 Errors; §9] 05-1 error and kind strings (task 43a)', () => {
   const listed = TODO_05;
 
   it('the urdu-todo parser reads the hand-off rows', () => {
-    expect(listed.has('errors.BILL_NOT_OPEN_cancelled')).toBe(true);
-    expect(listed.has('errors.SHIFT_NOT_OPEN.payment_shift_closed')).toBe(true);
-    expect(listed.has('errors.PAYMENT_EXCEEDS_BALANCE_zero_out')).toBe(true);
-    expect(listed.has('alert.fiscal_outbox_stuck.help')).toBe(true);
+    // the rows as the hand-off wrote them; most left the file when their Urdu came (owner 2026-12-30)
+    const rows = todoKeys('| `errors.BILL_NOT_OPEN/ `_cancelled`` | a / b |\n| `errors.SHIFT_NOT_OPEN.no_shift/ `.payment_shift_closed`` | a / b |\n| `alert.fiscal_outbox_stuck.help` | a |');
+    expect([...rows]).toEqual(['errors.BILL_NOT_OPEN', 'errors.BILL_NOT_OPEN_cancelled', 'errors.SHIFT_NOT_OPEN.no_shift', 'errors.SHIFT_NOT_OPEN.payment_shift_closed', 'alert.fiscal_outbox_stuck.help']);
   });
 
   it('every 05-1 §9 code (with its reason variants) and every 05-1 kind label is in en, and in ur or 05/urdu-todo.md', () => {
@@ -37,9 +36,9 @@ describe('[05 §8 Errors; §9] 05-1 error and kind strings (task 43a)', () => {
     }
   });
 
-  it('[05 v1.0.12 R-58] SERVICE_CHARGE_NOT_APPLIED has a text and an urdu-todo row', () => {
+  it('[05 v1.0.12 R-58] SERVICE_CHARGE_NOT_APPLIED has a text in both languages', () => {
     expect(EN['errors.SERVICE_CHARGE_NOT_APPLIED']).toBe('The service charge was already removed');
-    expect(listed.has('errors.SERVICE_CHARGE_NOT_APPLIED')).toBe(true);
+    expect(UR['errors.SERVICE_CHARGE_NOT_APPLIED']).toBe('سروس چارج پہلے ہی ہٹایا جا چکا ہے');
   });
 
   it('[brief §6.8] the English copy is the brief text', () => {

@@ -67,6 +67,9 @@ export function useBannerBand(band: RefObject<HTMLDivElement | null>, on = true)
     fit();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(el);
+    // ⚠️ QA P9-50: the page above it too. When the phone's tab bar grows after the first measure (its Urdu font arrives), the
+    // band moves up without a change of its own size, and the items stayed where it was: over the tab bar
+    if (el.parentElement !== null) ro?.observe(el.parentElement);
     window.addEventListener('resize', fit);
     return () => {
       ro?.disconnect();

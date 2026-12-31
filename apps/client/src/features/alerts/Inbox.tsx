@@ -251,7 +251,7 @@ export function Inbox({
       {offline}
       <section className="lcard">
         <div className="lcard__h">
-          <h2>{t('alerts.open')}</h2>
+          <h2>{t('alerts.open_head')}</h2>
           {!loading && <span className="cnt num cnt--hot">{s.open.length}</span>}
           <div className="end" />
         </div>

@@ -1,3 +1,5 @@
+import { piece } from '../../../i18n';
+import { seedName } from '../../../i18n/seed-names';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -308,7 +310,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
                   ? (x.refunded_by ?? []).map((r): [ReactNode, ReactNode] => [
                       t('billing.desk.refunded_row'),
                       <span key={`${x.return_id}:${r.mode_id}`} data-paid-refunded={r.mode_id}>
-                        {r.mode_name} · <span className="money" dir="ltr">{money(r.amount_minor)}</span>
+                        {seedName(r.mode_name)} · <span className="money" dir="ltr">{money(r.amount_minor)}</span>
                         {r.reference != null && r.reference !== '' && (
                           <small className="muted mono" dir="ltr">
                             {' · ' + r.reference}
@@ -394,13 +396,13 @@ const Notes = ({ minor }: { minor: number }) => (
   <div className="dk-give dk-u2-red">
     {dt('pay.notes')}{' '}
     {breakdown(majorOf(minor)).map(([v, c]) => (
-      <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
+      <Chip key={v}>{piece(`${c} × ${v.toLocaleString('en-US')}`)}</Chip>
     ))}
   </div>
 );
 
 /** UI string with no hand-off key (urdu-todo): the chip on a credit note's number */
-const CREDIT_NOTE = 'credit note';
+const creditNote = () => t('billing.print.kind.credit').toLowerCase();
 
 // ---- reopen
 const REOPEN: Array<[string, DeskKey]> = [
@@ -499,7 +501,7 @@ export function GiveBackPanel({ bill, newTotal, paid, refund, pick, clock, busy,
                 [
                   dt('done.invoice'),
                   <span key="c">
-                    <Mono>{r.credit_invoice_ref}</Mono> <Chip tone="warn">{CREDIT_NOTE}</Chip>
+                    <Mono>{r.credit_invoice_ref}</Mono> <Chip tone="warn">{creditNote()}</Chip>
                   </span>,
                 ],
                 ...(r.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={r.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
@@ -908,7 +910,7 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive, refund = 
               [
                 dt('done.invoice'),
                 <span key="c">
-                  <Mono>{ret.credit_invoice_ref}</Mono> <Chip tone="warn">{CREDIT_NOTE}</Chip>
+                  <Mono>{ret.credit_invoice_ref}</Mono> <Chip tone="warn">{creditNote()}</Chip>
                 </span>,
               ],
               ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),

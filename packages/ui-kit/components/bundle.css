@@ -1995,10 +1995,11 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
   .pos-stock__cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
   .pos-pcard.is-touched { background: var(--accent-tint); }
   .pos-pcard:focus { outline: none; }
-  .pos-pcard__count { display: flex; align-items: stretch; gap: var(--space-2); }
-  .pos-pcard__count > .pos-count { flex: 1; min-width: 0; }
-  .pos-pcard__count > .pos-count .pos-input { flex: 1; width: auto; min-width: 0; }
-  .pos-pcard__count > .pos-btn { flex: none; }
+  /* 08e P9-63: the count keeps the room of four digits; where Add (longer in Urdu) leaves less, Add stands under it */
+  .pos-pcard__count { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+  .pos-pcard__count > .pos-count { flex: 999 1 min-content; min-width: min-content; }
+  .pos-pcard__count > .pos-count .pos-input { flex: 1 0 0; width: 0; min-width: calc(4ch + .16em + 2 * var(--space-4) + 2px); }
+  .pos-pcard__count > .pos-btn { flex: 1 0 auto; }
   .pos-pcard__dish { padding-block-start: var(--space-1); border-block-start: 1px solid var(--line); }
   .pos-pcard__dish .pos-list__name strong { font-size: 16px; }
   .pos-pcard .pos-stock__left .pos-list__num, .pos-pcard .pos-stock__left > small { font: 500 15px/20px var(--font-sans); color: var(--ink-muted); }
@@ -2099,6 +2100,9 @@ progress.pos-progress::-moz-progress-bar { background: var(--accent); }
 .pos-settings { max-width: 820px; }
 .pos-settings .pos-switch { color: var(--ink); }
 .pos-settings__hours { max-width: 240px; }
+/* a long label (Urdu, a phone) takes a second line inside the card, never past its edge (QA P9-34) */
+.pos-settings__switches .pos-btn { max-width: 100%; white-space: normal; }
+@media (max-width: 480px) { .pos-settings__switches .pos-btn { padding-inline: var(--space-2); } }
 /* Change password (Password, PasswordForced): a 560 card, 20 px rhythm, Show 56 px tall. */
 .pos-pwcard { max-width: var(--content-max); display: flex; flex-direction: column; gap: var(--space-5); }
 .pos-pwshow { min-height: var(--touch-min); }

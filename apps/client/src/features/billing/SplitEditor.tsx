@@ -197,7 +197,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
     const label = (
       <>
         <span>{nameOf.get(ids[0]!) ?? key}</span>
-        <span className="q num">{fill(t('billing.split.unit_of'), { units: String(here.length), total: String(ids.length) })}</span>
+        <span className="q num num--line">{fill(t('billing.split.unit_of'), { units: String(here.length), total: String(ids.length) })}</span>
       </>
     );
     if (where === null) {

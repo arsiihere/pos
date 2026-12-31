@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE. Phases 8C and 9**, one common round on one build (8C: suppliers compared, money lying in stock, one thing ordered now, spec 15 v0.4 §3.7, O-38 to O-50; 9: tasks and forms, spec 17 v0.4). Tested commit: `d0e5f14e1` (build 8, QA clean; after it only this file changed). The PR and its full CI are the lead's. Pictures: `docs/design/08e/phase-8c/` 72 to 77, `docs/design/08e/phase-9/` 78 to 90. Prompts: `08e-prompt-fixer.md`, `08e-prompt-qa.md`. Phases 1 to 7, S-8, 8A and 8B are DONE and on `main` (8B: PR #756, `ffcbbe522`). Order into `main` (owner 2026-12-30): 02q (on `main` and in the tested build, with PR #759), then 8C and 9, then the rider app. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
+**State: READY FOR MERGE, the Urdu round. Tested commit: `c6ce5416a746c10af9ec08bb2784f61cc4be65e0` (build 17), QA CLEAN 2026-12-31.** Not repeated on 17 but passed on 16 (17 changed only the Live stock page): the delivery run, cancelling, discount and return, Activity log, Close the day, hub off and on, printer. Not tested by QA: the width 360 (the browser test holds it). Open on purpose, for the PR after this one: MAJOR P9-43, P9-44, P9-45, P9-48, P9-54, P9-55, P9-56, P9-57; MINOR P9-50 rest, P9-51, P9-59, P9-62. Phases 8C and 9 are DONE and on `main` (PR #761, `776b1a9b3`, 2026-12-30). After them, one more merge from this lane: Urdu for every staff text (owner 2026-12-30, by 12 January; `urdu-staff-texts.md`) with the small batch P9-29, P9-31, P9-33, P9-34, P9-35, P9-37, P9-38. No migration, no event, no right. **KIT READY, Urdu round, 2026-12-31: build 17 (this commit; before it 16, 15, 14, 13), after `bf72e7343`**, on QA's own data, no reset. The round: `08e-prompt-qa.md`, first part. Then the lead's PR lane → `main` with the full CI. Nothing runs in the restaurant yet; the trial (`08e-trial.md`) comes on the owner's word.
 
 | Phase | State |
 |---|---|
@@ -16,7 +16,8 @@ Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes 
 | S-8 the shortage on the owner's phone | spec 16 v0.2 READY; pictures 65 and 66 approved by the owner 2026-12-29; DONE, on `main` |
 | 8A orders to suppliers | spec 15 v0.3 READY after two review rounds; pictures 48 to 62 approved by the owner 2026-12-28; DONE, on `main` |
 | 8B goods against the order, petty cash joined | same spec, O-18 to O-37; pictures 56, 63, 64 approved 2026-12-29; DONE, on `main` (PR #756, `ffcbbe522`) |
-| 8C and 9 | built beside the QA of 8A and 8B; one common QA round on one build and one merge, after 8B (owner 2026-12-30). 8C is built (`claude/08e-compare-8c`); 9, forms any restaurant makes itself, has its pictures approved 2026-12-30 and is built (`claude/08e-lists-9`), all local tests green 2026-12-30: typecheck; hub 6,680 and the owner day and command pins after their two raises; domain and events 1,663; client; cloud 1,316; browser 08, 14, 15, 17 62; golden day 51 (one step failed once under load, the whole file passed on the second run). Joined with 8B and `main`, tested again 2026-12-30: READY FOR QA |
+| 8C and 9 | spec 15 v0.4 §3.7 and spec 17 v0.4; DONE, on `main` (PR #761, `776b1a9b3`, 2026-12-30) |
+| Urdu for every staff text | about 950 texts, built on `claude/08e-staff-urdu`; READY FOR QA with the small batch after 9 |
 | 10, 11 | only stories, spec, review and pictures; no code before the trial |
 
 ## Phases 8C and 9: for the common QA round
@@ -68,16 +69,53 @@ No bug marked "looks" was left open from 8A or 8B: all of P8B-01 to P8B-48 and 8
 | P9-22 | A, older pages (Manager tools at 390), MAJOR | CLOSED on build 5 | The report of a closed day and the Activity log could not be read on a phone. By layout only, at 760 px and below (the lead's ruling); the Urdu line height of the Manager tools cards up to 1000 px (the lead, 2026-12-30) |
 | P9-23 | A, 9 (C-26), looks | CLOSED on build 5 | Wrapped Urdu lines of "Close the day" ran into each other on a phone |
 | P9-24 | A, 8A (O-9, O-17), MAJOR | CLOSED on build 5 | A double tap on Print could make the order without a paper: the second tap fell on "Finished", and the print was sent only after the text had been read. It goes out with the hub's answer now, once, also when the page is left. A paper that did not print is said, by a toast on another page; no printer set up is no longer called "Sent to the printer" |
-| P9-25 | older page (05, My shift) | later, the Urdu task | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
+| P9-25 | older page (05, My shift) | built, READY-TO-RETEST in the Urdu round | Half English in the Urdu app. The lead: missing Urdu on older pages is a task of its own, right after 8C and 9 (`urdu-staff-texts.md`) |
 | P9-26 | A, 9 (C-9, t-51), looks | CLOSED on build 6 | A form that was changed and then deleted while it was filled still said "send again" above "no longer used" |
 | P9-27 | A, 9 (C-9, t-51), looks | CLOSED on build 7 | The same when nothing of the form was sent that day: the page said "There is no such form for this day" |
 | P9-28 | A, 8C (O-48), looks | CLOSED on build 8 | "One thing now": "Keep 20 pieces" counted, but the button did not look chosen |
-| P9-29 | older page (05, My shift at 390, English), looks | after 9, not built | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
+| P9-29 | older page (05, My shift at 390, English), looks | built after 9, CLOSED on build 10 | "Supplier: …" runs under its amount, and "Cash / 2 payments" under "amount shows after you count"; the amounts can be read and are right |
 | P9-30 | older page (05, Today so far), a wrong number | CLOSED on build 8 | "Petty cash · 1" stood there for two payments: the report's rows are a category and a kind, not payments. The lead's ruling: the amount alone, also for "Petty cash in". The money was right. After 9: the true count (an additive field in the report and in `ZReportIssued`, a version of 05) |
-| P9-31 | older page (01b, People), wording | after 9, not built | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
+| P9-31 | older page (01b, People), wording | built, READY-TO-RETEST: the box says "Nothing from the role" | The box "What Bilal can do" says "Nothing allowed yet" for a store keeper: the stock rights come from the tablet's Inventory screen (08 S1b-1), and the box counts only what the role gives |
 | P9-32 | A, 9 (C-26, picture 88), looks | CLOSED on build 8 | The line of the closing forms on "Close the day" was white with an amber mark; the whole line is amber now |
-| P9-33 | A, 9 (§8.1), wording | after 9, FIRST on the list | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. The fix and its test are ready in a local commit of the fixer, not in the build |
-| P9-34 | older page (owner app, Billing at 390, Urdu), looks | after 9, not built | The add button for bank / Raast stands about 2 px over the edge of its card |
+| P9-33 | A, 9 (§8.1), wording | built after 9, CLOSED on build 10 | Owner app: after a save, another form is opened and left with "Discard changes": the old "Saved" stands above the list again. The data is right. Now it ends when a form is opened |
+| P9-34 | older page (owner app, Billing at 390, Urdu), looks | built after 9, CLOSED on build 10 | The add button for bank / Raast stands about 2 px over the edge of its card |
+| P9-35 | older page (05, Petty cash of My shift at 390 and 800), a manager could not use it on a phone | CLOSED on build 11 | The form kept its desk width of 920 px in the bottom sheet, so the amount or a button stood off the screen. It is as wide as the screen now, two categories in a row on a phone, and its middle scrolls. The Cash desk's own form at 390 stays: a counter is never a phone (the lead) |
+| P9-36 | older page (05, My shift at 1280) | CLOSED, as the spec says | Petty cash 1,250.50 is written 1,251: 05 v1.0.54 R5-17, whole rupees on the desk's screens. The stored amount is right |
+| P9-37 | older page (hub admin, Food cost at 390; found by the lead), looks | CLOSED on build 11 | The date broke into three lines and stood over its card. The whole page had the fault (the printers' five columns on a phone): amounts on each other in "one day" too. Repaired for this page; Printers and Fiscal use the same columns and are not looked at |
+| P9-38 | older page (hub admin, Food cost) | CLOSED on build 12 | In Urdu the head of an opened day turned its date around (06-03-2027 for 2027-03-06), which can be read as another day; and at 800 the names of the totals stood in a column of 100 px. A failing check of both first (`hub-food-cost`) |
+| P9-39 | A, Urdu | MAJOR, build 14 | Activity log: "invoice credited" read as money given back; now "a credit note was made" |
+| P9-40 | A, Urdu | MAJOR, build 14 | "Wants to pay: card" and "Paid by card" had the same Urdu (QR ordering, switched off) |
+| P9-41 | A, Urdu | MAJOR, build 14 | A request's answer stood at the end of its card and was cut off, so a no looked like a yes; in Urdu the answer now comes first |
+| P9-42 | A, Urdu | MAJOR, build 14 | The discount card showed its two amounts in the wrong order; the same rule now for every line of words with numbers in it (`num--line`). The reason is the Urdu word the cashier tapped |
+| P9-43 | A, older than 08e, both languages | MAJOR, OPEN: own PR after the Urdu, waits for the owner's OK on the pictures | A bill above the buyer limit cannot be closed at the cash desk: it has no way to give the buyer's details. Build 14 only says the limit as an amount. The lead builds it. Does not hold up the Urdu round (lead) |
+| P9-44 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | "Not printed" lies on the counter's page, the Send button too, as long as the printer is off. Not the mouse (QA looked with the pointer away): `followCheckBill` shows it anew at every read, every 2 s. Say it once per check bill, and again only for a different state |
+| P9-45 | A, older than 08e, both languages | MAJOR, OPEN: PR after the Urdu, before the trial | The delivery board on a counter of 1280 px: "ready to go" is 14 px wide, as a kiosk always takes the 1920 layout. Below about 1,600 px take `dl--l`; look at 1568 x 711 too |
+| P9-46 | A, Urdu | MAJOR, build 14 | A delivery's "bring Rs 200" change read as "take Rs 200 back" |
+| P9-47 | A, Urdu, 08e's page | MAJOR, build 14 | Food cost: the figures stood away from their heads, so a sales amount was read as a menu cost |
+| P9-48 | A, older than 08e, both languages by the code | MAJOR, OPEN: PR after the Urdu, before the trial | Hub admin, Live stock at 800 x 1280: Add and the on/off switch are cut off. Look at it in English too |
+| P9-49 | A, Urdu | MAJOR, build 14 | The Cash difference request: counted and expected changed places on the manager's card; the same cause and repair as P9-42 |
+| P9-50 | A, Urdu | MINOR, build 15, the rest in build 16 | One entry for all looks: a count at the wrong dish, times and signs turned round, lines over each other or cut, English names left. Each count and its dish, each time and signed amount is one piece now (`piece`, `itemText`); Urdu-only line rules in `staff-02-additions.css`, measured on 64 screens; the names the system puts in at the start (Cash, Card, Supplies) read in Urdu, the owner's own as typed |
+| P9-51 | A, Urdu | MINOR, build 15, the rest in build 16 | One entry for all odd words: QA's better words in `ur.ts` and the desk's table; `void` is ووئڈ everywhere |
+| P9-52 | A, older, both languages | MINOR, build 15 | The Not received sheet of To verify was wider than a phone. Browser check first (`05-manager-qa26`, "QA P9-52") |
+| P9-53 | A, Urdu | MAJOR, build 15 | A rider's debt read with the words of what we owe. Now "ان کے ذمے"; test first |
+| P9-54 | A, older, both languages | MINOR, open: the small PR after the Urdu, with P9-44 | A pop-up alert makes room on the wrong side and the page jumps |
+| P9-55 | A, older, both languages | MINOR, open: the small PR after the Urdu | Delivery board on a phone: the row on top is wider than the screen |
+| P9-56 | A, older, both languages | MINOR, the lead, `claude/08e-desk-buyer` (after the Urdu) | The desk's "taken" line and the change stay after the payment is removed |
+| P9-57 | A, older, both languages | MAJOR, OPEN: the FIRST item of the small PR after the Urdu, before the trial (lead, 2026-12-31) | Two takeaways with the same token on one date share one card, at the counter and on the Pass. `root_order_id` on both hub answers, spec first (02b v1.0.75, 03b v1.0.54) |
+| P9-58 | A, Urdu | MAJOR, build 16 | A rider's paid-back debt read as still owed. Now "واجب رقم واپس ملی"; test first |
+| P9-59 | A, older, both languages | MINOR, open: the small PR after the Urdu | Activity log's Actions filter on a phone: its buttons are below the screen |
+| P9-60 | A, Urdu | MAJOR, build 16 | Day report: "2 bills · 2,990" read as 22,990. A value with a word in it is one piece now; the minus of a cash difference too |
+| P9-61 | A, older, both languages | MAJOR, build 16 | Cancel this table's order: of a dish with count 2 only one was taken off, the other stayed, cooking and billed. The sheet sent the first of the lines that the row stands for; now every one (04 §8). Test first, and a browser test on the hub (`05-manager-qa26`) |
+| P9-62 | A, older, both languages | MINOR, small PR after the merge | New order at the Store offers Parking, which that device's profile does not have: Next jumps to Inventory and no order starts |
+| P9-63 | A, older | MAJOR, build 17, closed | Live stock on a phone: in Urdu the longer Add button left the count 36 px, so 125 read as 12. The count keeps the room of four digits; where that does not fit beside Add, Add stands under it (Urdu at 390, both languages at 360; English at 390 as before). Test first (`02b-tk-d7`) |
+
+Build 17, 2026-12-31: P9-63 only, a layout rule of the kit's `bundle.css`, with a failing browser test first. Checks: typecheck; lint; the client's admin, forms and component tests 262; browser `02b-tk-d7`, tablet and kiosk, 12. No CI ran.
+
+Build 16, 2026-12-31: P9-58, P9-60, P9-61, the rest of P9-50 and P9-51. P9-58 and P9-61 with a failing test first. Also in it, tests only: the lead's two repairs of the desk's sign-in wait (`05-desk-qa19`, `05-desk-pc-close-blocked`), no assertion changed. Checks: typecheck; lint; the whole client suite 6,618; the ui-kit's 25; browser, one worker: the counter's desk files 101, tablet 61 (manager tools, delivery, tables, orders, takeaway, the Pass) and `05-manager-qa26` 7. Left for the small PR: on a phone the Pass's red strip shows few words, in English too; "1" with a plural noun on Live stock. After this build only a MAJOR goes into the lane (lead); QA's last round runs on the final build.
+
+Build 15, the Urdu round's small ones in one batch, 2026-12-31, with `main` in it (`08ec46bb6`, PR #762): P9-50 to P9-53. P9-52 and P9-53 with a failing test first. Checks: typecheck; lint; the whole client suite 6,610; the ui-kit's 25; browser, one worker as CI does: tablet 72 (manager tools, delivery, tables, orders, takeaway, the Pass), the desk 27 on the counter, Food cost 8. With two workers on one hub some files failed at sign-in (`02b-order`, `02a-tables`); with one worker they pass. Not measured for lines over each other: delivery's pages, the hub admin, the kitchen screen; QA looks there. The day and month in a head stay "21 Oct", as the approved pictures have it.
+
+Build 14, the Urdu round's MAJOR ones, 2026-12-31, with `main` in it (`ff350cb37`, PR #760, UP-1): failing tests first; typecheck; lint; the whole client suite 6,595; the hub's engine 338; browser: the desk 23 on the counter, delivery 4, Food cost 8. One of the desk's (`05-desk-qa19`, My shift at 390 in English) failed once in the common run, while QA's Chrome worked on the same server, and passed run again alone, unchanged; its cause was not found. Also in it, from the lead: three texts, and a large "Customer gave" stays in one line. P9-50 to P9-52 (looks, English left, odd words) are one batch, build 15.
 
 Checks: failing tests first (domain and cloud); typecheck; lint; 104 tests of purchase, stock money, ordering and the page. Open decisions: none, the next is D-13.
 
@@ -113,6 +151,10 @@ Build 2 (`1b4f332c7`, P9-02 to P9-05): failing tests first; typecheck; lint; the
 New migrations of 8C and 9: cloud `0046_keep_days`, `0047_forms`; the round changed none.
 
 **After 9, looks and wording, in this order:** P9-33 first (an old "Saved" comes back in the owner app; the fix and its test are ready, not in the build); P9-31 (the words are the lead's); P9-29; P9-34; and from P9-30 the true number of petty cash payments. P9-25 belongs to the Urdu task.
+
+**The batch "after 9", 2026-12-30, on the lane after PR #761 (`776b1a9b3`):** P9-33, P9-29, P9-34, the lead's word. Each had a failing test first: P9-33 a test of the page; P9-29 a browser check of My shift at 390 with long names and amounts (`05-desk-qa19`; the advance's row had the same fault and is repaired with it); P9-34 a new file of the owner app's audit (`billing-methods`). Checks: typecheck; lint; 6,588 tests of the ui-kit, `apps/client/test`, the owner app, billing and desk; the owner app's audit 296; `05-desk-qa19` and `05-desk-qa6*` on the kiosk 29. No text, no event, no migration changed; `ur.ts` is untouched. Not started: P9-31 and the petty cash count.
+
+**P9-35 and P9-37, 2026-12-31, before the Urdu push (the lead's word):** CSS only, failing checks first: P9-35 in `05-desk-qa19`, P9-37 in a new file of the audit (`hub-food-cost`, four sizes, both languages). Checks: typecheck; lint; 6,588 tests; the owner app's audit 304; `03b-admin`, `05-qa28-hub-admin`, `05-desk-qa19`, `05-desk-qa6-phone` on the kiosk 17, 4 skipped by their own rule.
 
 ## Phase 8B: DONE list
 
@@ -871,6 +913,7 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 
 ## Later (one line each, not now)
 
+- **MINOR, older (QA's question, lead 2026-12-31):** closing the day from the hub admin's Live stock does not ask about dishes still in the kitchen; the staff app's Close the day has a tick for them (05 v1.0.76 QA17-19). The hub's own refusals (open shifts, unbilled orders) hold on both.
 - Owner app: after a session that ended by itself, signing in again as the same person shows the branches as "…E9Q6" until a reload (PS8-02, old).
 - **Release step for 7A (the runbook, before any install):** the cloud first, then the hubs; after a hub's update save any change under People, and set "Never allow: Manage suppliers" only after that (01b §5.1c).
 - **01b, from QA of Phase 6:** when the owner answers prices for some minutes, "Branches and settings" says the hub has not taken the latest changes, though it took every one: the words should look at the age of the oldest change not taken.
@@ -886,3 +929,4 @@ None of D-1 to D-7 needs a hub change. The hub change of this phase is P1-32 alo
 - Seen by Chrome QA outside Inventory: owner app, Recipes list on a phone: "Version 1" lies over the dish name and price; Stock items list: the "A-item" tag looks like a box to type in; after a fresh sign-in the Dashboard names branches "...VEVJ"; hub admin, Food cost is blank when its sign-in has run out, until a reload.
 - Urdu to confirm: "کم از کم 1 کلو کم استعمال ہوا" has "کم" three times, right but slow to read.
 - Before the first owner who has only one branch: which rows of `GET …/stock-items/:id/inventory` (`prices`, `menu_cost`) that owner sees; today all of them (08a §12.4, QA P6-09).
+- Hub admin: the first page, Screens and phones, Signed in now and Locked are in English; their words are in the hub's own list (`apps/hub/src/lib/strings.ts`). Meant so for now (lead, 2026-12-31).

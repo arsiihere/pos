@@ -1,3 +1,4 @@
+import { seedName } from '../../../i18n/seed-names';
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
@@ -77,7 +78,10 @@ type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
 
 /** ⚠️ 05 v1.0.94 D7G-1: a held / kitchen list line — "4 × Naan", a weighed line "1.25 kg Fried Fish" (`itemText`) */
 type DayLine = { name: string; units: number; sale_unit?: string | null; quantity?: number | null };
-const lineText = (l: DayLine): string => itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null });
+/** QA P9-50 (Urdu round): a dish broke over two lines in an Urdu list and its count then stood at the next dish: a short
+ *  dish keeps its spaces unbreakable in Urdu, a long one may still wrap on a phone */
+const whole = (text: string): string => (text.startsWith('\u2068') && text.length <= 34 ? text.replaceAll(' ', '\u00a0') : text);
+const lineText = (l: DayLine): string => whole(itemText(l.name, { units: l.units, sale_unit: (l.sale_unit ?? null) as QtyLine['sale_unit'], quantity: l.quantity ?? null }));
 
 /**
  * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
@@ -398,8 +402,8 @@ export function DayClose(p: DayCloseProps) {
                 const zNo = v.from_business_date === undefined ? undefined : (check.verify_from ?? []).find((c) => c.business_date === v.from_business_date)?.z_no;
                 const text =
                   v.from_business_date === undefined
-                    ? fill(t('billing.day_close.verify_today'), { mode: v.mode_name, name: v.taken_by_name ?? '—' })
-                    : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: v.mode_name, name: v.taken_by_name ?? '—' });
+                    ? fill(t('billing.day_close.verify_today'), { mode: seedName(v.mode_name), name: v.taken_by_name ?? '—' })
+                    : fill(t('billing.day_close.verify_from'), { day: zNo !== undefined && today?.business_date === v.from_business_date ? reportLabel(zNo) : dayLabel(v.from_business_date), mode: seedName(v.mode_name), name: v.taken_by_name ?? '—' });
                 return (
                   <span key={v.payment_id} className="dk-x-contents" data-verify-row={v.payment_id} {...(v.from_business_date === undefined ? { 'data-verify-today': '' } : { 'data-verify-from': '' })}>
                     {text}
@@ -411,19 +415,19 @@ export function DayClose(p: DayCloseProps) {
             {verRows === null && (check.verify_from ?? []).map((c, i) => (
               <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
                 {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
-                {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: seedName(c.mode_name), name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}
             {verRows === null && (check.verify_today ?? []).map((c, i) => (
               <span key={`t${i}`} className="dk-x-contents" data-verify-today="">
-                {fill(t('billing.day_close.verify_today'), { mode: c.mode_name, name: c.name })}
+                {fill(t('billing.day_close.verify_today'), { mode: seedName(c.mode_name), name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}
             {(check.carried ?? []).map((c, i) => (
               <span key={i} className="dk-x-contents">
-                {fill(t('billing.day_close.carried'), { mode: c.mode_name, name: c.name })}
+                {fill(t('billing.day_close.carried'), { mode: seedName(c.mode_name), name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}
@@ -509,7 +513,9 @@ export function DayClose(p: DayCloseProps) {
                 {s.opened_at !== null && (
                   <>
                     {' · '}
-                    <DtText k="shell.ctx.shift" v={{ t: tm(s.opened_at) }} />
+                    <span>
+                      <DtText k="shell.ctx.shift" v={{ t: tm(s.opened_at) }} />
+                    </span>
                   </>
                 )}
                 {(mine ? p.exits.ownShift : p.exits.closeShift && id !== null) && (
@@ -581,7 +587,7 @@ export function DayClose(p: DayCloseProps) {
         <CardRow
           key={c.mode_id}
           id={c.mode_id}
-          name={c.name}
+          name={seedName(c.name)}
           pos={c.pos_total_minor}
           typed={c.typed_total_minor}
           // ⚠️ 12 v1.6 R3-28 note (owner ruling 2026-12-21 21:20): a method with card refunds today (or a refunds line

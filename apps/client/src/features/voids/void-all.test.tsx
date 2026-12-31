@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage, t } from '../../i18n';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { LineOrder } from '../staff/orders/view/LineActions';
+import { groupParts } from '../staff/orders/view/parts';
 import { CancelOrderSheet, cancelTargets, type CancelRound } from './CancelOrderSheet';
 import type { VoidPreview } from './contracts';
 import { ALLOWED, apiError, APPROVAL, dineIn, ok, preview, sline, voidShell, type CommandFn } from './test-fakes';
@@ -98,6 +99,29 @@ describe('04 §8 Cancel order (Void all)', () => {
     });
     expect(s.shell.toasts.current()).toEqual({ text: t('void.toast.cancelled'), sub: '1 removed · 3 voids waiting for approval' });
     expect(s.done()).toBe(1);
+  });
+
+  it('[QA P9-61] a dish with count 2 is two lines of one unit at the hub (02b §3.2 4a): the row the screens group is taken apart again, every one is asked for and removed or voided', async () => {
+    const part = (id: string, of: string, o: Parameters<typeof sline>[1]) => sline(id, { units: 1, live_units: 1, part_of: of, ...o });
+    const raw = [
+      part('T-1', 'T', { name: 'Chicken Tikka', stage: 'added', billed_minor: 65_000 }),
+      part('T-2', 'T', { name: 'Chicken Tikka', stage: 'added', billed_minor: 65_000 }),
+      part('K-1', 'K', { name: 'Chicken Karahi', stage: 'done' }),
+      part('K-2', 'K', { name: 'Chicken Karahi', stage: 'done' }),
+    ];
+    const grouped = groupParts(raw);
+    expect(grouped).toHaveLength(2);
+    const s = setup(dineIn(grouped), {
+      previews: () => [removeP('T-1'), removeP('T-2'), preview('K-1'), preview('K-2')],
+      command: async (type) => (type === 'RemoveItems' ? ok({ removed: [{ order_item_id: 'T-1', units: 1 }, { order_item_id: 'T-2', units: 1 }], cancelled: false }) : ok({ voided: [{ order_item_id: 'K-1', units: 1 }, { order_item_id: 'K-2', units: 1 }] })),
+    });
+    await flush();
+    expect(s.query.mock.calls[0]![0]).toBe('/queries/void-preview?order_id=O1&order_item_ids=T-1,T-2,K-1,K-2');
+    s.m.click(s.m.button(t('void.reason.customer_changed_mind'), s.dlg()));
+    s.m.click(s.primary());
+    await flush();
+    const sent = s.command.mock.calls.map((c) => (c[1] as { lines: Array<{ order_item_id: string }> }).lines.map((l) => l.order_item_id));
+    expect(sent).toEqual([['T-1', 'T-2'], ['K-1', 'K-2']]);
   });
 
   it('[04 #59 H6-8] a failed RemoveItems stops the flow: nothing voided, "… — nothing was cancelled", void-preview read again', async () => {

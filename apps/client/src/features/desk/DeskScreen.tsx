@@ -309,7 +309,7 @@ const closeErrText = (e: HubError, bill: DeskBill | null, split: DeskSplit | nul
       const n = d['total_minor'] ?? d['balance_minor'];
       // §3.5 (7) (02q QA P1-23): the bill got cheaper than its money — "Give back Rs 146 first", never "−Rs 146 still to take"
       if (e.code === 'BILL_BALANCE_DUE' && typeof n === 'number' && n < 0) reasons = fill(t('billing.blocks.refund_due'), { amount: money(-n) });
-      else reasons = fill(t(key), { name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? '') });
+      else reasons = fill(t(key), { name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? ''), threshold: typeof d['threshold_minor'] === 'number' ? money(d['threshold_minor']) : '' });
     }
   }
   return taken === null ? fill(t('errors.BILL_CLOSE_BLOCKED'), { reasons }) : fill(t('billing.desk.taken_blocked'), { amount: money(taken), reasons });
@@ -2721,7 +2721,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <div className="tk-banner tk-banner--danger">
         <Ico n="wifioff" />
         <span>
-          <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf ?? ''}</Tm> }} />
+          {asOf === null ? dt('shell.offline.banner_only') : <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf}</Tm> }} />}
         </span>
         <span className="dk-x-offdo">{dt('shell.offline.do')}</span>
       </div>

@@ -1,12 +1,15 @@
+import { piece } from '../../i18n';
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
 import { compReasonText } from '../staff/orders/actions/comp-reasons';
 import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
-import { t, type MessageKey } from '../../i18n';
+import { language, t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
+import { seedReasonKey } from '../desk/flows/Discount';
+import { dt } from '../desk/i18n';
 import { REASON_KEY } from '../voids/model';
 import { isSilent } from './sounds';
 import { fillLine } from './fill-line';
@@ -73,7 +76,7 @@ function withAddition(identifier: string | null, disposition: string | null | un
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
 
-const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name);
+const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? piece(`${l.quantity} × ${l.name}`) : l.name);
 
 function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
@@ -277,9 +280,12 @@ function resultText(a: Labelled, display: AlertLock, level: 'card' | 'lock'): st
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
   // ⚠️ 14 v0.3 P-24 (08e P7-28): a supplier's payment says whom it was for; signed in only, never on a lock line
-  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return `${supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)} · ${verdict}`;
-  return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
+  if (level === 'card' && a.card !== undefined && a.money?.supplier !== undefined) return inOrder([supplierRequestText(a.money.direction, a.money.supplier.name, d?.amount)], verdict).join(' · ');
+  return inOrder([head, bill, amount], verdict).filter((x): x is string => x !== null && x !== '').join(' · ');
 }
+
+/** QA P9-41: a card cuts the end of a long line, and in Urdu the verb stands last ("… نے رد کیا"): there the answer comes first */
+const inOrder = <T,>(about: T[], verdict: T): T[] => (language() === 'ur' ? [verdict, ...about] : [...about, verdict]);
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
 export function alertText(a: Labelled): string {
@@ -370,13 +376,18 @@ export function ownerDiscountLabel(code: string): string | undefined {
 
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
-  if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
+  if (card?.kind_label_key.startsWith('alert.discount.') === true) {
+    // QA P9-42: the word the cashier tapped, as in the Activity log (05 v1.0.96 DR-1: a renamed one as the owner wrote it)
+    const seed = seedReasonKey(reason, discountReasonLabels.get(reason));
+    return seed !== null ? dt(seed) : (discountReasonLabels.get(reason) ?? reason);
+  }
   // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'advance') return t('alert.petty_cash.reason.advance');
+  if (card?.kind_label_key.startsWith('alert.petty_') === true && reason === 'settle') return t('alert.petty_cash.reason.settle');
   // ⚠️ 14 v0.3 P-24: a supplier's payment carries its fixed category; nobody typed it as a reason
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === SUPPLIER_PAYMENT_CATEGORY) return null;
   const at = reason.indexOf(': ');
@@ -544,7 +555,9 @@ export function closedText(
       if (!approved && !rejected) return t('alerts.closed.closed');
       const name = c.by_name ?? null;
       if (name === null) return t(approved ? 'answer.done_approved' : 'answer.done_rejected');
-      const time = c.at === undefined ? '' : timeText(c.at, utcOffsetMs);
+      // P9-51: no time known, no word for it ("Hamza نے پر رد کیا")
+      if (c.at === undefined) return fill(t(approved ? 'alerts.result.approved_by' : 'alerts.result.rejected_by'), { name });
+      const time = timeText(c.at, utcOffsetMs);
       return fill(t(approved ? 'alerts.closed.approved' : 'alerts.closed.rejected'), { name, time }).trim();
     }
     case 'withdrawn':
@@ -647,7 +660,7 @@ export function answerErrorText(
  *  never a second "×" after it; any other name as 01d words it ("Naan ×2") */
 export function itemQty(item: string, quantity: number | undefined): string {
   if (quantity === undefined) return item;
-  return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
+  return /×\s*\d+\s*$/.test(item) ? piece(`${quantity} × ${item}`) : piece(`${item} ×${quantity}`);
 }
 
 /** "Seekh kebab ×2 · Naan ×4": the dishes of an alert */

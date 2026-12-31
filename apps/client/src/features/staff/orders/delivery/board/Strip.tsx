@@ -32,8 +32,8 @@ function StripBody() {
       <b>
         <Ico name="bag" /> {t('dl.strip.title')}
       </b>
-      <span className="num">{fill(t('dl.strip.ready'), { n: String(s.ready) })}</span>
-      {s.late > 0 && <span className="num dl-late">{fill(t('dl.strip.late'), { n: String(s.late) })}</span>}
+      <span className="num num--line">{fill(t('dl.strip.ready'), { n: String(s.ready) })}</span>
+      {s.late > 0 && <span className="num num--line dl-late">{fill(t('dl.strip.late'), { n: String(s.late) })}</span>}
       <span>
         {t('dl.strip.in')} <bdi>{s.free.length === 0 ? t('dl.strip.nobody') : s.free.join(', ')}</bdi>
       </span>

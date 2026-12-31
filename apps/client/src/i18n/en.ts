@@ -1720,7 +1720,7 @@ export const en = {
   'cando.count_allowed': '{n} allowed',
   'cando.count_approval': '{n} needs approval',
   'cando.count_never': '{n} never',
-  'cando.none': 'Nothing allowed yet',
+  'cando.none': 'Nothing from the role',
   'staff.add_short': 'Add',
   'staff.never_row_help': 'Never allowed, whatever the roles say',
   'staff.never_remove_short': 'Remove',
@@ -3793,6 +3793,7 @@ export const en = {
   'compit.cart_info': '{item} is in a new round for {table}. After Send you’ll be asked to comp it.',
   'compit.badge': 'Sent again · asks to comp',
   'alert.comp.card': 'Comp',
+  'alert.comp.name': 'Comp', // Close the day's "waiting for a manager"
   // as 02a Q-25: {requester}, the param 01d labels fill
   'alert.comp.lock': '{table} · Comp · {requester}',
   'alert.slip_warning.card': '{table} · Running late',
@@ -4782,12 +4783,18 @@ export const en = {
   'audit.out.undone': 'Undone',
   'audit.out.expired': 'Expired',
   'audit.out.remake': 'Remake',
+  'audit.out.verified': 'Checked',
   'audit.out.fix': 'Fix',
   'audit.out.manual': 'Removed here',
   'audit.out.owner_removed': 'Removed by owner',
   'audit.out.paused': 'Paused',
   'audit.out.resumed': 'Resumed',
   'audit.out.available': 'On',
+  'alerts.open_head': 'Open', // Urdu round, QA P9-50, P9-51
+  'test.to_this_device': 'this device', // Urdu round, QA P9-50, P9-51
+  'audit.out.full': 'Whole bill', // Urdu round, QA P9-50, P9-51
+  'audit.out.corrections': 'Corrections', // Urdu round, QA P9-50, P9-51
+  'alert.petty_cash.reason.settle': 'Advance settled', // Urdu round, QA P9-50, P9-51
   'audit.out.unavailable': 'Off',
   'audit.reason.customer_changed_mind': 'Customer changed mind',
   'audit.reason.wrong_qr_order': 'Wrong QR order',
@@ -6463,7 +6470,7 @@ export const en = {
   'v.late_chip': 'Late',
   'v.hurry': 'Hurry kitchen',
   'v.print_slip': 'Print slip',
-  'tr.title': 'Remove from token',
+  'tr.title': 'Remove from token {id}',
   'tr.can_remove': 'can be removed',
   'tr.void_mgr': 'Void needs a manager',
   'tr.void_ok': 'can be voided',
@@ -8537,7 +8544,7 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
  *  (and any text with Arabic script) is left as it is. */
 const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing', times: 'time' }; // ⚠️ 07 QA1 MINOR: + times ("1 time") // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
 // ⚠️ 07 QA1 Q07-24: Urdu nouns whose neighbouring words do not change with the count ("1 ادائیگیاں" → "1 ادائیگی").
-const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ' };
+const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ', افراد: 'فرد', لوگ: 'شخص' };
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0) return text;
   if (ARABIC_SCRIPT.test(text)) {
