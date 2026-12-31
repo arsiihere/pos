@@ -308,8 +308,9 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .tk-tendered > span { white-space: nowrap; }
 /* Close the day: the tail of a row's second line stays inside its box */
 .pu.staff[lang="ur"] .dk-check { padding-block: 6px 16px; }
-/* and the list scrolls, its rows keep their height: pressed to 58 px, both lines of a row crossed its border (QA P9-50) */
-.pu.staff[lang="ur"] .dk-mgr :is(.dk-check, .dk-sub, .dk-sub > div) { flex: none; }
+/* and the list scrolls, its rows keep their height: pressed to 58 px, both lines of a row crossed its border (QA P9-50),
+   in English too on a day with many rows (CI of #767) */
+.pu.staff .dk-mgr :is(.dk-check, .dk-sub, .dk-sub > div) { flex: none; }
 /* a bill's row at the desk: the lines keep their height, no chip lies on the line above */
 .pu.staff[lang="ur"] .dk-row__m > * { flex: none; }
 .pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; flex-wrap: wrap; } /* 08e QA P9-68: a long wait goes under the type, never over the amount */
