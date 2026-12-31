@@ -10,7 +10,7 @@ import { createTestHub, seedDirectory } from '../helpers/test-hub';
 describe('[03b #53, 03c #54] 03b / 03c alert kinds', () => {
   it('[03b #53, 03c #54] ready_to_serve, served_card, kds_offline, printer_problem are registered as specced', () => {
     for (const k of [READY_TO_SERVE, SERVED_CARD, KDS_OFFLINE, PRINTER_PROBLEM]) expect(kindOf(k.kind)).toBe(k);
-    expect(READY_TO_SERVE).toMatchObject({ kind: 'ready_to_serve', family: 'action', subject: 'order', closes_on: 'owner', lead_fallback: 'table_team', request: null }); // ⚠️ 01d v1.3.47 FB-2 (was false)
+    expect(READY_TO_SERVE).toMatchObject({ kind: 'ready_to_serve', family: 'action', subject: 'order', closes_on: 'owner', lead_fallback: 'table_team', for_card: true, request: null }); // ⚠️ 01d v1.3.51 FB-3: for_card; v1.3.47 FB-2 (was false)
     // ⚠️ 03b v1.0.16 §6.21 (02b-tk R8): + COUNTER (screen_devices gated by counter_screen) at 0, 1× and 2×; counter_card
     const COUNTER = { target: { kind: 'screen_devices', screen_from_value: 'counter_screen' }, set: 'recipient' };
     expect(READY_TO_SERVE.steps).toEqual([

@@ -195,6 +195,30 @@ export function billSummary(input: BillSummaryInput, mode_id: string | null): Bi
   };
 }
 
+/**
+ * ⚠️ 05 v1.0.113 TI-1 (02q M-4, QA P4-20, P3-14): with the tax inside the prices (G-24) the summary's rows add the tax and
+ * take it away again as "rounding". What a person reads: `adds`, the rows that make the total — the dishes, the discount,
+ * the service charge with its own tax (it comes on top, §3.5 (4)) and the true rounding — and `inside`, the tax that is
+ * in them. The desk and the guest's phone both show this. `cls` = the class of what is still to pay.
+ */
+export function taxInsideRows(
+  s: BillSummary,
+  splits: ReadonlyArray<{ state: 'open' | 'closed'; totals: Record<'cash' | 'digital' | 'as_paid', Pick<SummaryTotals, 'rounding_minor'>> }>,
+  cls: 'cash' | 'digital',
+  currency_exponent: number,
+): { adds: BillSummaryRow[]; inside: Array<Extract<BillSummaryRow, { kind: 'tax' }>> } {
+  const adds: BillSummaryRow[] = s.rows.filter((r) => r.kind !== 'tax' && r.kind !== 'rounding').map((r) => ({ ...r }));
+  let rest = s.total_minor - adds.reduce((n, r) => n + r.minor, 0);
+  const service = adds.find((r) => r.kind === 'service');
+  if (service !== undefined) {
+    const rounding = whole(splits.reduce((n, x) => n + x.totals[x.state === 'closed' ? 'as_paid' : cls].rounding_minor, 0), currency_exponent);
+    service.minor += rest - rounding;
+    rest = rounding;
+  }
+  if (rest !== 0) adds.push({ kind: 'rounding', minor: rest });
+  return { adds, inside: s.rows.filter((r) => r.kind === 'tax') };
+}
+
 /** The bill view's own figures (§6.1 `splits`, `returns`) — what `summarizeView` reads. */
 export interface SummaryViewLike {
   splits: ReadonlyArray<{

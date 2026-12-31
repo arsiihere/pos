@@ -2,12 +2,22 @@
 
 ## One token is one root order — v1.0.75
 
-⚠️ Changed by v1.0.75 (31 Dec 2026, branch `claude/08e-token-root`; bug fix, found by the QA of 08e as P9-57; the lead's go-ahead 2026-12-31). On v1.0.73 (v1.0.74 is on its own branch, `fix/small-4`). No migration, no event, no new statement. The Pass's side: 03b v1.0.54.
+⚠️ Changed by v1.0.75 (31 Dec 2026, branch `claude/08e-token-root`; bug fix, found by the QA of 08e as P9-57; the lead's go-ahead 2026-12-31). On v1.0.74 (its rows LF-8 – LF-10 are below). No migration, no event, no new statement. The Pass's side: 03b v1.0.54.
 
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | TR-1 | **A token's orders are its root order and that root's additions; its number and date alone never join two orders.** A day closed and started again on the **same date** begins again at Token 1 (v1.0.58, O12-QA22), so a carried Token 1 and a new Token 1 can be open together with one number and one date (they are two customers). `GET /queries/open-orders` gives each row **`root_order_id: string \| null`** (additive): the order whose token it is, itself or the root of an addition, read from `orders.bill_key` (which keeps it after the payment too); a delivery row its root; parking and dine-in null. The counter's rail, "From yesterday", token view, Add items, Pay and Hand over take a token's orders by it; an answer without it (an older hub) joins by date and number as before. An addition made today to a carried token stays on the carried one. The same join on the hub: the token slip (03c §3.11 trigger 1, §6.14) and the ready time of the kitchen ticket's token read the orders of the same root only. Was: joined by date and number, so the two shared one card: one bill's "Paid" hid the other's due, Add items went to the older customer, Hand over served both. **Wherever the counter names a carried token, its day stands beside the number** (QA P9-65): the rail, the token view, the order view opened from an alert, adding to it and its button, the pay panel's head, the word after Hand over, and the token slip (one line under the number, 03c v1.0.45 CD-1). Without a day the text is as before | §3.1, §6.16, §8; hub `orders/root-order.ts`, `orders/queries/open-orders.ts`, `print/slip-hook.ts`, `print/commands/print-takeaway-slip.ts`, `print/render/jobs.ts`; client `takeaway/queue-model.ts` | hub `queries.int.test.ts`, `slip-hook.int.test.ts`; client `queue-root.test.ts`; browser `03b-same-date-tokens.spec.ts` |
 | NO-1 | **New order offers only the kinds this device has a screen for** (QA P9-62): Takeaway with the Takeaway screen, Parking with the Parking screen, Delivery as before (12). On the Store tablet, whose profile has no Parking, the choice was there; the app went to another page and no order began, without a word. With none of the three the New order button on Tables is not there. | §8 Types; client `NewOrderSheet`, `StaffApp` | client `new-order.test.tsx` |
+
+## A dish always in view in the order; the takeaway card's badge — v1.0.74
+
+⚠️ Changed by v1.0.74 (31 Dec 2026, branch `fix/small-4`; bug fixes, found by the QA of 02q as S-7 and S-8; faults of before). On v1.0.73. Client only.
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| LF-8 | **The dine-in order shows at least one whole dish above its foot, at every size** (QA S-7), also while "Drinks first?" is asked: the empty room for alert cards over the panel is kept only if a dish still fits (01d v1.3.51 AR-1). Was: at 1280 × 800 in Urdu no dish was in view under an empty quarter of the screen | §8; client `alerts/Banner.tsx` | e2e `02b-small-fit.spec.ts` (1280 × 800, 1000 × 528, both languages) |
+| LF-9 | **The badge of a takeaway menu card lies inside the card** (QA S-8), at the end of its top row, whole, on no word and no icon; a weight ("12.25 kg") moves the name under the icon. Was: on the card's outer corner, cut at the list's edge, with a sideways scroll bar | §8; ui-kit `staff-02-additions.css` | e2e `02b-small-fit.spec.ts` (tablet both ways and the desk's size, both languages) |
+| LF-10 | **In "Sent" a deal shows the time of its latest part**, and the header reads that time too (DN-B93) (QA P4-18). A deal has no time of its own in the hub's answer; its parts have. "Now" only when no part has a time (all served from the zone). Was: the deal "Now" and "Food together at 11:42", while its food was due 11:57 | client `send/sent-times.ts`, `SendDialog.tsx` | client `sent-times.test.ts`, `sent-deal.test.tsx` |
 
 ## "Drinks first?" stands whole — v1.0.73
 

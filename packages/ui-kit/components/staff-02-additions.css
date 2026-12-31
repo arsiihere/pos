@@ -216,7 +216,16 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .mi .qty { white-space: nowrap; }
 .mi--h:not(.mi--tk) > .qty { left: auto; right: calc(100% - 116px); }
 [dir="rtl"] .mi--h:not(.mi--tk) > .qty { right: auto; left: calc(100% - 116px); }
-.mi--tk:has(> .qty--w) .tk-tile__top { padding-right: 78px; }
+
+/* ⚠️ 02b v1.0.74 LF-9 (QA S-8): the takeaway card's badge inside the card, at the end of its top row (it lay on the outer
+   corner and was cut at the list's edge). A weight is wide: the name goes under the icon, so neither is covered */
+.pu.staff .mi.mi--tk > .qty { top: 6px; right: 6px; left: auto; }
+.pu.staff [dir="rtl"] .mi.mi--tk > .qty { right: auto; left: 6px; }
+.pu.staff .mi--tk:has(> .qty) .tk-tile__top { padding-inline: 0 30px; }
+.pu.staff .mi--tk > .qty--w { font-size: 15px; }
+.pu.staff .mi--tk:has(> .qty--w) .tk-tile__top { flex-wrap: wrap; padding-inline: 0; }
+.pu.staff .mi--tk:has(> .qty--w) .tk-tile__top > .mi__name { flex: 1 0 100%; }
+.pu.staff .items--rush .mi--tk:has(> .qty--w) .tk-tile__top { padding-block-start: 30px; }
 
 /* Urdu round, QA P9-50: Nastaliq needs about twice its size from line to line; a title and the line under it, and the
    lines of one text, stood over each other, or were cut by their box. Urdu only: English keeps every size. */

@@ -5,6 +5,11 @@ export const TIMES = 1.2;
 export const MORE_MS = 30;
 export const allowed = (without: number): number => Math.max(without * TIMES, without + MORE_MS);
 
+/** how often the phones send the largest cart: as T-20 asks, or in the second run at the start, in the middle and at the end */
+export type Bigs = 'each minute' | 'three';
+/** how many of them may have been sent by `at` */
+export const bigsDue = (bigs: Bigs, at: number, forMs: number): number => (bigs === 'each minute' ? Infinity : [0, forMs / 2, forMs - 60_000].filter((t) => at >= t).length);
+
 export interface StaffNumbers {
   /** ms from the request to the answer, as the device waits */
   SubmitOrder: number[];
@@ -23,6 +28,8 @@ export interface HubNumbers {
   slow: Array<{ second: number; ms: number; writer_ms: number; wrote: string }>;
   /** the hub's writer busy with one largest cart */
   biggest_cart_ms: number[];
+  /** the dishes in the engine at that moment, with the served ones whose order has not left it yet */
+  dishes_held?: number;
 }
 export interface Half {
   staff: StaffNumbers;
@@ -37,6 +44,8 @@ export interface PhoneNumbers {
   scans: number;
   videos: number;
   big_sends: number;
+  /** null: as many as the carts allow */
+  wanted_bigs: number | null;
   cart: number[];
   quote: number[];
   send: number[];
@@ -101,6 +110,7 @@ export function judge(without: Half, withPhones: Half, phones: PhoneNumbers | nu
     part(phones.scans, 60, 'Scans with a first menu');
     part(phones.videos, 60, 'Videos loaded');
     if (phones.big_sends === 0) missing.push('The largest cart was never sent.');
+    else if (phones.wanted_bigs !== null && phones.big_sends < phones.wanted_bigs) missing.push(`The largest cart: ${phones.big_sends} of ${phones.wanted_bigs}.`);
     const calls = phones.cart.length + phones.quote.length + phones.send.length;
     if (sum(phones.broken) > calls * 0.01) missing.push(`Phones got no answer ${sum(phones.broken)} times.`);
   }

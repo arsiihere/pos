@@ -2,7 +2,7 @@
 
 ## The buyer's details at the Cash desk: skippable, the amount a setting — v1.0.114
 
-**v1.0.114 — READY (2026-12-31, owner; from QA's P9-43).** On v1.0.110 (111 and 112 are the rider lane's, 113 table QR's, on their own branches). Was: on a bill above the tax rule's amount the Cash desk took the money, and then the hub refused the close (`BUYER_ID_REQUIRED`), and the desk had no form for the details. Pictures: `docs/design/08e/desk-buyer/` (106 to 109, owner "Ok" 2026-12-31). No new command, event, permission or error code.
+**v1.0.114 — READY (2026-12-31, owner; from QA's P9-43).** On v1.0.113 (its section, TI-1, is below; 111 and 112 are the rider lane's, on its own branch). Was: on a bill above the tax rule's amount the Cash desk took the money, and then the hub refused the close (`BUYER_ID_REQUIRED`), and the desk had no form for the details. Pictures: `docs/design/08e/desk-buyer/` (106 to 109, owner "Ok" 2026-12-31). No new command, event, permission or error code.
 
 | Row | Rule | Tests |
 |---|---|---|
@@ -12,6 +12,14 @@
 | **BD-4** | **Words.** Nothing on these pages says that the details are a must: "Bill above {amount}. Not required.", "Buyer details skipped". Urdu says "گاہک", not "خریدار". | the text tests |
 | **PC-2 note** (QA P9-56) | **"{amount} is taken" and "Give change" belong to their payment.** When that payment is removed, on this counter, by a manager or elsewhere, both go with it; a change whose own payment is still on the bill stays. Else a cashier could hand out change for a payment that is not there. | desk: removed here and elsewhere |
 | **TR-1** (QA P9-57; 02b v1.0.75 TR-1) | **A bill's label names the date of a token or a delivery carried over a day close, also onto the same date.** A day started again on the same date begins at #1 and D1 again; two open bills both called "#1" are how the wrong customer pays. The date is left out only for one of the open day's date whose root order was placed since that day began (`billing_day.opened_at`); an addition made today to a carried token is the carried one. Where: the desk's list, the bill, To verify, the money flags, the give-backs, today's bills, the bill found by its code, the check bill's and the delivery bill's type line, a request's identifier (void, free item, discount, buyer details, blacklisted caller), the Activity log and the caller's open deliveries. **Enter in the desk's search opens no bill when two or more open bills in the shown tab have that number** (today's and a carried one, or two carried ones; D numbers the same way); they stand first in the list, each with its day (QA P9-66). The number with its day, as the list shows it ("3 · 7 Mar"), opens that one. Every other label stays as it was. Read in the statements that are there; no new field on the wire, no event, no migration; a label stored in an event stays. | hub `carried-token-label.int`; client `model-qa6` |
+
+## Tax inside the prices on the desk's bill — v1.0.113
+
+⚠️ Changed by v1.0.113 (31 Dec 2026, branch `fix/small-4`; bug fix, found by the QA of 02q as P3-14 and M-1). On v1.0.110; v1.0.111 and v1.0.112 are the rider lane's, on its own branch. Display only: no amount that is charged, stored or printed changes, no new command, event, error code or field.
+
+| Row | Rule | Tests |
+|---|---|---|
+| **TI-1** | **With the tax inside the prices (G-24) the desk's bill does not add the tax and take it away as "Rounding".** The rows that add up to the total are the dishes, the discount, the service charge with its own tax ("Service charge 10% with its tax"; that tax comes on top, §3.5 (4)) and the true rounding. The tax stands under them as a remark, "Sales tax · cash 16%, already in the prices". One function for the desk and the guest's phone (02q M-4): domain `taxInsideRows`, over the hub's summary (QA5-3), which is unchanged. Was: "Sales tax Rs 462 · Rounding −Rs 412". With the tax added to the prices nothing changes | domain `summary.test.ts`; client `BillCol-tax-inside.test.tsx`; hub `guest/quote.int.test.ts` |
 
 ## A void asked while the cashier is taking the money — v1.0.110
 

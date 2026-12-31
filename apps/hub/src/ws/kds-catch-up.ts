@@ -129,16 +129,19 @@ export function heldOverDay(state: EngineState, had: ReadonlySet<string>, append
   });
 }
 
-/** The lines a station shows or will show: Now and every planned (unfired) line, in memory. */
-function stationLineIds(state: EngineState, station_id: string): Set<string> {
-  const ids = new Set<string>();
+/** Per station, the lines it shows or will show: Now and every planned (unfired) line, in memory; one pass (03a HD-2). */
+export function shownLineIds(state: EngineState): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
   for (const id in state.lines) {
     const l = state.lines[id]!;
+    if (l.stage !== 'added' && l.stage !== 'cooking') continue;
     // ⚠️ 03b v1.0.26 KQ2-1 (QA2 D2-3): a held order's lines reach no KDS / Pass frame until sent (or fired by Paid)
     if (state.orders[l.order_id]?.held === true) continue;
-    if (l.station_id === station_id && (l.stage === 'added' || l.stage === 'cooking')) ids.add(id);
+    const ids = out.get(l.station_id);
+    if (ids === undefined) out.set(l.station_id, new Set([id]));
+    else ids.add(id);
   }
-  return ids;
+  return out;
 }
 
 export function kdsStationPart(deps: Pick<HubDeps, 'clock'>, onBuilt?: (sessionId: string, ids: readonly string[]) => void): CatchUpPart {
@@ -186,13 +189,12 @@ export function registerKdsCatchUp(app: FastifyInstance, deps: HubDeps): void {
     // Q-47: the orders of the seatings a table event of this commit touched (1 statement, only with such an event).
     const moved = tableMovedOrderIds(deps.db, appended);
 
-    const byStation = new Map<string, Set<string>>();
+    const byStation = shownLineIds(state); // ⚠️ 03a HD-2: was one pass for each station with a screen
     const missing = new Map<string, string[]>(); // sessionId → ids to send
     const all = new Set<string>();
     for (const s of sessions) {
       const station_id = s.stationId!;
-      let shown = byStation.get(station_id);
-      if (shown === undefined) byStation.set(station_id, (shown = stationLineIds(state, station_id)));
+      const shown = byStation.get(station_id) ?? new Set<string>();
       const had = given.get(s.sessionId) ?? new Set<string>();
       // Keep only what the station still shows, so the memory stays bounded by the engine's lines.
       for (const id of had) if (!shown.has(id)) had.delete(id);

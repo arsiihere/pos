@@ -38,18 +38,18 @@ interface Party {
 
 export class Staff {
   private n: StaffNumbers = { SubmitOrder: [], CloseSplit: [], other: [], errors: {} };
-  private readonly next = rng(7);
+  protected readonly next = rng(7);
   private readonly free = [...STAFF_TABLES];
   private readonly parties: Party[] = [];
-  private stopped = false;
-  private running: Array<Promise<void>> = [];
+  protected stopped = false;
+  protected running: Array<Promise<void>> = [];
   private readonly toServe = new Map<string, string[]>();
   private turn = 0;
 
   constructor(
     private readonly port: number,
-    private readonly logins: Logins,
-    private readonly orders_an_hour: number,
+    protected readonly logins: Logins,
+    protected readonly orders_an_hour: number,
   ) {}
 
   take(): StaffNumbers {
@@ -59,7 +59,7 @@ export class Staff {
   }
 
   /** null = refused, and counted */
-  private async run(who: Login, command_type: string, payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  protected async run(who: Login, command_type: string, payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const n = this.n;
     const at = now();
     try {
@@ -72,7 +72,7 @@ export class Staff {
     }
     return null;
   }
-  private async read<T>(who: Login, path: string): Promise<T | null> {
+  protected async read<T>(who: Login, path: string): Promise<T | null> {
     const n = this.n;
     try {
       const r = await call(this.port, who, 'GET', `/queries/${path}`);
@@ -85,7 +85,7 @@ export class Staff {
   }
 
   /** an open screen: its socket, and what it reads again (at most once a second) when something changed */
-  private screen(who: Login, frame: (f: { type: string } & Record<string, unknown>) => void, again?: string): Promise<void> {
+  protected screen(who: Login, frame: (f: { type: string } & Record<string, unknown>) => void, again?: string): Promise<void> {
     return new Promise((ok, no) => {
       const ws = new WebSocket(`ws://127.0.0.1:${this.port}/ws`);
       let due = false;
@@ -108,7 +108,7 @@ export class Staff {
     });
   }
 
-  private async station(who: Login & { station_id: string }): Promise<void> {
+  protected async station(who: Login & { station_id: string }): Promise<void> {
     const seen = new Map<string, 'new' | 'started' | 'done'>();
     const lines: Array<{ order_item_id: string; order_id: string }> = [];
     await this.screen(who, (f) => {
@@ -175,26 +175,33 @@ export class Staff {
     if ((await this.run(this.logins.waiters[0]!, 'CleanTable', { table_id: p.table_id, seating_id: p.seating_id, unserved_ok: true })) !== null) this.free.push(p.table_id);
   }
 
-  /** the day, the drawer, the screens, 18 tables that eat already; then the pace goes on until `stop` */
-  async start(): Promise<void> {
+  /** the day, the drawer and the open screens */
+  protected async open(): Promise<void> {
     const { waiters, cashier, pass, stations } = this.logins;
     if ((await this.run(cashier, 'OpenBusinessDay', {})) === null || (await this.run(cashier, 'OpenShift', { float_minor: 500_000, as_drawer: true })) === null) throw new Error(`the day could not be opened: ${JSON.stringify(this.n.errors)}`);
     const quiet = (): void => undefined;
     await Promise.all([...waiters.map((w, i) => this.screen(w, quiet, `table-map?floor_id=F${(i % 4) + 1}`)), this.screen(cashier, quiet, 'open-bills'), this.screen(pass, quiet), ...stations.map((s) => this.station(s))]);
+  }
+
+  /** `f` every `gap` ms until `stop`, the first time after `first` ms */
+  protected async pace(gap: number, first: number, f: () => Promise<void>): Promise<void> {
+    const from = now() + first;
+    for (let i = 0; !this.stopped; i += 1) {
+      while (!this.stopped && now() < from + i * gap) await sleep(Math.min(250, Math.max(1, from + i * gap - now())));
+      if (!this.stopped) await f();
+    }
+  }
+
+  /** 18 tables that eat already; then the pace goes on until `stop` */
+  async start(): Promise<void> {
+    await this.open();
     this.running.push(this.serve());
     for (let i = 0; i < 18; i += 1) {
       await this.order();
       await sleep(250);
     }
     const gap = 3_600_000 / this.orders_an_hour;
-    const pace = async (first: number, f: () => Promise<void>): Promise<void> => {
-      const from = now() + first;
-      for (let i = 0; !this.stopped; i += 1) {
-        while (!this.stopped && now() < from + i * gap) await sleep(Math.min(250, Math.max(1, from + i * gap - now())));
-        if (!this.stopped) await f();
-      }
-    };
-    this.running.push(pace(0, () => this.order()), pace(gap / 2, () => this.bill()));
+    this.running.push(this.pace(gap, 0, () => this.order()), this.pace(gap, gap / 2, () => this.bill()));
   }
 
   async stop(): Promise<void> {
