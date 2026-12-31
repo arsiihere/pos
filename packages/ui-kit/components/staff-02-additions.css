@@ -312,3 +312,16 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
    dark on red and white on white */
 .tk-drawer--phone .tk-drawer__h .tk-tv__who small { color: inherit; }
 .tk-drawer--phone .tk-drawer__h .tk-x { color: var(--ink); }
+/* 08e QA P9-50: a device with four screens or more, held upright: the red head is two rows, the name and the buttons, then
+   the tabs. In one row the tabs squeezed the table's or the page's name to a letter a line and the head grew to 277 px */
+@media (max-width: 1000px) and (orientation: portrait) {
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) { flex-wrap: wrap; align-content: center; height: 142px; min-height: 142px; padding-block: 8px; row-gap: 6px; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > :is(.tk-ctx, .brand) { flex: 1 1 0; min-width: 0; height: 60px; overflow: hidden; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div > :is(b, small) { grid-column: 1; grid-row: auto; justify-self: start; max-width: 100%; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div:not(:has(> small)) > b { grid-row: 1 / span 2; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tk-ctx > div > :not(b):not(small) { grid-column: 2; grid-row: 1 / span 2; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tabs-top { order: 3; flex: 1 0 100%; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pu.staff:not(.phone) .top:has(.tabs-top > :nth-child(4)) > .tabs-top > .btn { flex: 1 0 auto; justify-content: center; }
+  .pu.staff:not(.phone):has(.tabs-top > :nth-child(4)) .abns--wide { top: 222px; }
+}
