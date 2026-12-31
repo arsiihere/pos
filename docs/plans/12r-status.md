@@ -33,6 +33,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - From QA R-93, the same on `main` (`ShiftScreen.tsx` b5-blind): closing or handing over a shift on a phone in Urdu, the hint "count first" and the hand-over note have no Urdu line height, so their lines lie on each other. **05 lane**.
 - From QA R-94, the same on `main` (`.tok-carry`, 13px/1.2): in Urdu the two lines of "Carried, 31 Dec" under an order's number lie on each other. **12 lane**.
 - From QA R-96, the same lines on `main` (`RiderSettle.tsx`, a bare label right above its box): in Urdu the settle window's "Why short?" and "Amount (Rs)" lose their lowest letters; QA saw the same in the windows for a new address and for the delivery charge. **12 lane**.
+- From QA R-98, the same on `main` (`audit/labels.ts`, `ANY_REASON_PREFIXES` has no `ds.r.`): in the activity log the request for a rider's short shows the raw code ("lost") as its reason. **07 lane**.
 - The delivery board on a window under about 1,500 wide: its columns are fixed (360, rest, 900), so "Ready to go" is very narrow. The counters are 1,920. **12 lane**, seen while mending R-21.
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
