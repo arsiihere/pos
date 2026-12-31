@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, with the fixer. The rush without phones is measured (below). `main` `08ec46bb6` is merged into `fix/engine-held-dishes`; its checks run, then the kit is built for QA's one short round.**
+**State: KIT READY, with QA since 06:36, 31 Dec: one short round on `077d30f1e` (`fix/engine-held-dishes` with `main` `08ec46bb6` in it). Typecheck clean, lint 0 errors, the kitchen's and the writer's 309 tests passed after the merge. The rush without phones is measured (below).**
 
 | Phase | State |
 |---|---|
