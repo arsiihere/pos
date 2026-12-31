@@ -322,10 +322,11 @@ async function main(): Promise<void> {
         await Promise.race([sleep(minutes === 2 ? 20_000 : 60_000), staff.failed, hub.failed]);
 
         const half = async (during: Promise<unknown>): Promise<Half> => {
-          await Promise.all([hub.ask('reset'), staff.ask('read')]);
+          const [{ long: before }] = await Promise.all([hub.ask<HubNumbers>('reset'), staff.ask('read')]);
           await Promise.race([during, staff.failed, hub.failed, phonesFailed]);
-          const [h, s] = await Promise.all([hub.ask<HubNumbers>('read'), staff.ask<StaffNumbers>('read')]);
-          return { hub: h, staff: s };
+          // reset, not read: what comes after this half is counted from here on
+          const [h, s] = await Promise.all([hub.ask<HubNumbers>('reset'), staff.ask<StaffNumbers>('read')]);
+          return { hub: h, staff: s, before };
         };
         say(`Part 1 of 2: ${minutes} minutes without phones ...`);
         const without = await half(sleep(minutes * 60_000));
