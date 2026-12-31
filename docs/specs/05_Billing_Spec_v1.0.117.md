@@ -2,12 +2,13 @@
 
 ## Three old faults of the counter, found by the rider QA — v1.0.117
 
-**v1.0.117 — READY (2026-12-31, owner: "one small PR, only these three").** On v1.0.114 (its section is below; 115 and 116 are the rider lane's). Findings R-85, R-99, R-90. No new command, event, permission, error code or migration.
+**v1.0.117 — READY (2026-12-31, owner: "one small PR, only these three"; SB-1 by the owner's rule for a new bug, a wrong amount).** On v1.0.114 (its section is below; 115 and 116 are the rider lane's). Findings R-85, R-99, R-90; and P9-82 from the 08e QA. No new command, event, permission, error code or migration.
 
 | Row | Rule | Tests |
 |---|---|---|
 | **CT-1** (R-85; DB-28, QA19-31) | **A slip total answers for the card money it was typed against.** When the POS total of a card method changed after its total was typed (a payment, a refund, a removed payment) and the typed total is not right for the new one, the method is asked again: Close the day is refused with `card_settlement_missing` as if nothing were typed, the row "Card totals" is red, the method's line names the difference (Short / Extra) and says that the total has changed. The typed figure stays in its field; a new total, or the same one with a reason, answers it. A difference explained before stays accepted while the money does not change. `GET /queries/card-settlement`: `changed_since_typed: true` on such a row only (additive). Statements unchanged. | hub: typed, more card money, refused, typed again, closed; page: red, difference, the same total with a reason |
 | **RL-1** (R-99; QA5-11, QA26-10) | **At 1280 × 800 "To pay" shows bills.** With no request of this counter waiting, "Your requests waiting" is one line; in a window up to 820 px high the rail's fixed parts give a little room, every target stays 56 px. The rows, the takings and the dock do not move when a request comes or goes: only the list's end does. The bill column's own line (drawer above its limit, no hub) keeps a readable width, its button goes under it. | browser at 1280 × 800, English and Urdu: whole bills in the list, the line in at most three lines |
+| **SB-1** (08e QA P9-82; BD-6) | **The send bar on a phone shows the whole amount, and the right one.** Under a new delivery the bar showed the items without the delivery charge and the tax, and in Urdu at 390 cut its last digit ("Rs 89" for Rs 890). It shows the cart's total due; when the amount and the buttons do not fit one line, the button to press takes the next. Holds for every order on a phone. | browser at 800 and 390, English and Urdu, four to six figures |
 | **R-90** (02b v1.0.75 TR-1) | Two Token 1s of one date are two customers; "Hand over all" gives the food of the open one. TR-1 repaired it (QA P9-57); a test for the button itself. | browser, both ready |
 
 # On v1.0.114

@@ -57,6 +57,26 @@ for (const lang of LANGS)
           await page.locator('input[name="delivery_phone"]').fill(phone);
           await expect(page.locator('[data-pay-first]')).toBeVisible();
           await page.locator('label.tk-opt', { hasText: 'Plot 4' }).getByRole('radio').check();
+          // ⚠️ 08e QA P9-82: the bar under a new delivery on a phone: "Rs 89" stood there for Rs 890
+          if (size.width <= 1000) {
+            const bar = await page.locator('.sbar').evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              return [...el.querySelectorAll('.sbar__t b')].map((x) => {
+                const r = document.createRange();
+                r.selectNodeContents(x);
+                const t = r.getBoundingClientRect();
+                const outside = (p: Element): boolean => {
+                  const b = p.getBoundingClientRect();
+                  return (getComputedStyle(p).overflowX !== 'visible' && (t.left < b.left - 1 || t.right > b.right + 1)) || (p !== el && p.parentElement !== null && outside(p.parentElement));
+                };
+                const covered = [t.left + 2, t.right - 2].some((px) => { const h = document.elementFromPoint(px, t.top + t.height / 2); return h === null || !(x.contains(h) || h.contains(x)); });
+                return { text: x.textContent, cut: outside(x) || covered || t.left < box.left || t.right > box.right };
+              });
+            });
+            await page.screenshot({ path: test.info().outputPath(`dl-bar-${lang}-${size.width}-${b.naan}.png`) });
+            expect(bar.map((x) => x.text), 'the whole amount, the way with it').toEqual([`Rs ${b.bill}`]);
+            expect(bar.filter((x) => x.cut), `the bar ${b.bill}`).toEqual([]);
+          }
           if (size.width > 1000) await page.keyboard.press('F8');
           else await page.locator('.sbar .btn--primary').click();
           const pay = page.locator('.tk-paypanel');
