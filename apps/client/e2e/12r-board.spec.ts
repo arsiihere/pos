@@ -101,10 +101,13 @@ for (const lang of LANGS) {
         }
       }
       for (const x of await page.getByRole('tab').all()) expect(await x.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && el.clientHeight >= 48), 'the tab’s word is whole').toBe(true);
-      // the top bar: nothing over another; who has the alerts stands in the person menu
+      // the top bar: nothing over another; with four tabs or more its name stands in a row above them (08e QA P9-50); who has the
+      // alerts stands in the person menu
       await page.setViewportSize({ width: 800, height: 1280 });
       const [mark, first] = [(await page.locator('.top .tk-ctx').boundingBox())!, (await page.locator('.tabs-top a').first().boundingBox())!];
-      expect(mark.x + mark.width <= first.x + 1 || first.x + first.width <= mark.x + 1, 'the mark and the first tab').toBe(true);
+      const rows = (await page.locator('.tabs-top > *').count()) >= 4;
+      expect(rows ? mark.y + mark.height <= first.y + 1 : mark.x + mark.width <= first.x + 1 || first.x + first.width <= mark.x + 1, 'the mark and the first tab').toBe(true);
+      if (rows) expect(await page.locator('.top .tk-ctx b').first().evaluate((el) => el.clientWidth >= 20 && el.scrollWidth <= el.clientWidth + 1), 'the name is whole').toBe(true);
       expect(await page.locator('.top .tk-ctx').evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.getClientRects().length > 0 && c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length)).toBe(0);
       // …in words that can be read on the menu's light ground
       await page.locator('.top .me').click();
