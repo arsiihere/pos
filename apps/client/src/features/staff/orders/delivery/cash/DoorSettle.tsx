@@ -93,6 +93,7 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
   door_number: 'errors.PAYMENT_REFERENCE_INVALID',
   doors: 'ds.need.doors',
   took_cash: 'ds.need.took_cash',
+  door_amount: 'ds.need.door_amount',
   door_low: 'ds.need.door_low',
   extra: 'ds.need.extra',
 };
@@ -339,12 +340,14 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
 
   const answer = (order_id: string, a: StopAnswer) => setTaps((x) => ({ ...x, stops: { ...x.stops, [order_id]: a } }));
   /** S-12 / DP-9: paid at the door, typed by hand (no payment is recorded) */
-  const door = (order_id: string, patch: Partial<Pick<DoorTick, 'mode_id' | 'reference' | 'seen_minor'>> | null) => {
+  const door = (order_id: string, patch: Partial<Pick<DoorTick, 'mode_id' | 'reference' | 'seen_minor' | 'filled_minor'>> | null) => {
     setErr(null); // ⚠️ 12r QA R-26 (1): what was refused is not what stands there now
     setTaps((x) => {
       const { [order_id]: was, ...rest } = x.door_paid;
       if (patch === null) return { ...x, door_paid: rest };
-      return { ...x, door_paid: { ...rest, [order_id]: { ...(was ?? { mode_id: '', reference: '' }), ...patch } } };
+      const { filled_minor, ...kept } = was ?? { mode_id: '', reference: '' };
+      // QA R-84: an amount she types is hers from then on
+      return { ...x, door_paid: { ...rest, [order_id]: { ...kept, ...(filled_minor === undefined || patch.seen_minor !== undefined ? {} : { filled_minor }), ...patch } } };
     });
   };
   /** 12r DP-5: her answer on the order's door payments; `again` = none */
@@ -531,7 +534,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
                       {!d.paid && asked === undefined && d.door_payments.length === 0 && dm.length > 0 && (
                         <span className="bchips" role="group" aria-label={t('ds.paid_other')}>
                           {dm.map((id) => (
-                            <button key={id} type="button" className={`bchip${paidAt?.mode_id === id ? ' is-sel' : ''}`} data-settle-door-mode={id} aria-pressed={paidAt?.mode_id === id} onClick={() => door(d.order_id, paidAt?.mode_id === id ? null : { mode_id: id, seen_minor: doorDue(d, id) ?? 0 })}>
+                            <button key={id} type="button" className={`bchip${paidAt?.mode_id === id ? ' is-sel' : ''}`} data-settle-door-mode={id} aria-pressed={paidAt?.mode_id === id} onClick={() => door(d.order_id, paidAt?.mode_id === id ? null : { mode_id: id, seen_minor: doorDue(d, id) ?? 0, filled_minor: doorDue(d, id) ?? 0 })}>
                               {modeName(id)}
                             </button>
                           ))}
@@ -546,7 +549,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
                       {paidAt !== undefined && (
                         <span className="tk-field">
                           <label>{t('ds.chk.amount')}</label>
-                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" {...selectsAll} value={String((paidAt.seen_minor ?? 0) / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
+                          <input dir="ltr" inputMode="numeric" maxLength={7} data-settle-door-seen="" {...selectsAll} value={(paidAt.seen_minor ?? 0) === 0 ? '' : String(paidAt.seen_minor! / minorOf(1))} onChange={(e) => door(d.order_id, { seen_minor: minorOf(Number(e.currentTarget.value.replace(/[^0-9]/g, ''))) })} />
                         </span>
                       )}
                       {paidAt !== undefined && <MoreThanOrder seen_minor={paidAt.seen_minor ?? 0} price_minor={doorDue(d, paidAt.mode_id)} />}

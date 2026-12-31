@@ -26,6 +26,8 @@ export interface DoorTick {
   reference: string;
   door_payment_id?: string;
   seen_minor?: number;
+  /** ⚠️ 12r QA R-84: the amount the screen filled in by itself; she typed none. Never sent */
+  filled_minor?: number;
   rider_took_cash?: false;
 }
 
@@ -77,7 +79,11 @@ export function asksOf(d: RiderCashDelivery): DoorAsk[] {
 export function tickOf(d: RiderCashDelivery, taps: SettleTaps): DoorTick | null {
   const x = taps.door_paid[d.order_id];
   if (x === undefined || d.paid) return null;
-  if (x.door_payment_id === undefined) return d.door_payments.length === 0 ? x : null;
+  if (x.door_payment_id === undefined) {
+    if (d.door_payments.length > 0) return null;
+    // ⚠️ 12r v0.12 DP-5, second round (QA R-84): what the screen filled in stands only while the order costs that; 0 = she types what she saw
+    return x.filled_minor !== undefined && x.filled_minor !== (doorDue(d, x.mode_id) ?? 0) ? { ...x, seen_minor: 0 } : x;
+  }
   return asksOf(d).some((a) => a.id === x.door_payment_id) ? x : null;
 }
 /** DP-5: a tick on an earlier trip's payment of a rider who said nothing: "Did Bilal take cash?" */
@@ -156,7 +162,7 @@ export function settleCount(r: RiderCash, taps: SettleTaps, given_minor: number)
   return { should_minor, verdict };
 }
 
-export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'doors' | 'took_cash' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference' | 'door_number' | 'door_low' | 'extra';
+export type SettleReady = 'ok' | 'bags' | 'stops' | 'stop_reason' | 'stop_note' | 'doors' | 'took_cash' | 'nothing' | 'count' | 'short_reason' | 'short_note' | 'door_reference' | 'door_number' | 'door_amount' | 'door_low' | 'extra';
 
 /** the first order whose door payment is not answered yet ("First check D12") */
 export const openDoor = (r: RiderCash, taps: SettleTaps): RiderCashDelivery | null => settledHere(r, taps).find((d) => doorAnswer(d, taps) === 'open') ?? null;
@@ -203,6 +209,7 @@ export function settleReady(r: RiderCash, taps: SettleTaps, given_minor: number,
   });
   if (ticks.some(({ x }) => x.reference.trim() === '')) return 'door_reference';
   if (wrongNumber(r, taps, modes) !== null) return 'door_number';
+  if (ticks.some(({ x }) => x.seen_minor === 0)) return 'door_amount';
   if (ticks.some(({ d, x }) => x.seen_minor !== undefined && x.seen_minor < (doorDue(d, x.mode_id) ?? 1))) return 'door_low';
   const { verdict } = settleCount(r, taps, given_minor);
   if (verdict.kind === 'left') return 'count';
@@ -248,7 +255,10 @@ export function settlePayload(
   const here = settledHere(r, taps);
   const door = here.flatMap((d) => {
     const x = tickOf(d, taps);
-    return x === null ? [] : [{ order_id: d.order_id, ...x, reference: x.reference.trim() }];
+    if (x === null) return [];
+    const tick = { order_id: d.order_id, ...x, reference: x.reference.trim() };
+    delete tick.filled_minor; // the screen's own
+    return [tick];
   });
   const seen = here.flatMap((d) => d.door_payments.map((x) => x.door_payment_id));
   const extra = verdict.kind === 'extra' ? extraFor(r, taps, verdict.minor) : [];

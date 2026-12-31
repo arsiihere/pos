@@ -6533,6 +6533,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ds.ex.for_none': 'زائد {amount}: کسی آرڈر کے نام نہیں',
   'ds.need.doors': 'پہلے ادائیگی دیکھیں',
   'ds.need.took_cash': 'پہلے بتائیں: کیا اس نے نقد لیا؟',
+  'ds.need.door_amount': 'وہ رقم لکھیں جو آپ نے دیکھی',
   'ds.need.door_low': 'اکاؤنٹ میں قیمت سے کم ہے',
   'ds.need.extra': 'بتائیں زائد نقد کس آرڈر کا ہے',
   'ds.need.nothing_later': 'ابھی حساب کے لیے کچھ نہیں۔ باقی بعد میں دیکھا جائے گا',

@@ -1071,6 +1071,37 @@ describe('[12r R-09] Refused an item in the settle', () => {
     expect(q('[data-refused-no]')).toBeNull(); // not her request: only that nothing waits
   });
 
+  // ⚠️ 12r QA R-84: the same for a payment typed by hand in the row
+  it.each([false, true])('[R-84] a payment typed by hand, then a free dish: the amount the screen filled in goes, the number stays; what she typed herself stays (typed: %s)', async (typed) => {
+    const { h, answer } = world();
+    await open(h);
+    await click('[data-settle-row="O49"] [data-settle-fix]');
+    await click('[data-settle-door-mode="jazz"]');
+    const seen = () => q('[data-settle-door-seen]') as HTMLInputElement;
+    expect(seen().value).toBe('3150');
+    setInput(q('[data-settle-door-ref]')!, 'QA3102');
+    if (typed) for (const x of ['', '3150']) setInput(seen(), x);
+    await click('[data-settle-row="O49"] [data-settle-refused]');
+    await click('[data-refused-item="L49"]');
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('.chips .chip')][0]!.click());
+    act(() => document.querySelector<HTMLButtonElement>('.dlg__f .btn--primary, .dlg .btn--primary')!.click());
+    await flush(8);
+    await answer(true);
+    if (q('[data-settle-door-seen]') === null) await click('[data-settle-row="O49"] [data-settle-fix]');
+    expect((q('[data-settle-door-ref]') as HTMLInputElement).value).toBe('QA3102');
+    expect(seen().value).toBe(typed ? '3150' : '');
+    typeAmount('1740');
+    const settled = () => h.commands.filter((c) => c.type === 'SettleRider');
+    if (!typed) {
+      await click('[data-settle-go]');
+      expect(settled()).toEqual([]);
+      expect(document.querySelector('[data-settle]')!.textContent).toContain(t('ds.need.door_amount'));
+      setInput(seen(), '1575');
+    }
+    await click('[data-settle-go]');
+    expect(settled().at(-1)!.payload['door_paid']).toEqual([{ order_id: 'O49', mode_id: 'jazz', reference: 'QA3102', seen_minor: typed ? 315_000 : 157_500 }]);
+  });
+
   it('paid by JazzCash, 3,150 on his phone: after the yes the account must show 1,575 only', async () => {
     const { h, answer } = world({ door: true });
     await open(h);

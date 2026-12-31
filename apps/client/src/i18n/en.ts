@@ -8741,6 +8741,7 @@ export const en = {
   'ds.ex.for_none': 'Extra {amount}: no order named',
   'ds.need.doors': 'Check the payment first',
   'ds.need.took_cash': 'First answer: did he take cash?',
+  'ds.need.door_amount': 'Type the amount you saw',
   'ds.need.door_low': 'The account shows less than the price',
   'ds.need.extra': 'Say which order the extra cash is for',
   'ds.need.nothing_later': 'Nothing to settle now. The rest is checked later',
