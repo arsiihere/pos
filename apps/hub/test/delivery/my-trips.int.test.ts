@@ -12,6 +12,7 @@ import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub,
 import { riderOn } from '../helpers/rider-device';
 import { statementCounter } from '../helpers/statement-counter';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
+import { append } from '../kds/fixtures';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 
 const DELIVERY: SnapshotDelivery = {
@@ -341,5 +342,24 @@ describe('[12r §6.7] rider-cash shows what the rider said and the bag', () => {
     expect(restarted.has('S_D_RIDER', b.trip_id, sent, sent + 1)).toBe(true);
     // a trip sent after the start is known by its fetch alone: another rider may hold a shared phone
     expect(restarted.has('S_D_RIDER', 'T2', sent + 2 * MIN, sent + 3 * MIN)).toBe(false);
+  });
+
+  it("[12 v1.8.1 SD-1; QA P9-57] a delivery carried from an earlier day of the SAME date has its date on the rider's phone too, as at the counter", async () => {
+    const old = await placed();
+    ready(old.order_id);
+    const date = h.hub.deps.state.get().business_day!.business_date;
+    append(h.hub, [{ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} }]);
+    h.hub.clock.advance(60_000);
+    openDay(h.hub, { menu: { ...fixtureMenu(), delivery: DELIVERY } as BranchConfig });
+    expect(h.hub.deps.state.get().business_day!.business_date).toBe(date);
+    h.hub.clock.advance(60_000);
+    const fresh = await placed();
+    ready(fresh.order_id);
+    ok(await dispatch([old.order_id, fresh.order_id]));
+    const labels = new Map((await myTrips(riderOn(h.hub, 'S_D_RIDER'))).trips.flatMap((t) => t.stops.map((x) => [x.order_id, x.token_label] as const)));
+    expect(labels.get(old.order_id)).toMatch(new RegExp(`^D\\d+ ${date}$`));
+    expect(labels.get(fresh.order_id)).toMatch(/^D\d+$/);
+    const cash = ((await h.query(dispatcher(), 'rider-cash', {})).body.data as { riders: RiderCashRider[] }).riders[0]!;
+    expect(new Map(cash.deliveries.map((d) => [d.order_id, d.token_label]))).toEqual(labels);
   });
 });
