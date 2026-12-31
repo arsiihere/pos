@@ -953,6 +953,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         hidden={pendingKeys}
         onCount={setOpenCount}
         onGone={(key) => setOpenToken((t) => (t?.key === key ? null : t))}
+        onFollow={(q) => setOpenToken((t) => (t?.key === q.key ? q : t))}
         compact={dense}
       />
     );

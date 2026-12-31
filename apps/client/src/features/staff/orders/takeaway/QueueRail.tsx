@@ -284,6 +284,8 @@ export interface QueueRailProps {
   onCount?: ((n: number) => void) | undefined;
   /** 02b-TK A2 item 4 (frame HomeRush): the compact queue */
   compact?: boolean;
+  /** ⚠️ 02b v1.0.75 DL-1 (08e QA P9-69): the selected token as the last read has it (an addition from another device: its orders, its bill) */
+  onFollow?: ((token: QueueToken) => void) | undefined;
   /** qa1-fix (T1 #12): a successful read no longer lists the selected token (cancelled, or handed over in full) */
   onGone?: ((key: string) => void) | undefined;
 }
@@ -431,14 +433,15 @@ function OwesRow({ q, selected, onOpen }: { q: QueueToken; selected: boolean; on
   );
 }
 
-export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOver, onPay, hidden, onCount, compact = false, onGone }: QueueRailProps) {
+export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOver, onPay, hidden, onCount, compact = false, onGone, onFollow }: QueueRailProps) {
   const shell = useShell();
   const { model, failed, loadedAt, retry } = useTakeawayQueue(book);
   // qa1-fix (T1 #12; 02b §8): the open token's view closes once a read no longer lists it (its order cancelled, or the
   // token handed over in full) — never a drawer for a token that is gone
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
-  const listed = model === null || selected === null ? true : [...model.ready, ...model.cooking, ...model.later, ...model.owes, ...model.yesterday].some((q) => q.key === selected);
+  const current = model === null || selected === null ? undefined : [...model.ready, ...model.cooking, ...model.later, ...model.owes, ...model.yesterday].find((q) => q.key === selected);
+  const listed = model === null || selected === null || current !== undefined;
   useEffect(() => {
     if (!listed && selected !== null) goneRef.current?.(selected);
   }, [listed, selected]);
@@ -459,8 +462,14 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
   const seeContact = variant === 'column' || shell.permissions.allowed('view-customer-contact');
   const searchLabel = t(seeContact ? 'q.search' : 'q.search_token');
   const drawerSearch = useRef<HTMLInputElement>(null);
+  const shown = (q: QueueToken): QueueToken => (seeContact ? q : { ...q, customer_name: null, phone: null });
+  const followRef = useRef(onFollow);
+  followRef.current = onFollow;
+  useEffect(() => {
+    if (current !== undefined) followRef.current?.(shown(current));
+  }, [current, seeContact]);
   const pick = (list: QueueToken[], search = true) => list
-    .map((q) => seeContact ? q : { ...q, customer_name: null, phone: null })
+    .map(shown)
     .filter((q) => !(hidden?.has(q.key) ?? false) && (!search || matchesQuery(q, query)));
   useEffect(() => {
     if (variant !== 'strip' || !all) return;
