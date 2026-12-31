@@ -17,9 +17,13 @@ it('[12r R8b] every evening ends right: customers, riders, both drawers, a rebui
   const why = new Map<string, number[]>();
   const refusals = new Map<string, number>();
   let [played, calls] = [0, 0];
+  const leftOut: number[] = []; // the model calls its own evening wrong: the hub was not asked, so nothing is proved for it
   for (const seed of seeds) {
     const x = await play(seed);
-    if (x === null) continue;
+    if (x === null) {
+      leftOut.push(seed);
+      continue;
+    }
     played += 1;
     calls += x.calls;
     for (const r of x.refusals) refusals.set(r, (refusals.get(r) ?? 0) + 1);
@@ -32,8 +36,9 @@ it('[12r R8b] every evening ends right: customers, riders, both drawers, a rebui
   if (N > 0) {
     const s = (Date.now() - started) / 1000;
     console.log(`EVENINGS ${played} played, ${calls} calls, ${s.toFixed(0)} s, ${(s / Math.max(1, played)).toFixed(2)} s each`);
+    if (leftOut.length > 0) console.log(`WRONG ${leftOut.length} x left out, the model itself is wrong  seeds ${leftOut.join()}`);
     for (const [k, v] of [...why].sort((a, b) => b[1].length - a[1].length)) console.log(`WRONG ${v.length} x ${k}  seeds ${v.slice(0, 6).join()}`);
     for (const [k, v] of [...refusals].sort((a, b) => b[1] - a[1])) console.log(`REFUSED ${v} x ${k}`);
   }
-  expect(Object.fromEntries(why)).toEqual({});
+  expect({ why: Object.fromEntries(why), leftOut }).toEqual({ why: {}, leftOut: [] });
 });
