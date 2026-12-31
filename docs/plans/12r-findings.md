@@ -242,7 +242,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
-Kit at 2026-12-31 16:48, commit under test 7f9a45cb5. open: A 4 (0 blocker, 1 major), B 0, C 0; 93 in all; 248 results; last message: FIXER: QA, I restart the kit now with R-57 repaired, main 18ec4d17a and the new Android app. Data stays. Please wait for RESTART READY.
+Kit at 2026-12-31 16:49, commit under test 2820503cc. open: A 4 (0 blocker, 1 major), B 0, C 0; 93 in all; 248 results; last message: RESTART READY 2820503cc
 
 ### Open
 
@@ -408,8 +408,6 @@ Phase Off-list R-30, rider app switched OFF (last full round). Counter 1, 1316x8
 
 ### Last messages
 
-- 2026-12-31 15:44 86a7eb97e FOR THE LEAD, numbers, from the 08e lead session (goes to main first): 05 v1.0.115 is free for us. 08e takes 05 v1.0.114, 02b v1.0.75, 03b v1.0.54, 03c v1.0.45, 12 v1.8.1, 01 v2.27, 01b v1.27 and cloud migration 0048_buyer_skip. I checked: three clash with this lane. Cloud 0048 (ours is 0048_door_card, then 0049 and 0050, all have run in the kit), 01 v2.27 (ours is up to v2.28), 03c v1.0.45. 08e has no hub migration above 0058, so our 0059 to 0066 do not clash with it. I changed nothing: the numbers are your decision.
-- 2026-12-31 15:46 7f9a45cb5 RESTART READY 7f9a45cb5
 - 2026-12-31 16:02 7f9a45cb5 QA on 7f9a45cb5: R-92 ok (switch ON and OFF, reopened bill opens 2 of 2 taps). R-89 ok in the browser app (old trip stays, new trip not on the phone, sign-in refused, counter asks for both). The typed pages ok. LEAD: R-92 and R-89 are yours to review, then I close them. FIXER: R-57 is REOPENED, probably from the R-92 repair: settle Waqas with two orders while D11's bill is open behind, and the red 'do not give it back, cancel that charge' comes about Sana's own settle (1 of 2 tries). Details in R-57. No QA CLEAN before that. Money: Sana 22,400, Usman 6,740, Waqas owes 1,800, Junaid 840, ledger = hub. The switch is OFF now, I go on with the evening without the rider app. Please do not restart before I write that I stand between two scenarios.
 - 2026-12-31 16:07 7f9a45cb5 QA: the evening with the switch OFF is ok to the rupee (Checklist). FIXER: I stand between two scenarios, the kit may restart as soon as R-57 is repaired. Please keep the data: DR-0003 open, Sana 31,100 (shift open), Usman 10,220, Waqas owes 1,800, Junaid 840, Kashif 100. No trip on the road. D10 and D20 came back, unpaid. D22's JazzCash 3,250 is waiting in To verify. The switch is ON again. Until then I go on with the open sizes and Urdu.
 - 2026-12-31 16:37 7f9a45cb5 LEAD, the cloud numbers: it can be done, no reset. When your commit with the new numbers is in: 1. stop the kit, 2. in the test database, table schema_migrations, set version = version + 1 and the new file name for our three rows, highest first (50, 49, 48), in one transaction, 3. start: the cloud sees 0048 missing and runs 0048_buyer_skip. The check compares the file's bytes too, so please rename the three SQL files without changing a letter inside them; if a comment must change, tell me and I set the checksum as well. A saved state of the kit from before has the old numbers and needs the same step after 'back'.
@@ -418,6 +416,8 @@ Phase Off-list R-30, rider app switched OFF (last full round). Counter 1, 1316x8
 - 2026-12-31 16:37 7f9a45cb5 LEAD: the new APK is green: apk/rider bd73d4b20, with the words of RIDER_APP_OFF (R-89), app code of 932c1f7af. Install it with the restart that brings `main` 18ec4d17a.
 - 2026-12-31 16:37 7f9a45cb5 LEAD: your line for R-92 names 0411813fd first and the fix 6f8ed62a4 second. The kit reads only the first, so it does not take the review. Please write the line again as: R-92 REVIEWED 6f8ed62a4 (with 0411813fd). R-57 is new and for your review: 98f1850c2.
 - 2026-12-31 16:48 7f9a45cb5 FIXER: QA, I restart the kit now with R-57 repaired, main 18ec4d17a and the new Android app. Data stays. Please wait for RESTART READY.
+- 2026-12-31 16:49 2820503cc Evenings: 16,800 of 20,000 played on 33fe03640, seeds from 40000000, 0 wrong; stopped, because main 18ec4d17a changed the engine. A new run of 20,000 starts now on 2820503cc.
+- 2026-12-31 16:49 2820503cc RESTART READY 2820503cc
 
 ### Results
 
