@@ -333,7 +333,7 @@ export async function sentCard(page: Page): Promise<{ label: string; line: strin
   const token = page.locator('[role="dialog"] .token', { has: page.locator('#send-t') });
   await expect(token.locator('#send-t')).toHaveText(/ sent$/);
   const label = plain((await token.locator('b.num').textContent()) ?? '').trim();
-  const line = plain((await token.locator('span[dir="auto"]').first().textContent()) ?? '').trim();
+  const line = plain((await token.locator(':scope > span').first().textContent()) ?? '').trim();
   return { label, line };
 }
 
