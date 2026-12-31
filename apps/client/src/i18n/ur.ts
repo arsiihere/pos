@@ -3966,7 +3966,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.suggest.counter': 'Counter {n}',
   'devices.suggest.tablet': 'Tablet {n}',
   'devices.suggest.phone': "{name}'s phone",
-  'devices.suggest.rider': "{name}'s rider phone", // 12r v0.9 A-1
+  'devices.suggest.rider': '{name} کا رائیڈر فون', // 12r v0.9 A-1
   'devices.suggest.kds': 'Kitchen screen · {station}',
   'devices.suggest.kds_none': 'Kitchen screen',
   'devices.form.dropped_phone': '{screens} فون پر دستیاب نہیں — ہٹا دیا گیا۔',

@@ -151,7 +151,7 @@ const row = (p: DoorPayment) => `[data-door-row="${p.door_payment_id}"]`;
 
 it.each([
   ['en', "This drawer is Sana's — take cash on your own drawer, or ask for a handover", 'No answer from the hub — try again'],
-  ['ur', 'یہ دراز Sana کا ہے۔ نقد اپنے دراز پر لیں، یا حوالگی کا کہیں', null],
+  ['ur', 'یہ دراز Sana کا ہے — کیش اپنے دراز پر لیں، یا ان سے حوالے کرنے کو کہیں', null],
 ] as const)('[12r R-66, R-67] (%s) another person\'s drawer is named, in every window of a rider\'s cash; no answer says so', (lang, words, lost) => {
   setLanguage(lang);
   const said = doorError({ kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Sana' } });
