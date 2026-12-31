@@ -7,7 +7,7 @@ With the rider app switched off the counter works as on `main`, except these lin
 1. Two columns more: "`main`'s spec" and "PAISA" (yes when it can change an amount, a drawer or a bill), and the test's name.
 2. The list is not complete: go through the whole difference `origin/main...lane` in the counter, delivery, kitchen, Pass, manager, customers, devices, reports and papers. Every difference that shows with the switch off is a line here or goes behind the switch.
 3. Lead's ruling, done: R-41 and R-73 are out (behind the switch). Of **R-38** only what was cut or lay on each other is here.
-4. A last column in simple Hinglish, one short line, for the owner. The lead reads it before he gets it.
+4. In simple Hinglish, one short line each, for the owner: written, at the end of this file. The lead reads it first.
 
 | Finding | Where | Before | Now |
 |---|---|---|---|
@@ -41,3 +41,29 @@ The lead's questions of 2026-12-31:
 - **The activity log's order and rider on the older delivery rows:** behind the switch at the hub (14f75b354), so off on the screen and in the CSV. The rider app's own rows, and a rider's settle, always name them.
 - **The reopened day's rider moves** (`delivery-report.ts`, MOVES): from the code, no difference. Without a door payment there are only the kinds `repaid` and `written_off`, their sums are read as on `main`; the added NOT EXISTS is for moves with an event of their own (covered, lifted, returned), which only door payments write.
 - **New keys in answers, only added:** `rider-cash` (trip_id, rider_said, extra_minor, door_payments, phone_has_trip, owed, give_back, came_back.trip_id / bag / cash_due_minor, receivables.kind), `delivery-board` (delivered_at), `audit-log` (carried_by, stands, owed_back_minor, happened_at in detail_json). `rider-app-off-evening` names each one and fails on any other.
+
+## For the owner, in simple Hinglish (the lead reads it first)
+
+Rider app OFF ho, tab bhi yeh purani ghaltiyan theek rahengi. Baqi sab `main` jaisa hai.
+
+**Paise wali lines (PAISA)**
+- R-12: Delivery wapas aayi aur paise nahi mile: ab Cancel mein dishes nazar aati hain aur order cancel ho sakta hai. Pehle window khali thi.
+- R-39: Ek dish ke 2 hatao: ab dono ke paise dikhte hain (Rs 3,000). Pehle sirf ek ke dikhte thay (Rs 1,500).
+- R-55: Delivery raste mein ho, ya paise ka hisaab baqi ho: service charge nahi hat sakta. Bill ki baqi cheezein pehle se band thin.
+
+**Report aur log (koi raqam nahi badalti)**
+- R-34: "Today so far" ke paper par ab wohi lines hain jo screen par hain: riders, open deliveries, wallet payments.
+- AU-1: Rider ka hisaab ho jaye to Activity log mein ab uski line aati hai. Pehle nahi aati thi.
+
+**Sahi message**
+- R-30: Paid bill dobara khola aur payment hatana mana ho gaya: ab screen wajah batati hai.
+- R-33: Apni hi payment ko "Matched" karo to ab likha aata hai ke koi aur check kare. Rule wohi hai, sirf message sahi hua.
+- R-26: Paise wapas karte waqt wajah ab saaf lafzon mein hai: "Delivery came back". Pehle code nazar aata tha.
+
+**Sirf screen ki shakal**
+- R-68: Phone par Close the day: card slip ka box aur Save ab screen ke andar hain.
+- R-71: Notification aane par manager ke page ke button ab apni jagah se nahi hilte.
+- R-38: Tablet par delivery board ab poora nazar aata hai, tabs kaam karte hain, time aur orders ek doosre ke upar nahi aate.
+- R-38: Pass ke menu mein alerts ki line ab parhi jati hai. Pehle safed par safed thi.
+- R-49: Customer ka naam lamba ho to card se bahar nahi jata, "3 items" poora dikhta hai.
+- R-54: Urdu mein cash desk ka message ab neeche se kata hua nahi hai.
