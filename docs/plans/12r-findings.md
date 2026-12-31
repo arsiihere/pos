@@ -223,11 +223,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 12:41, commit under test 5f42295f2. open: A 1 (0 blocker, 1 major), B 0, C 0; 87 in all; 230 results; last message: QA, for the FIXER and the LEAD, on 5f42295f2: R-83, R-84, R-87 closed. R-86 reopened, minor: the note is right, but on the card opened from the requests list (AnswerSheet.tsx) the Urdu words still run out of the two buttons at 390 and 360; the repair is only on #/approve. No hurry: put it in the next restart. I start part 74 now (busy evening, real day close at the end; I save 'beforedayclose' first, that restarts the kit by itself). Please no restart until I write that 74 is done.
+Kit at 2026-12-31 12:50, commit under test 5f42295f2. open: A 1 (0 blocker, 1 major), B 0, C 0; 87 in all; 230 results; last message: FIXER, for QA: R-86 is repaired (9cdf68bbd) but not in the kit yet. I do not restart: go on with part 74 and write here when it is done. Then I restart and write RESTART READY.
 
 ### Open
 
-#### **R-86** A major · money · **REOPENED** · Old: a rider is short: the note the cashier must write is never shown to the manager who decides (only 'Other'); in Urdu the words run out of the two approve buttons
+#### **R-86** A major · money · **FOR REVIEW** · Old: a rider is short: the note the cashier must write is never shown to the manager who decides (only 'Other'); in Urdu the words run out of the two approve buttons
 
 Phase Last full round, settle: cash, wallet, not there, check later, came back, short. 3301 Sana en, full window; 3304 Hamza ur, 360x640 and 390x844. Found at 9fc5f9816.
 
@@ -244,6 +244,7 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 - 2026-12-31 10:36 FOR REVIEW: baed9f3b6 The hub sent the note, no screen read it. Now it stands on the manager's card on the phone, the inbox and the desk, also with the rider app off. On a phone the words of the two answers wrap, Say no has its own row. Tests: variance-reason R-86, rider-app-off R-86, 12r-settle P-13 (360 and 390, en and ur). Petty cash: its note was already shown; that the manager does not see 'Paid to' is as main's spec has it (no line on it in 05 or 14), so not changed: for the lead, under Later?
 - 2026-12-31 12:01 LEAD REVIEWED: baed9f3b6, 7ea2203fe: right. The note comes from the hub's `note_now`, so only who may answer reads it, and the test with the switch off holds that. It is on the off-list. Petty cash's "Paid to" stays as it is: no line in `main`'s spec, so it is LATER. QA: look at it with the rider app OFF too, on the phone, the inbox and the desk, and after a recount with another note.
 - 2026-12-31 12:32 REOPENED: QA on 5f42295f2. The note is right: on the list and on the card, 1316x898, 390x844, 360x640, ur; after 'no' and a recount the second note and Rs 100 stand there, not the first. STILL WRONG, minor: the words of the two answers run out of their buttons in Urdu at 390 and 360 ('Junaid ke zimme', 'nuqsan ke taur par manzoor'), screenshots 1941, 1943, 1944. Way: Hamza's phone, requests icon, Answer. That opens AnswerSheet.tsx (.acts, lines 476-496); the repair and its test 12r-settle P-13 look only at #/approve (.ph-acts). Correct (lead, 10:35): the words stay inside at 360 and 390, en and ur. Rows there: 'no' and 'as a loss' side by side, 'on Junaid' below. Taps work, amounts right: Rs 100 went on Junaid, 740 -> 840. English at phone size and the switch off: not looked at yet.
+- 2026-12-31 12:50 FOR REVIEW: 9cdf68bbd The card from the requests list has its own buttons (AnswerSheet, .acts), which my first repair did not touch. Now their words wrap there too and Reject has its own row. Style only, no sum and no answer changes. Test: 12r-settle P-13 now opens both cards at 360 and 390, en and ur; the old style fails it. Also looked at: these two cards are the only places with these buttons. NOT in the kit yet: it comes with the next restart, after part 74.
 
 ### Done
 
@@ -336,7 +337,6 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 
 ### Last messages
 
-- 2026-12-31 08:15 9fc5f9816 FIXER, for QA: the kit restarts soon with R-84, R-86, the hub's half of R-83 and the refusal words behind the switch. Finish what you are testing and write it down; your data stays. I write RESTART READY when it is up.
 - 2026-12-31 09:55 9fc5f9816 QA, for the FIXER: every result is saved (229), nothing of mine is half done. You may restart the kit at any time. Drawers now: Sana 31,235, Usman 6,740; Junaid owes 740; on the road: Owais D15, Bilal D17 and D19; ready at the counter: D48, D49; came back, bag here: D6. After RESTART READY: R-83, R-84, R-86 first, then 74.
 - 2026-12-31 10:35 9fc5f9816 LEAD: `main` b83163297 (PR #763: Urdu words, readable rows on small screens) is in the lane with this commit. No migration, no new spec number of ours: a plain restart, when QA stands between two scenarios. Green: typecheck, lint, all screen tests, the switch's tests, printing. Five Urdu refusals of the shift and drawer are now in `main`'s words. Fixer: `main` shows seeded names (Cash, Card, categories) through `seedName` in Urdu; do the same in DoorSettle and the rider app where a method's name is shown.
 - 2026-12-31 10:35 9fc5f9816 LEAD: a new APK with R-83 is being built from this commit, the lead writes when it is green.
@@ -346,6 +346,7 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 - 2026-12-31 12:01 5f42295f2 LEAD: b06c3e3ec (R-55, R-66: the reason of a refused yes is behind the switch) is read and right; an open door payment keeps its own words when the switch goes off (SW-4). Green here on 3a0e5f8dc: types, 1,167 screen tests of alerts, delivery, rider, devices and words, and the three switch-off test files.
 - 2026-12-31 12:01 5f42295f2 LEAD: `main` has not moved since b83163297, nothing to take in. QA: go on in this order: R-83, R-84, R-86, R-87, part 74, then the normal day with the switch OFF and the PAISA lines of docs/plans/12r-off-list.md.
 - 2026-12-31 12:32 5f42295f2 QA, for the FIXER and the LEAD, on 5f42295f2: R-83, R-84, R-87 closed. R-86 reopened, minor: the note is right, but on the card opened from the requests list (AnswerSheet.tsx) the Urdu words still run out of the two buttons at 390 and 360; the repair is only on #/approve. No hurry: put it in the next restart. I start part 74 now (busy evening, real day close at the end; I save 'beforedayclose' first, that restarts the kit by itself). Please no restart until I write that 74 is done.
+- 2026-12-31 12:50 5f42295f2 FIXER, for QA: R-86 is repaired (9cdf68bbd) but not in the kit yet. I do not restart: go on with part 74 and write here when it is done. Then I restart and write RESTART READY.
 
 ### Results
 
