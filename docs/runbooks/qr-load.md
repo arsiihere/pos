@@ -38,6 +38,8 @@ The result is `result.html` in the new folder `run-<date>-<time>` beside `start.
 
 The page shows both runs. **The first one counts.** It sends the largest possible cart (40 lines, 200 units) about each minute, more than a real evening brings; the second one sends it three times, everything else is the same, and it is there only for comparison.
 
+Under the verdict stand the **pauses**: every time the test's hub stood still for one second or more, with its run, its part and its minute, for example "Run 1, with phones, minute 7: 1.4 s". They do not change the verdict. If there was none, the page says so.
+
 - **PASS**: with the phones, sending an order and closing a bill each take the staff at most 1.2 times as long as without, or at most 30 ms more, whichever allows more, and no staff command failed. The page says both times and what was allowed. Nobody feels 30 ms.
 - **FAIL**: they take longer, or something failed. No guest scans a code before this is repaired.
 - **NOT MEASURED**: the test did not run as it should; the page says why. Run it once more. It is not a pass.

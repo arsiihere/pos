@@ -348,3 +348,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 
 /* 08e QA P9-68: "Buyer details skipped" is an answer, not a warning: blue in the takeaway pay panel as at the desk */
 .pu.staff .tk-msg--info { background: var(--info-tint); color: var(--info); }
+
+/* ⚠️ 02b v1.0.76 LF-11: on the dine-in order a notice stands beside the panel, over the menu, never on Send (a notice
+   under a mouse keeps its clock stopped, so it stayed there) */
+.pu.staff:not(.phone):has(.osc:not(.osc--tk) > .cart) .toast { inset-inline-end: calc(var(--cart-w, 400px) + 22px); max-width: calc(100% - var(--cart-w, 400px) - 44px); }

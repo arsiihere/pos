@@ -343,3 +343,37 @@ test('[02b LF-9] the takeaway menu: a card\'s badge is whole inside its card, on
     await s.context.close();
   }
 });
+
+test('[02b LF-11] a notice on the dine-in order lies beside the panel, never on Send: every size, English and Urdu', async ({ browser }) => {
+  g = await bootDineHub();
+  for (const [lang, table] of [['en', 'T1'], ['ur', 'T2']] as const) {
+    const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: { width: 1920, height: 1080 }, lang });
+    await ui.signInLanded(s.page, 'Bilal', PEOPLE.bilal.pin);
+    await ui.openTable(s.page, table, floorOf(table));
+    const seat = ui.sheet(s.page).locator('[data-seat-sheet]');
+    await seat.locator('.dn-guests').getByRole('button', { name: '2', exact: true }).click();
+    await seat.locator('.dn-sh__f .tk-btn--primary').click();
+    await expect(s.page).toHaveURL(/#\/order\/dine_in\//);
+    await addDish(s.page, lang, 'Seekh Kabab ×6');
+    // the notice as the page draws it (shell/toast.tsx), with the sign-in summary's words; its place is what is tested
+    await s.page.evaluate((words) => {
+      const el = document.createElement('div');
+      el.className = 'toast toast--warn';
+      el.innerHTML = `<div>${words[0]}</div><button type="button" class="tk-btn toast__act">${words[1]}</button>`;
+      document.querySelector('.pu.staff')!.append(el);
+    }, [tr(lang, 'shell.signin.summary').replace('{parts}', '30'), tr(lang, 'alerts.open_inbox')]);
+    for (const [width, height] of [[1920, 1080], [1316, 898], [1280, 800], [1000, 528]] as const) {
+      await s.page.setViewportSize({ width, height });
+      await s.page.waitForTimeout(300);
+      await s.page.screenshot({ path: test.info().outputPath(`notice-${lang}-${width}.png`) });
+      const at = await s.page.evaluate(() => {
+        const box = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+        const n = box('.toast');
+        const c = box('.osc > .cart');
+        return { over: Math.min(n.right, c.right) - Math.max(n.left, c.left) > 0 && Math.min(n.bottom, c.bottom) - Math.max(n.top, c.top) > 0, seen: n.left >= 0 && n.right <= innerWidth && n.top >= 0 && n.bottom <= innerHeight };
+      });
+      expect(at, `${lang} ${width} x ${height}`).toEqual({ over: false, seen: true });
+    }
+    await s.context.close();
+  }
+});
