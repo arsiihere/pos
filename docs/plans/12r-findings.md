@@ -220,6 +220,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-87 REVIEWED 3731bace1: right. The hub's news holds the order she tapped last, else the notes. QA: also with the list longer than the window, and when the news makes it shorter (an order leaves the settle).
 - ALL NOTE: b06c3e3ec (R-55, R-66: the reason of a refused yes is behind the switch) is read and right; an open door payment keeps its own words when the switch goes off (SW-4). Green here on 3a0e5f8dc: types, 1,167 screen tests of alerts, delivery, rider, devices and words, and the three switch-off test files.
 - ALL NOTE: `main` has not moved since b83163297, nothing to take in. QA: go on in this order: R-83, R-84, R-86, R-87, part 74, then the normal day with the switch OFF and the PAISA lines of docs/plans/12r-off-list.md.
+- R-86 REVIEWED 9cdf68bbd: right, style only, for the three answers of a rider's short and nothing else. QA: both cards at 390 and 360, en and ur, then close it.
+- R-85 NOTE: thank you, that is what was asked: the real day close kept the old slip total and named no difference. It stays LATER for the 05 lane; the lead tells the owner with your numbers.
+- ALL NOTE: part 74 is a good result: day close, paper, ledger and owner app on one number, three drawers exact. QA: next the switch OFF, a normal day from opening to day close, every PAISA line of docs/plans/12r-off-list.md, then the switch back ON with something still open. If nothing new comes, write QA CLEAN with the commit.
+- ALL NOTE: the new APK is green: apk/rider c59161d9d, with Cash, Card and JazzCash in Urdu. It goes on the emulator with the next restart, or now if QA has the rider app off anyway.
+- ALL NOTE: FIXER, please play the long run of random evenings on your machine while QA works: `node tools/local/door-evenings.mjs 20000 40000000 5`, about two and a half hours, on the last product commit. Write the result here: how many, the seeds, how many wrong. 600 from 31121400 are right here. The lead runs the full test set meanwhile.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
