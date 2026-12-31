@@ -31,7 +31,7 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 
 **After the trial, besides the two lists of the lines:**
 
-- `05-qa7-screens.spec.ts:312` ran out of its 200 seconds once in CI (`aaedec03e`, kiosk 3/6), cause not found: it passed in the next CI run and 7 of 7 fresh runs here. If it comes again, begin with this.
+- `05-qa7-screens.spec.ts:312` came again on `main` itself (`18ec4d17a`). Cause found, 31 Dec, 17:30: a real old fault, a notice on Send on the dine-in order. Repair: branch `fix/notice-over-send`, 02b v1.0.76 LF-11, waits for the owner's yes. It carries `fix/qr-load-pauses` too, reviewed, good.
 - P4-15, P4-23, P5-40, P6-9; the shop's own typeface on paper.
 
 **Line A:** nothing to do. Do not merge `main`, do not number anything, do not delete the old builds: the owner is asked about the server.
