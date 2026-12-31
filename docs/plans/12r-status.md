@@ -35,6 +35,7 @@ Last checked together by the lead (2026-12-30): typecheck of every package; the 
 - From QA R-96, the same lines on `main` (`RiderSettle.tsx`, a bare label right above its box): in Urdu the settle window's "Why short?" and "Amount (Rs)" lose their lowest letters; QA saw the same in the windows for a new address and for the delivery charge. **12 lane**.
 - From QA R-98, the same on `main` (`audit/labels.ts`, `ANY_REASON_PREFIXES` has no `ds.r.`): in the activity log the request for a rider's short shows the raw code ("lost") as its reason. **07 lane**.
 - The delivery board on a window under about 1,500 wide: its columns are fixed (360, rest, 900), so "Ready to go" is very narrow. The counters are 1,920. **12 lane**, seen while mending R-21.
+- From QA R-102, the same on `main` (`.dl--l .dl-board`): the delivery tablet's board at 1920x1080 has two columns, the riders stand under the kitchen and half the page is empty. **12 lane**.
 
 **For the owner:** on `main` today "Paid at the door" by a wallet fails with `BILL_TOTAL_CHANGED` when its tax rate differs from cash. Fixed in `93d508afb`; it goes to `main` with the rest, after QA (owner 2026-12-30).
 
