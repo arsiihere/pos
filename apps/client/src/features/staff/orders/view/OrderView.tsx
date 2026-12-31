@@ -242,6 +242,8 @@ export function OrderView({ order_id }: OrderViewProps) {
   // order's Mark served goes through the shared candidate check, its billing from one open-orders read
   const customer = head !== null && head.order_type !== 'dine_in';
   const bills = useBillRead(customer && may('mark-served'));
+  const bill = customer ? (bills.read?.rows.get(order_id)?.bill ?? null) : null;
+  const due = bill !== null && bill.state === 'due' && bill.due_minor > 0 ? bill.due_minor : null;
   const orderGate = (): Gate => {
     if (billed) return { kind: 'free' };
     const read = bills.read;
@@ -390,6 +392,17 @@ export function OrderView({ order_id }: OrderViewProps) {
                   {money(total)}
                 </b>
                 {pendingRefund > 0 && <span className="xp">{fill(t('void.pending.still_counted'), { amount: money(pendingRefund) })}</span>}
+              </span>
+            </div>
+          )}
+          {/* ⚠️ 08e QA P9-72: the lines' total is not what is left to pay after a discount, a charge or a part payment */}
+          {lines.length > 0 && due !== null && due !== total && (
+            <div className="tv__sec" data-due="">
+              <h3>{t('q.due')}</h3>
+              <span className="end">
+                <b className="num" dir={MONEY_DIR}>
+                  {money(due)}
+                </b>
               </span>
             </div>
           )}

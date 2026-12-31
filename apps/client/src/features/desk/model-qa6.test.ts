@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { setLanguage } from '../../i18n';
 import { stableOrder } from './model';
 import type { DeskRow } from './data/types';
 
@@ -79,6 +80,15 @@ describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match acr
     expect(bestMatch('D1 · 7 Mar', [o('DELIVERY D1'), d1], [], 'pay')).toEqual({ tab: 'pay', row: d1 });
     const rail = ['#13', '#3 2027-03-07', '#30', '#3'].map((identifier) => ({ identifier, order_type: 'takeaway', place_name: null, phone_last4: null }) as unknown as DeskRow);
     expect(searchRows(rail, '3').hits.map((r) => r.identifier)).toEqual(['#3 2027-03-07', '#3', '#13', '#30']);
+  });
+  it('[08e QA P9-72] the day typed in English finds the carried bill on an Urdu screen too, and the Urdu month as before', () => {
+    const old = o('#2 2027-03-08');
+    setLanguage('ur');
+    try {
+      for (const q of ['2 · 8 Mar', 'token 2 8 mar', '2 · 8 مارچ']) expect(bestMatch(q, [o('#2'), old], [], 'pay'), q).toEqual({ tab: 'pay', row: old });
+    } finally {
+      setLanguage('en');
+    }
   });
   it('[05 v1.0.68 QA11-1 (R11-1)] a paid bill by its WHOLE receipt number; a part of it opens nothing', () => {
     const paid = { identifier: '#3', invoices: [{ invoice_ref: 'QAS000009', fiscal_number: null }] };

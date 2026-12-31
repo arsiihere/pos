@@ -1,7 +1,7 @@
 import { lineShareOf, summarizeView, type BillSummary, type LineShare } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { withShortDate } from '../../i18n/token-label';
+import { withEnglishDate, withShortDate } from '../../i18n/token-label';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -161,7 +161,7 @@ const EARLIER_DAY = /\s+\d{4}-\d{2}-\d{2}$/;
 
 /** ⚠️ 08e QA P9-66: the typed text is a carried bill's name with its day, as the list shows it: "3 · 7 Mar", "token 3 7 mar", "D1 · 7 Mar" */
 const bare = (s: string) => s.toLowerCase().replace(/^(token|tok|ٹوکن|delivery|ڈیلیوری)\s*/, '').replace(/[\s·#]+/g, '');
-const saysDay = (identifier: string, q: string): boolean => EARLIER_DAY.test(identifier) && !/^\s*\d+\s*$/.test(q) && bare(withShortDate(identifier)) === bare(q.trim());
+const saysDay = (identifier: string, q: string): boolean => EARLIER_DAY.test(identifier) && !/^\s*\d+\s*$/.test(q) && [withShortDate(identifier), withEnglishDate(identifier)].some((s) => bare(s) === bare(q.trim()));
 
 /** DU-3: the search over the rail rows — identifier / place (contains, frame DeskSearch: "7" finds T7, LEA 4471, 57; case- and space-insensitive), else ≥ 4 digits
  *  matching no identifier look at `phone_last4` (last 4, 03xx…, +92… all end in the same 4). */

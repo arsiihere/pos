@@ -31,3 +31,4 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa24.css'; // �
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa25.css'; // ⚠️ 05 v1.0.90 QA25-11
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa26.css'; // ⚠️ 05 v1.0.91 QA26
 import '../../../../../packages/ui-kit/components/staff-05-final-choice.css'; // ⚠️ 05 v1.0.103 FB-12
+import '../../../../../packages/ui-kit/components/staff-05-desk-08e.css'; // ⚠️ 08e QA P9-71

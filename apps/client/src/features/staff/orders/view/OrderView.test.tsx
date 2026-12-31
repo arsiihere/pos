@@ -416,6 +416,20 @@ describe('[02b-TK L-CLIENT-2 item 4; 02b §3.7a, §8 OR-7] the parking / per-lin
     expect(s.enqueue).not.toHaveBeenCalled();
   });
 
+  it('[08e QA P9-72] what is still to pay stands under the total when a discount or a part payment makes it less; not when they are the same', async () => {
+    const s = setup({ answer: 'order', order: PARKING, rows: [row({ state: 'due', due_minor: 100 })] });
+    current = s.m;
+    await flush();
+    expect(s.m.container.querySelector('[data-due]')?.textContent).toBe('DueRs 1');
+    const total = CAUGHT.lines.reduce((n, l) => n + ((l as { billed_minor?: number }).billed_minor ?? 0), 0);
+    s.m.unmount();
+    const same = setup({ answer: 'order', order: PARKING, rows: [row({ state: 'due', due_minor: total })] });
+    current = same.m;
+    await flush();
+    expect(same.m.container.querySelector('.tv__sec')).not.toBeNull();
+    expect(same.m.container.querySelector('[data-due]')).toBeNull();
+  });
+
   it('approved (UnpaidHandoverApproved at this due) → Mark served sends with customer_handover: true', async () => {
     const s = setup({ answer: 'order', order: PARKING, rows: [row({ state: 'due', due_minor: 40_000 })] });
     current = s.m;
