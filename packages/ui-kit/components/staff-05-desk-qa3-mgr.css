@@ -30,3 +30,5 @@
 /* ⚠️ 01d v1.3.41 QA26-3: Manager tools' Requests block — always there, one fixed height, its rows scroll inside */
 .dk-mgr-reqs { height: 320px; display: flex; flex-direction: column; flex: none; }
 .dk-mgr-reqs > .dk-mgr-reqs__rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: inherit; }
+/* ⚠️ 05 v1.0.108: "3 payments" under a method's name on the shift page was 13 px on a phone (QA6 PHONE GUARD: 14 at least) */
+.pu.staff.phone .b5-tk > span > span { font-size: 14px; }
