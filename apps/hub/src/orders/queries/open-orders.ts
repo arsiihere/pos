@@ -1,3 +1,4 @@
+import { rootOrderIdOf } from '../root-order.js';
 import { DomainError } from '@pos/domain';
 import { sentHeldReady } from './seating-orders.js';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
@@ -121,15 +122,6 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
 
 /** A live line for day close, ready n / m and abandon: deal headers are left out (their parts count, §3.4). */
 const counted = (l: LineView): boolean => l.line_kind !== 'deal' && l.live_units > 0;
-
-/**
- * ⚠️ 02b v1.0.75 TR-1 (QA P9-57): the order a token belongs to, from `bill_key` ('takeaway:<root>', an addition carries its root's; a
- * delivery's 'delivery:<root>'), also once paid. Parking (one key per plate and date) and dine-in: null.
- */
-export function rootOrderIdOf(bill_key: string | null): string | null {
-  const m = /^(?:takeaway|delivery):(.+)$/.exec(bill_key ?? '');
-  return m === null ? null : m[1]!;
-}
 
 export interface OpenOrder {
   order_id: string;

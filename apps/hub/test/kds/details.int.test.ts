@@ -114,6 +114,7 @@ describe('[03b §3.1, §4.2] buildLineDetails / pointOfLine (b11)', () => {
     const got = details(['K1', 'K2', 'K3', 'K4']);
     expect(got.get('K1')!.identifier).toMatchObject({ kind: 'token', date: first });
     expect(got.get('K2')!.identifier).toMatchObject({ kind: 'token', date: null });
+    expect(got.get('K3')!.identifier, 'an addition made today to the carried token').toMatchObject({ kind: 'token', date: first });
     expect(['K1', 'K2', 'K3', 'K4'].map((id) => got.get(id)!.root_order_id)).toEqual(['OLD', 'NEW', 'OLD', null]);
   });
 
@@ -161,6 +162,7 @@ describe('[03b §3.1, §4.2] buildLineDetails / pointOfLine (b11)', () => {
       prep_ms: line.prep_ms,
       from_stock: line.from_stock,
       placed_by_name: 'Order taker',
+      root_order_id: order_id, // ⚠️ 03b v1.0.54 TR-1
       part_of: null, // ⚠️ 03b v1.0.11 (STAB-5): LineDetail.part_of, null = not split
       weight_pending: false, // ⚠️ 03b v1.0.23 KQ1-4 (D1-9)
       paid: false, // ⚠️ 03b v1.0.23 KQ1-3 (D1-3)

@@ -2,7 +2,7 @@ import { childQuantity, type Identifier, type LineDetail } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
-import { rootOrderIdOf } from '../orders/queries/open-orders.js';
+import { rootOrderIdOf } from '../orders/root-order.js';
 import { currentTableOf } from '../tables/reads.js';
 import { rootPlacedAtSql, tokenDate } from './token-date.js';
 

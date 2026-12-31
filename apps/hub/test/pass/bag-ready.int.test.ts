@@ -188,6 +188,22 @@ describe('[03b v1.0.16 §3.5, R8 / D8] order-level counter alert', () => {
     expect(epoch(old)).toBeUndefined();
   });
 
+  it('[03b v1.0.54 TR-1] orders without a bill_key (an old log) are in their own bag, joined by date and token as before', async () => {
+    const { p1 } = await start();
+    device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
+    const a = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    const b = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', adds_to_order_id: a, lines: [{ order_item_id: 'B1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare('UPDATE orders SET bill_key = NULL WHERE order_id IN (?, ?)').run(a, b);
+    cook(a, ['A1']);
+    cook(b, ['B1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id: a, point_id: 'P1' })).status).toBe(200);
+    expect(counterAlerts(a)).toEqual([]); // the bag still waits for its second order
+    expect((await send(p1, 'MarkReadyToServe', { order_id: b, point_id: 'P1' })).status).toBe(200);
+    expect([...counterAlerts(a), ...counterAlerts(b)].filter((x) => x.state === 'open')).toHaveLength(1);
+    expect(epoch(a)).toBeDefined();
+    expect(epoch(b)).toBeDefined();
+  });
+
   it('#99 statements: the Ready command plus at most two batched reads for R8, outside 01d\'s raise / close', async () => {
     const { p1 } = await start();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
