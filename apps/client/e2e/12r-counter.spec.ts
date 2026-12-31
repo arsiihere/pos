@@ -292,6 +292,42 @@ test('[SW-3, SW-4; QA R-92] the app went off with a bag still waiting: the settl
   }
 });
 
+// ⚠️ 12r QA R-48 for `main`'s own window too (owner, 1 January 2027): a tap that lands on another note changes the counted cash
+for (const lang of ['en', 'ur'] as const)
+  test(`[R-48, app off] (${lang}) she counts notes: no note row moves, when the amount is short, too much or complete`, async ({ browser, request }) => {
+    const t = await onTheRoad(request, 2);
+    setRiderApp(false);
+    const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk, lang);
+    try {
+      await openSettle(page);
+      await expect(settle(page).locator('[data-settle-stop]')).toHaveCount(0); // the settle of 12 v1.7
+      const plus = (n: number) => settle(page).locator('.dk-cnt').nth(n).getByRole('button').last();
+      const minus = (n: number) => settle(page).locator('.dk-cnt').nth(n).getByRole('button').first();
+      const tops = () => settle(page).locator('.dk-cnt').evaluateAll((rows) => rows.map((x) => Math.round(x.getBoundingClientRect().top)));
+      for (const size of [{ width: 1280, height: 800 }, { width: 1316, height: 898 }, { width: 1920, height: 1080 }, { width: 800, height: 1280 }]) {
+        await page.setViewportSize(size);
+        await plus(5).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        const before = await tops();
+        for (const n of [3, 3, 4, 6]) {
+          await plus(n).click();
+          expect(await tops(), `${size.width} after note ${n}`).toEqual(before);
+        }
+        for (const n of [3, 3, 4, 6]) await minus(n).click();
+        expect(await tops(), `${size.width} at none`).toEqual(before);
+      }
+      await page.setViewportSize(VIEWPORT.kiosk);
+      await count(page, '260');
+      await go(page).click();
+      const done = page.locator('[data-settle-done]');
+      await expect(done).toBeVisible();
+      expect(await done.evaluate((el) => el.closest('.dlg')!.hasAttribute('data-held')), 'the result is a window of its own (R-70)').toBe(false);
+      expect(t.orders.map((o) => keyOf(o).state)).toEqual(['settled', 'settled']);
+    } finally {
+      await context.close();
+      setRiderApp(true);
+    }
+  });
+
 test('[R-87] his phone sends while she counts, or is about to: the note rows stay, and so does the order she tapped last', async ({ browser, request }) => {
   const t = await onTheRoad(request, 8);
   const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);

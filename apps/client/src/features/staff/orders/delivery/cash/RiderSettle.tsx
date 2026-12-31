@@ -19,6 +19,7 @@ import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
 import { DoorSettle, type OwnSettle } from './DoorSettle';
+import { useHeldPlace } from './use-held-place';
 import { cashModes, type RiderCash } from './model';
 import { openFromApp, riderAppOn } from '../shared/rider-app';
 import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
@@ -166,6 +167,9 @@ function PlainSettle(p: SettleProps) {
   }, [formOf, bills, shell.live]);
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
+  // ⚠️ 12r QA R-48 (owner, 1 January 2027): no note row moves while she counts, or the next tap counts another note
+  const box = useRef<HTMLDivElement>(null);
+  useHeldPlace(box, phase.k === 'count' && typed === null, given > 0, r);
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note });
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
@@ -338,8 +342,8 @@ function PlainSettle(p: SettleProps) {
     );
 
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
-      <div data-settle={r.staff_id}>
+    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
+      <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">
             <h2 id="ds-t">{fill(t('ds.title'), { name: r.name })}</h2>
