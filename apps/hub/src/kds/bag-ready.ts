@@ -399,7 +399,8 @@ function counterInput(state: EngineState, live: readonly Member[], point_id: str
       : screen === 'delivery'
         ? { kind: 'delivery', token: row.token ?? 0, date }
         : { kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' };
-  const table_code = screen === 'takeaway' ? `#${row.token ?? 0}` : screen === 'delivery' ? `D${row.token ?? 0}` : 'PARKING';
+  // ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): the lock-safe code carries the day of a carried token or delivery, "#2 7 Mar"
+  const table_code = screen === 'parking' ? 'PARKING' : identifierText(identifier);
   const pointName = branchConfig()?.points.find((p) => p.point_id === point_id)?.name ?? null;
   return {
     kind: READY_TO_SERVE_KIND,

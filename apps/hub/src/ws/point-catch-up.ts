@@ -11,7 +11,7 @@ import { stationHasPrinter } from '../print/api.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from './catch-up.js';
-import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, tableMovedOrderIds } from './kds-catch-up.js';
+import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, heldOverDay, tableMovedOrderIds } from './kds-catch-up.js';
 import { wsHubFor } from './server.js';
 
 // 03b §6.15, §6.16 (task b21): the `point_view` catch-up part (staff sockets on a device with a point, §3.4) and the
@@ -598,7 +598,7 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
         if (was === undefined) at.set(id, now_at); // given by a takeover start view: recorded from here
         else if (was !== now_at) restation.push(id);
       }
-      const send = [...new Set([...gained, ...resend, ...restation, ...heldOfOrders(state, had, moved)])].sort();
+      const send = [...new Set([...gained, ...resend, ...restation, ...heldOfOrders(state, had, moved), ...heldOverDay(state, had, appended)])].sort();
       if (send.length === 0) continue;
       missing.set(s.sessionId, send);
       for (const id of send) all.add(id);

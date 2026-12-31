@@ -113,8 +113,10 @@ export function passOrderFacts(ctx: CommandCtx, order_id: string): PassOrder {
   if (row.order_type !== 'dine_in') {
     // ⚠️ 03b v1.0.16 §3.5 step 5 (02b-tk R8; 03b OQ-8): the lock names the order without the card: '#' + token for a
     // takeaway, 'PARKING' for parking (no reader prefixes "T" to a non-digit value, 01d v1.3.7 m-6)
-    const table_code = row.order_type === 'takeaway' ? `#${row.token ?? 0}` : 'PARKING';
-    return { order_type: row.order_type, placed_by: row.placed_by, table_id: null, table_code, identifier: identifierText(identifierOf(ctx, row, null)), names };
+    // ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): with its day when the token was carried over a day close, "#2 7 Mar"
+    const identifier = identifierText(identifierOf(ctx, row, null));
+    const table_code = row.order_type === 'takeaway' ? identifier : 'PARKING';
+    return { order_type: row.order_type, placed_by: row.placed_by, table_id: null, table_code, identifier, names };
   }
   const seating = currentTableOf(ctx.tx.db, [order_id]).get(order_id);
   const ids =

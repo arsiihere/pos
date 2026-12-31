@@ -424,6 +424,29 @@ describe('[03b §6.16] kds_lines frame (b18)', () => {
   });
 });
 
+describe('[08e QA P9-67] a new business day names the carried tokens on a screen that stays signed in', () => {
+  it('BusinessDayOpened, also on the same date: every held token is sent again with its day, one frame, once; a new token has none', async () => {
+    await start();
+    const old = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'C1', item_id: FX.piece }] });
+    expect(old.order_id).toBeTruthy();
+    const ws = await socketOf('station');
+    await settle();
+    const date = engine().business_day!.business_date;
+    append(hub, [{ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BusinessDayClosed', payload: {} }], { actor: null });
+    hub.clock.advance(60_000);
+    openDay(hub);
+    await settle();
+    expect(engine().business_day!.business_date).toBe(date);
+    expect(ids(kdsLines(ws))).toEqual([['C1']]);
+    expect(kdsLines(ws)[0]!.lines[0]!.identifier).toMatchObject({ kind: 'token', date });
+    hub.clock.advance(60_000);
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'N1', item_id: FX.piece }] });
+    await settle();
+    expect(ids(kdsLines(ws))).toEqual([['C1'], ['N1']]);
+    expect(kdsLines(ws)[1]!.lines[0]!.identifier).toMatchObject({ kind: 'token', date: null });
+  });
+});
+
 describe('[03b #68] table moves re-send the held lines (HK3, Q-47) - KDS station sockets', () => {
   const tableMenu = (): BranchConfig => {
     const m = fixtureMenu();

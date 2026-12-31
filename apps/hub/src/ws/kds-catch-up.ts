@@ -116,6 +116,19 @@ export function heldOfOrders(state: EngineState, had: ReadonlySet<string>, order
   });
 }
 
+/**
+ * ⚠️ 03b v1.0.54 TR-1 (08e QA P9-67): when a business day begins, a token of an earlier day gets its date (`tokenDate`), so
+ * the held lines of every order without a table are sent again, once. A screen that stays signed in over the night would
+ * else show the old Token 7 like today's. Memory; the details are the commit's one buildLineDetails. Shared with the Pass hook.
+ */
+export function heldOverDay(state: EngineState, had: ReadonlySet<string>, appended: readonly { event_type: string }[]): string[] {
+  if (!appended.some((e) => e.event_type === 'BusinessDayOpened')) return [];
+  return [...had].filter((id) => {
+    const l = state.lines[id];
+    return l !== undefined && state.orders[l.order_id]?.order_type !== 'dine_in';
+  });
+}
+
 /** The lines a station shows or will show: Now and every planned (unfired) line, in memory. */
 function stationLineIds(state: EngineState, station_id: string): Set<string> {
   const ids = new Set<string>();
@@ -187,7 +200,7 @@ export function registerKdsCatchUp(app: FastifyInstance, deps: HubDeps): void {
       const gained = [...shown].filter((id) => !had.has(id));
       // Held and still shown (pruned above) with changed units → sent again.
       const resend = [...changed].filter((id) => had.has(id));
-      const send = [...new Set([...gained, ...resend, ...heldOfOrders(state, had, moved)])].sort();
+      const send = [...new Set([...gained, ...resend, ...heldOfOrders(state, had, moved), ...heldOverDay(state, had, appended)])].sort();
       if (send.length === 0) continue;
       missing.set(s.sessionId, send);
       for (const id of send) all.add(id);
