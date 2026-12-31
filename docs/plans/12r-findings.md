@@ -216,6 +216,10 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - ALL NOTE: `main` b83163297 (PR #763: Urdu words, readable rows on small screens) is in the lane with this commit. No migration, no new spec number of ours: a plain restart, when QA stands between two scenarios. Green: typecheck, lint, all screen tests, the switch's tests, printing. Five Urdu refusals of the shift and drawer are now in `main`'s words. Fixer: `main` shows seeded names (Cash, Card, categories) through `seedName` in Urdu; do the same in DoorSettle and the rider app where a method's name is shown.
 - ALL NOTE: a new APK with R-83 is being built from this commit, the lead writes when it is green.
 - ALL NOTE: the new APK is green: apk/rider 380ba7988 (R-83), app code of afb894c9c. Install it with the next kit restart, then QA tests R-83 again.
+- R-86 REVIEWED baed9f3b6, 7ea2203fe: right. The note comes from the hub's `note_now`, so only who may answer reads it, and the test with the switch off holds that. It is on the off-list. Petty cash's "Paid to" stays as it is: no line in `main`'s spec, so it is LATER. QA: look at it with the rider app OFF too, on the phone, the inbox and the desk, and after a recount with another note.
+- R-87 REVIEWED 3731bace1: right. The hub's news holds the order she tapped last, else the notes. QA: also with the list longer than the window, and when the news makes it shorter (an order leaves the settle).
+- ALL NOTE: b06c3e3ec (R-55, R-66: the reason of a refused yes is behind the switch) is read and right; an open door payment keeps its own words when the switch goes off (SW-4). Green here on 3a0e5f8dc: types, 1,167 screen tests of alerts, delivery, rider, devices and words, and the three switch-off test files.
+- ALL NOTE: `main` has not moved since b83163297, nothing to take in. QA: go on in this order: R-83, R-84, R-86, R-87, part 74, then the normal day with the switch OFF and the PAISA lines of docs/plans/12r-off-list.md.
 
 <!-- kit: everything below is written by kit.sh sync -->
 
