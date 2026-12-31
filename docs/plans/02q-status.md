@@ -2,7 +2,7 @@
 
 Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: 02q IS ON `main`, 30 Dec 2026, merge commit `4f0004eab` (PR #758), switched off.** Left before anybody switches it on: the load proof (13c), isolation (24), the trial. **Line A now: a small batch of old faults ("From the lead, 16:40").**
+**State: 02q IS DONE UNTIL THE TRIAL, 31 Dec 2026 (the owner's word, 15:38). All of it is on `main`, `18ec4d17a` (PR #764), and table QR is switched OFF. No line builds or tests anything now.**
 
 | Phase | State |
 |---|---|
@@ -11,10 +11,30 @@ Method: `docs/plans/02q-loop.md`. The lead writes this file until `READY FOR QA`
 | 3. To the kitchen | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 4. Bill and calls | DONE, 29 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 5. The look | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
-| Load, isolation, trial | – |
+| Load | On the server: the hard run is a FAIL by `CloseSplit` alone (86 ms, allowed 57), accepted by the owner for now; an evening without phones is good. On the restaurant's PC: open |
+| Isolation, trial | Open, at the restaurant |
 | 6. Design C and comforts | DONE, 30 Dec 2026. Its full CI comes with the PR into `main`, when the owner says so |
 | 7. Suggestions | DONE, 30 Dec 2026 (line B). Its full CI as above |
 | 8. PDF, report | DONE, 30 Dec 2026 (line B). Its full CI as above |
+
+## From the lead, 31 Dec 2026, 15:45: 02q is done until the trial
+
+**On `main`:** #758 (02q), #759 (the kitchen tick), #760 (a plate not cooked yet still cooks), #762 (card code, paper, Send), #764 (one fold a commit, tax inside the prices, the ready alert for a stand-in).
+
+**The switch stays OFF until all of these are done:**
+
+1. The load run on the restaurant's PC (closed, about an hour). Look there above all at pauses of 1 to 3 seconds: they were seen on the server in minutes 9 to 30 in both hubs, and the cause is not proved.
+2. Guest Wi-Fi kept apart from the restaurant's system, on the real router.
+3. Ten minutes on one Android and one iPhone.
+4. 10 to 15 photos of dishes, with names.
+5. The owner's yes to the trial, on one floor.
+
+**After the trial, besides the two lists of the lines:**
+
+- `05-qa7-screens.spec.ts:312` ran out of its 200 seconds once in CI (`aaedec03e`, kiosk 3/6), cause not found: it passed in the next CI run and 7 of 7 fresh runs here. If it comes again, begin with this.
+- P4-15, P4-23, P5-40, P6-9; the shop's own typeface on paper.
+
+**Line A:** nothing to do. Do not merge `main`, do not number anything, do not delete the old builds: the owner is asked about the server.
 
 ## A note for the lead from the 08e lead session, 30 Dec 2026 (written here by the fixer)
 
