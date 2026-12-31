@@ -166,6 +166,8 @@ export interface FixtureDesk extends DeskData {
    *  a line without it is planned and keeps its fire time */
   setUnsent(bill_id: string, lines: UnsentLine[]): void;
   /** ⚠️ 05 v1.0.105 PC-1 – PC-3: a block of the bill's first line as the hub's `blocks` gives it (null = gone) */
+  /** ⚠️ 05 v1.0.114 BD-1: the bill is above the buyer details' amount (null = no more) */
+  setBuyer(bill_id: string, o: { threshold_minor: number; waived?: boolean } | null): void;
   setBlock(bill_id: string, reason: 'void_pending' | 'weight_pending' | 'tax_unresolved' | null): void;
   /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (QA17-F5: the planned ones stay after the close) */
   unsentOf(bill_id: string): UnsentLine[];
@@ -209,6 +211,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   // ⚠️ 05 v1.0.50 S2: the bill holds (live 60 s after the last heartbeat); this desk is Sana on `deviceName`
   const holds = new Map<string, BillHold>();
   const blockOf = new Map<string, string>(); // PC-1: setBlock
+  const buyerOf = new Map<string, { threshold_minor: number; waived?: boolean }>(); // BD-1: setBuyer
   const myDeviceId = o.deviceId ?? `dev-${deviceName.replace(/\W+/g, '').toLowerCase()}`;
   const liveHold = (b: FBill): BillHold | null => {
     const h = holds.get(b.bill_id);
@@ -332,7 +335,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       check_printed_at: b.asked_at,
       // ⚠️ 05 v1.0.50 S9: the last check bill print's total (an asked bill printed its check bill at its total then)
       check_bill: (b.check_total ??= b.asked_at === null ? null : cash.total_minor) === null ? null : { total_minor: b.check_total!, printed_at: b.asked_at ?? now },
-      buyer: { required: false, threshold_minor: null, waived: false },
+      buyer: buyerOf.has(b.bill_id) ? { required: true, threshold_minor: buyerOf.get(b.bill_id)!.threshold_minor, waived: buyerOf.get(b.bill_id)!.waived === true } : { required: false, threshold_minor: null, waived: false },
       totals_by_mode: modes.map((m) => ({
         mode_id: m.mode_id,
         class: m.payment_class,
@@ -420,6 +423,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     lastShown: () => shown,
     sent: () => [...log],
+    setBuyer(bill_id, o) {
+      if (o === null) buyerOf.delete(bill_id);
+      else buyerOf.set(bill_id, o);
+    },
     setBlock(bill_id, reason) {
       if (reason === null) blockOf.delete(bill_id);
       else blockOf.set(bill_id, reason);
@@ -616,6 +623,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });
       if (v.blocks.length > 0) return fail(409, 'BILL_CLOSE_BLOCKED', { reason: v.blocks[0]!.reason, ...v.blocks[0]!.details });
+      const buyer = v.buyer;
+      if (buyer.required && !buyer.waived && p.buyer === undefined) return fail(409, 'BUYER_ID_REQUIRED', { threshold_minor: buyer.threshold_minor, net_minor: v.splits[0]!.totals.as_paid.total_minor, accepted_types: ['CNIC', 'NTN'] });
       b.closed = true;
       b.invoice = { invoice_id: `inv-${invoiceNo}`, invoice_ref: `AC1-S000${invoiceNo++}` };
       return ok({

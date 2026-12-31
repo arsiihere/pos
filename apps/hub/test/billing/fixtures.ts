@@ -123,9 +123,25 @@ export async function billingDirectory(o?: { directory_version?: number }): Prom
   return { ...base, roles };
 }
 
+/**
+ * ⚠️ 05 v1.0.114 BD-3: `close-without-buyer-id` as the owner can set it back on Roles, and as it was by default before
+ * v1.0.114: the Cashier with the Manager's approval, the Order taker without it.
+ */
+export function buyerSkipAsks(directory: DirectoryInput): DirectoryInput {
+  const key = 'close-without-buyer-id';
+  const asks: Grant = { permission: key, grant_type: 'requires_approval', approver_role_id: ROLE_OF.manager, approver_role_ids: [ROLE_OF.manager], scope: 'branch' };
+  return {
+    ...directory,
+    roles: directory.roles.map((r) => {
+      if (r.role_id === ROLE_OF.cashier) return { ...r, permissions: r.permissions.map((g) => (g.permission === key ? asks : g)) };
+      return r.role_id === ROLE_OF.order_taker ? { ...r, permissions: r.permissions.filter((g) => g.permission !== key) } : r;
+    }),
+  };
+}
+
 /** A hub with billingDirectory() seeded and voidsMenu()'s day open (startVoids' options: `stock`, `open: false`). */
-export function startBilling(o: { stock?: Record<string, number>; open?: boolean } = {}): Promise<TestHub> {
-  return billingDirectory().then((directory) => startVoids({ ...o, directory }));
+export function startBilling({ buyer_asks, ...o }: { stock?: Record<string, number>; open?: boolean; buyer_asks?: boolean } = {}): Promise<TestHub> {
+  return billingDirectory().then((directory) => startVoids({ ...o, directory: buyer_asks === true ? buyerSkipAsks(directory) : directory }));
 }
 
 // ------------------------------------------------------------------------------------------- devices and sign-in

@@ -109,6 +109,19 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     expect(run(inputOf(order_id))).toEqual({ result: { printed: false, job_id: null, skipped: 'setting_off' }, statements: 0 });
   });
 
+  it('[02b v1.0.75 TR-1; QA P9-57] a new Token 1 beside a carried Token 1 of the same date prints its own slip, with its own count and money only', () => {
+    routeDefault();
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLD', lines: [{ order_item_id: 'O1', item_id: FX.naan }] });
+    hub.clock.advance(1_000);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'NEW', lines: [{ order_item_id: 'N1', item_id: FX.naan }] });
+    hub.deps.db.prepare("UPDATE orders SET token = 1 WHERE order_id = 'NEW'").run();
+    expect(run(inputOf('NEW')).result).toMatchObject({ printed: true, skipped: null });
+    const job = slips().at(-1)!;
+    expect(job.order_id).toBe('NEW');
+    expect(job.payload).toContain('1 item');
+    expect(job.payload).not.toContain('2 items');
+  });
+
   it('[03c #65] an addition with an unbilled root → slip_held; with the root billed → prints on the root\'s order_id, 4 statements', () => {
     routeDefault();
     const root = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'R1', item_id: FX.naan }] }).order_id;

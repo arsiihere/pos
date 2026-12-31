@@ -29,6 +29,7 @@ import { boot, type BootHandle } from '../../hub/src/lib/boot';
 import { hasHubProvisioned, openDb } from '../../hub/src/db/connection';
 import { appendHubProvisioned } from '../../hub/test/helpers/provisioned-db';
 import { registerEngineBootSteps } from '../../hub/src/engine-host/boot-steps';
+import { registeredTicks, unregisterTick } from '../../hub/src/alerts/tick';
 import { registerRestaurantBootSteps } from '../../hub/src/sync/boot-steps';
 import { registerPrintBootSteps } from '../../hub/src/print/boot';
 import { E2E_QR } from './t1-fixture';
@@ -242,6 +243,12 @@ async function rushDirectory(): Promise<DirectoryInput> {
   return { ...base, roles: [...base.roles.map((r) => ({ ...r, session_idle_ttl_ms: 8 * 3_600_000 })), senior], staff };
 }
 
+/** the two ID types of the PK-PB tax rule (05 B19) */
+const BUYER_TYPES = [
+  { type: 'CNIC', label: 'CNIC', pattern: '^[0-9]{13}$', strip: '-' },
+  { type: 'NTN', label: 'NTN', pattern: '^[A-Za-z0-9]{7,9}$', strip: '' },
+];
+
 export interface GoldenDevice {
   token: string;
   device_id: string;
@@ -257,6 +264,8 @@ export interface GoldenHub {
   /** ⚠️ 05 v1.0.67 SM-5: a SHARED counter (access: everyone — 05a M-1 downgrades its money grants) */
   counter3: GoldenDevice;
   tablet: GoldenDevice;
+  /** ⚠️ 05 v1.0.114 BD-2: the branch's amount for the buyer's details, as the cloud's next snapshot brings it */
+  setBuyerLimit(threshold_minor: number): Promise<void>;
   imranPhone: GoldenDevice;
   kds: GoldenDevice;
   /** the hub's document print jobs after `mark`, as the paper reads */
@@ -377,6 +386,8 @@ const TABLET: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking',
 const KIOSK: DeviceProfileInput['screens'] = ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'];
 const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'manager'];
 
+/** a restart boots the hub as main.ts does, and that registers the engine's ticks once in the process */
+let engineSteps = false;
 export async function bootGoldenHub(): Promise<GoldenHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
@@ -460,6 +471,10 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
     mkdirSync(cfgDir, { recursive: true });
     const configPath = join(cfgDir, 'config.json');
     writeFileSync(configPath, JSON.stringify({ ...deps.config, data_dir: dir, backup_dir: dir, http_port: port, provisioned }));
+    // a spec file that ran before in this process (02-dine-fixture, 12-delivery-shared) may have registered them for its own hub
+    if (!engineSteps)
+      for (const name of ['fires', 'fires_alerts', 'fires_alerts_priority', 'line_not_started']) if (registeredTicks().some((r) => r.name === name)) unregisterTick(name);
+    engineSteps = true;
     registerEngineBootSteps(() => mono);
     registerRestaurantBootSteps();
     registerPrintBootSteps();
@@ -497,6 +512,11 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at, doc: p.doc };
       }),
     setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
+    setBuyerLimit: (threshold_minor) =>
+      applyConfig((cur) => {
+        const b = cur.billing!;
+        return { billing: { ...b, jurisdiction: { ...b.jurisdiction, rules: b.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { threshold_minor, accepted_types: BUYER_TYPES } })) } } };
+      }),
     setBilling: (patch) => applyConfig((cur) => ({ billing: { ...cur.billing!, ...patch } as BranchConfig['billing'] })),
     printing: () => {
       const deps = hub.deps;

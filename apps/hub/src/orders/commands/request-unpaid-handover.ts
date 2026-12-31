@@ -15,6 +15,9 @@ import { alerts } from '../../alerts/raise.js';
 import { keyBalances } from '../../billing/queries/key-balances.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import type { EngineState } from '@pos/engine';
+import { rootPlacedAtSql, tokenDate } from '../../kds/token-date.js';
+import { identifierText } from '../../voids/identifier.js';
 import { checkOrderScope } from './mark-served.js';
 
 export const HAND_OVER_UNPAID_KIND = 'hand_over_unpaid';
@@ -48,6 +51,9 @@ export interface UnpaidOrderRow {
   unpaid_handover_approved_due_minor: number | null;
   /** ⚠️ 02b v1.0.29 §6.12a (QA-R2, UX): the customer's name for the manager's card (same statement) */
   customer_name: string | null;
+  business_date: string;
+  /** ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): when its token began (`rootPlacedAtSql`) */
+  root_placed_at: number;
 }
 
 /** The named order (1 statement); undefined when unknown. */
@@ -55,7 +61,8 @@ export function readUnpaidOrder(db: Database.Database, order_id: string): Unpaid
   return db
     .prepare(
       `SELECT order_id, order_type, placed_by, token, bill_key, cancelled_at, billed_at, day_closed_at,
-              unpaid_handover_approved_at, unpaid_handover_approved_due_minor, customer_name
+              unpaid_handover_approved_at, unpaid_handover_approved_due_minor, customer_name, business_date,
+              ${rootPlacedAtSql('orders')} AS root_placed_at
          FROM orders WHERE order_id = ?`,
     )
     .get(order_id) as UnpaidOrderRow | undefined;
@@ -69,7 +76,8 @@ export function liveOrdersOfBill(db: Database.Database, bill_key: string): Unpai
   return db
     .prepare(
       `SELECT order_id, order_type, placed_by, token, bill_key, cancelled_at, billed_at, day_closed_at,
-              unpaid_handover_approved_at, unpaid_handover_approved_due_minor, customer_name
+              unpaid_handover_approved_at, unpaid_handover_approved_due_minor, customer_name, business_date,
+              ${rootPlacedAtSql('orders')} AS root_placed_at
          FROM orders
         WHERE bill_key = ? AND order_type IN ('takeaway', 'parking')
           AND cancelled_at IS NULL AND billed_at IS NULL AND day_closed_at IS NULL
@@ -90,7 +98,9 @@ export const isLive = (o: UnpaidOrderRow): boolean => o.cancelled_at === null &&
 export const isApproved = (o: UnpaidOrderRow, due: number): boolean =>
   o.unpaid_handover_approved_at !== null && o.unpaid_handover_approved_due_minor !== null && due <= o.unpaid_handover_approved_due_minor;
 
-export const identifierOf = (o: UnpaidOrderRow): string => (o.order_type === 'parking' || o.token === null ? 'PARKING' : `#${o.token}`);
+/** "#7"; ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): a carried token with its day, "#7 8 Mar" */
+export const identifierOf = (state: Pick<EngineState, 'business_day'>, o: UnpaidOrderRow): string =>
+  o.order_type === 'parking' || o.token === null ? 'PARKING' : identifierText({ kind: 'token', token: o.token, date: tokenDate(state, o) });
 
 const Payload = z.object({ order_id: z.string().min(1) }).strict();
 
@@ -127,7 +137,7 @@ function requestUnpaidHandover(ctx: CommandCtx, p: z.infer<typeof Payload>): { e
   const additionOnly = subject.order_type === 'takeaway' && o.bill_key.startsWith('takeaway:') && o.bill_key !== `takeaway:${subject.order_id}`;
   // ⚠️ 02b v1.0.29 §6.12a (owner 2026-11-28 QA-R2, UX): the card names the customer beside the token (≤ 40)
   const customer = (subject.customer_name ?? '').trim();
-  const identifier = (customer === '' ? identifierOf(subject) : `${identifierOf(subject)} · ${customer}`).slice(0, 40);
+  const identifier = (customer === '' ? identifierOf(ctx.state as EngineState, subject) : `${identifierOf(ctx.state as EngineState, subject)} · ${customer}`).slice(0, 40);
   const details: AlertDetails = { identifier, amount: due, ...(additionOnly ? { disposition: HAND_OVER_UNPAID_ADDITION } : {}) };
   const raised = alerts.raise(ctx, {
     kind: HAND_OVER_UNPAID_KIND,

@@ -45,6 +45,17 @@ const order = (order_id: string, lines: PointLine[], over: Partial<PointOrder> =
 });
 
 describe('[03b v1.0.17 §3.4] Pass bag = token (owner ruling 2026-11-28, BUG-8)', () => {
+  it('[03b v1.0.54 TR-1; QA P9-57] two tokens with one number on one date are two cards; an addition is on its own root\'s card', () => {
+    const l = (id: string, order_id: string, root: string) => line(id, order_id, 'done', { root_order_id: root });
+    const old = order('OLD', [l('A', 'OLD', 'OLD')], { placed_at: 10, paid: true, identifier: { kind: 'token', token: 14, date: '2027-03-07' } });
+    const now = order('NEW', [l('B', 'NEW', 'NEW')], { placed_at: 20 });
+    const add = order('ADD', [l('C', 'ADD', 'OLD')], { placed_at: 30 });
+    const bags = bagsOf([old, now, add]);
+    expect(bags.map((b) => b.orders.map((o) => o.order_id))).toEqual([['OLD', 'ADD'], ['NEW']]);
+    expect(bags[0]!.card.identifier).toEqual({ kind: 'token', token: 14, date: '2027-03-07' });
+    expect(new Set(bags.map((b) => b.key)).size).toBe(2);
+  });
+
   it('groups a token\'s orders into one bag (root first); dine-in and other tokens stay their own card', () => {
     const root = order('O1', [line('A', 'O1', 'done')], { placed_at: 10 });
     const add = order('O2', [line('B', 'O2', 'cooking')], { placed_at: 20 });

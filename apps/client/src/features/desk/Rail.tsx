@@ -32,9 +32,22 @@ export function RowTitle({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier' |
 }
 
 export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }) {
+  // ⚠️ 08e QA P9-71: a carried bill's day stands small under its number, so the chip never pushes the amount out of the row
+  // nor the name out of the bill's head ("D1" over "8 Mar"; the name beside it says "Carried")
+  const id = r.identifier.replace(/^DELIVERY\s+/, '');
+  const text = r.order_type === 'takeaway' || r.order_type === 'delivery' ? withShortDate(plateOf(id)).replace(/^#/, '') : shownId(r.identifier);
+  const at = r.order_type === 'takeaway' || r.order_type === 'delivery' ? text.indexOf(' · ') : -1;
   return (
-    <span className={`dk-id${isPlate(r) ? ' dk-id--plate' : ''}${isLongId(r.identifier) ? ' dk-id--long' : ''}`} dir="ltr">
-      {shownId(r.identifier)}
+    <span className={`dk-id${isPlate(r) ? ' dk-id--plate' : ''}${isLongId(r.identifier) ? ' dk-id--long' : ''}${at > 0 ? ' dk-id--day' : ''}`} dir="ltr">
+      {at > 0 ? (
+        <>
+          {text.slice(0, at)}
+          <span className="dk-id__dot"> · </span>
+          <small dir="auto">{text.slice(at + 3)}</small>
+        </>
+      ) : (
+        text
+      )}
     </span>
   );
 }
@@ -375,11 +388,14 @@ export function Rail(p: RailProps) {
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
         {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
         {p.seg === 'pay' && p.mode !== 'error' && p.riders}
-        {p.mode !== 'error' && p.suppliers?.(p.seg)}
+        {p.search === null && p.mode !== 'error' && p.suppliers?.(p.seg)}
         {body}
+        {/* ⚠️ 08e QA P9-72: while the search is open the bills it found stand on top, the suppliers under them */}
+        {p.search !== null && p.mode !== 'error' && p.suppliers?.(p.seg)}
       </div>
       {p.mine}
-      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
+      {/* ⚠️ 05 v1.0.114 BD-6 (08e QA P9-80): from Rs 100,000 on the figures are set smaller, so no digit is cut */}
+      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}${Math.max(p.takings.card_minor ?? 0, p.takings.wallet_minor ?? 0, p.takings.due_minor ?? 0) >= 10_000_000 ? ' dk-take--big' : ''}`}>
         <div>
           <small>{dt('desk.take.card')}</small>
           {p.takings.card_minor === null ? <span className="money">—</span> : <Money m={p.takings.card_minor} />}

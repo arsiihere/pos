@@ -64,6 +64,17 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(build(draft, doc)).toEqual({ ok: false, errors: { drawer_drop_limit_minor: 'money' } });
   });
 
+  it("[05 v1.0.114 BD-2] the amount for the buyer's details: blank = the tax rule's (no key); a typed amount is saved in paisa; 0 and bad text are money errors", () => {
+    const draft = toDraft(doc);
+    expect(draft.buyer_limit).toBe('');
+    expect(build({ ...draft, buyer_limit: '1,00,000' }, doc)).toMatchObject({ ok: true, body: { buyer_id_threshold_minor: 10_000_000 } });
+    const saved = { ...doc, buyer_id_threshold_minor: 3_000_000 };
+    expect(build(toDraft(saved), saved)).toMatchObject({ ok: true, body: { buyer_id_threshold_minor: 3_000_000 } });
+    const blank = build({ ...toDraft(saved), buyer_limit: '' }, saved);
+    expect(blank.ok && 'buyer_id_threshold_minor' in blank.body).toBe(false);
+    for (const bad of ['0', 'abc']) expect(build({ ...draft, buyer_limit: bad }, doc)).toEqual({ ok: false, errors: { buyer_id_threshold_minor: 'money' } });
+  });
+
   it('percent parses to basis points with at most 2 decimals; 30 is the top', () => {
     expect(parsePercentBp('5')).toBe(500);
     expect(parsePercentBp('2.5')).toBe(250);

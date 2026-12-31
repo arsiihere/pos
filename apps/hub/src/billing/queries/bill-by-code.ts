@@ -3,6 +3,7 @@
 // 8 characters of a seating id, `K…` = of a bill key's root order id; only today's or still-open seatings / keys.
 // `take-payment` before the read. 1 statement; the newest match wins (an open seating / key before an older one).
 // Unknown or malformed → 404 BILL_CODE_NOT_FOUND { code }.
+import { tokenDate } from '../../kds/token-date.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { DomainError, parseBillCode } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
@@ -47,6 +48,7 @@ interface LookupRow {
   car_number: string | null;
   car_type: string | null;
   business_date: string | null;
+  at: number;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON (a seating) */
   table_ids: string | null;
   bill: string | null;
@@ -70,7 +72,7 @@ export function billByCode(ctx: QueryCtx, q: z.infer<typeof BillByCodeQuery>): {
   if (row === undefined) throw new DomainError('BILL_CODE_NOT_FOUND', { code: q.code.trim().slice(0, 64) });
   const bill = row.bill === null ? null : (JSON.parse(row.bill) as { bill_id: string; state: 'open' | 'partly_paid' | 'closed' });
   const nameOf = new Map((ctx.branchConfig?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
-  const root = row.kind === 'key' ? { order_type: row.order_type, token: row.token, car_number: row.car_number, car_type: row.car_type, business_date: row.business_date ?? '' } : null;
+  const root = row.kind === 'key' ? { order_type: row.order_type, token: row.token, car_number: row.car_number, car_type: row.car_type, business_date: row.business_date ?? '', carried: tokenDate(ctx.state, { business_date: row.business_date ?? '', root_placed_at: row.at }) === null ? 0 : 1 } : null;
   return {
     data: {
       bill_ref: row.kind === 'seating' ? { seating_id: row.id } : { order_id: row.id },

@@ -4,6 +4,10 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { en } from '../../i18n/en';
 import { ur } from '../../i18n/ur';
+import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { createLiveBus } from '../staff/shell/live';
+import { createPermissions } from '../staff/shell/permissions';
+import { createToastBus } from '../staff/shell/toast';
 import { DeskScreen } from './DeskScreen';
 import { createFlowsFixture, type FlowsFixtureDesk } from './testing/flows-fake';
 
@@ -15,6 +19,7 @@ import { createFlowsFixture, type FlowsFixtureDesk } from './testing/flows-fake'
 const NOW = Date.UTC(2026, 11, 29, 7, 30);
 const PKT = 5 * 3_600_000;
 const T7 = 'bill-seat-T7';
+const EMPTY = {};
 let m: Mounted;
 let clock = NOW;
 let live: (() => void) | null = null;
@@ -39,7 +44,21 @@ const open = async (id: string) => {
   clock += 700; // past the 600 ms key lock
 };
 const show = async (data: FlowsFixtureDesk) => {
-  m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
+  // the buyer form (05 v1.0.114 BD-1) reads the shell
+  const shell = {
+    api: {},
+    live: createLiveBus(),
+    toasts: createToastBus(),
+    permissions: createPermissions({} as never),
+    config: { config: () => null, snapshot: () => EMPTY, subscribe: () => () => undefined },
+    clock: { nowMs: () => clock, utcOffsetMs: PKT },
+    online: true,
+  } as unknown as Shell;
+  m.render(
+    <ShellContext.Provider value={shell}>
+      <DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />
+    </ShellContext.Provider>,
+  );
   await flush(8);
 };
 const desk = async () => {
@@ -497,8 +516,41 @@ describe('[05 §3.5 (7), D-14] the bill costs less than the money already taken'
     await flush(4);
     m.click($('.dk-paid'));
     await flush(16);
-    expect(pay$()).toContain("The bill can't close yet: Buyer details are needed above Rs 50,000");
+    expect(pay$()).toContain("The bill can't close yet: This bill is above Rs 50,000: add the buyer details or skip");
     expect(pay$()).not.toContain('{threshold}');
+  });
+
+  it.each(['on this counter', 'elsewhere'])('[QA P9-56] the payment is removed %s: "Rs … taken" and "Give change" go with it', async (where) => {
+    const d = await desk();
+    const real = d.addPayment.bind(d);
+    let id = '';
+    d.addPayment = async (p) => {
+      const r = await real(p);
+      if (r.ok) id = r.data.payment_id;
+      return r;
+    };
+    d.closeSplit = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BUYER_ID_REQUIRED', message: '', details: { threshold_minor: 500_000 } } }) as never;
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[1]); // Rs 7,000 for Rs 6,624
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(16);
+    m.click($$('.dlg button').find((b) => b.getAttribute('aria-label') === en['common.close']));
+    await flush(4);
+    expect($('[data-taken-change]')?.textContent).toContain('Rs 376');
+    if (where === 'elsewhere') {
+      await d.removePayment({ payment_id: id, reason_code: 'wrong_amount' });
+      clock += 4_000;
+      act(() => live?.());
+      await wait(150);
+    } else {
+      m.click($$('button').find((b) => /^(Undo|Remove)/.test(b.textContent ?? '')));
+      await flush(12);
+    }
+    expect($('[data-taken-change]')).toBeNull();
+    expect($('[data-taken]')).toBeNull();
+    expect(pay$()).toContain('6,624');
   });
 
   it('QA M-4: every reason why a bill cannot close has its Urdu words, with the same places to fill', () => {

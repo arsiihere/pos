@@ -67,7 +67,7 @@ export interface Cart {
   /** 02b v1.0.21 §8 (STAB-5): the order switch next to Send; unset = each line's menu setting */
   serve_mode?: ServeMode;
   /** 02b-TK C2-3 (02b §3.2 step 2, 05 #44a): a takeaway addition to a sent token — its root order and token */
-  adds_to?: { order_id: string; token: number | null };
+  adds_to?: { order_id: string; token: number | null; /** a carried token's day (open-orders `from_date`) */ from_date?: string };
   /** ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §8 "Phone and pickup", R4): a takeaway's pickup time; unset = Now.
    *  ⚠️ 12 v1.4 §8: a delivery's door time (`deliver_at_ms`) from the same row; unset = soonest */
   pickup?: CartPickup;

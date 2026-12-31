@@ -159,3 +159,46 @@ test('[12 v1.6 D-28; QA R3-26 re-check] at 1568 × 711 the carry line is small, 
     await s.context.close();
   }
 });
+
+// ⚠️ 08e QA P9-71: at the desk the chip held the whole name ("D1 · Carried · 21 Dec") and pushed the amount out of the row: Rs
+// 13,430 stood as "3,430". The chip is the number with its day small under it; the amount and the bill's name are whole.
+for (const lang of ['en', 'ur'] as const)
+  for (const width of [1280, 1366])
+    test(`[05 v1.0.114 TR-1; QA P9-71] the desk at ${width} (${lang}): a carried delivery's amount is whole in its row, its number whole in the open bill's head`, async ({ browser, request }, testInfo) => {
+      const cashier = new Person('cashier', d.managerKiosk).open();
+      if (lang === 'en' && width === 1280)
+        expect((await cashier.command(request, 'SubmitOrder', { order_id: `BIGORDER_${process.pid}`, order_type: 'delivery', adds_to_order_id: ids.kit, lines: [{ order_item_id: `BIG_${ids.kit.slice(-8)}`, item_id: 'I_NAAN', quantity: 99 }] })).status).toBe(200);
+      const s = await screen(browser, d.counter, 'owner', { width, height: 800 }, lang);
+      try {
+        const page = s.page;
+        await page.goto(`${d.baseURL}/staff/?lang=${lang}#/bills`);
+        const chips = page.locator('.dk-row .dk-id--day');
+        await expect(chips.first()).toBeVisible({ timeout: 20_000 });
+        const rows = await page.locator('.dk-row:has(.dk-id--day)').evaluateAll((els) =>
+          els.map((row) => {
+            const r = row.getBoundingClientRect();
+            const m = row.querySelector('.dk-row__r .money')!;
+            const b = m.getBoundingClientRect();
+            const chip = row.querySelector('.dk-id')!;
+            return { text: m.textContent, inside: b.left >= r.left && b.right <= r.right, cut: m.scrollWidth > m.clientWidth + 1 && getComputedStyle(m).display !== 'inline', chip: chip.textContent, chipCut: chip.scrollWidth > chip.clientWidth + 1 };
+          }),
+        );
+        await testInfo.attach(`desk-${lang}-${width}`, { body: await page.screenshot({ path: testInfo.outputPath(`desk-${lang}-${width}.png`) }), contentType: 'image/png' });
+        expect(rows.length).toBeGreaterThanOrEqual(1);
+        for (const r of rows) expect(r, JSON.stringify(r)).toMatchObject({ inside: true, cut: false, chipCut: false });
+        await page.locator('.dk-row:has(.dk-id--day)').last().click();
+        const head = page.locator('.dk-bh');
+        await expect(head.locator('.dk-id--day')).toBeVisible();
+        const h = await head.evaluate((el) => {
+          const col = el.closest('.dk-bill')!.getBoundingClientRect();
+          return [...el.querySelectorAll('.dk-id, h1')].map((x) => {
+            const b = x.getBoundingClientRect();
+            return { inside: b.left >= col.left && b.right <= col.right, cut: x.scrollWidth > x.clientWidth + 1 };
+          });
+        });
+        await page.screenshot({ path: testInfo.outputPath(`desk-bill-${lang}-${width}.png`) });
+        for (const x of h) expect(x).toEqual({ inside: true, cut: false });
+      } finally {
+        await s.context.close();
+      }
+    });

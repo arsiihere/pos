@@ -33,6 +33,14 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
     setLanguage('ur');
     expect(billLabel('#2 2026-12-11')).toBe('ٹوکن 2 · 11 دسمبر');
   });
+  it('[08e QA P9-64] the kitchen\'s "#2 7 Mar" (Ready to serve): the day stands apart from the number, never "2 7"; a delivery too', () => {
+    expect(billLabel('#2 7 Mar')).toBe('Token 2 · 7 Mar');
+    expect(billLabel('D12 10 Nov')).toBe('D12 · 10 Nov');
+    expect(billLabel('Family 2 May')).toBe('Family 2 May'); // a table's own name stays
+    setLanguage('ur');
+    expect(billLabel('#2 7 Mar')).toBe('ٹوکن 2 · 7 مارچ');
+    expect(billLabel('#12 10 Nov')).toBe('ٹوکن 12 · 10 نومبر');
+  });
   it('Urdu: "ٹوکن 7"', () => {
     setLanguage('ur');
     expect(billLabel('#7')).toBe('ٹوکن 7');
@@ -43,6 +51,9 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
     expect(withShortDate('T7')).toBe('T7');
     expect(shownId('#2 2026-12-11')).toBe('2 · 11 Dec');
     expect(shownId('#2')).toBe('2');
+    // 08e QA P9-65: with what the notice names behind it (an item, the customer)
+    expect(billLabel('#2 8 Mar · Chicken tikka')).toBe('Token 2 · 8 Mar · Chicken tikka');
+    expect(billLabel('#2 · Ali')).toBe('Token 2 · Ali');
   });
 });
 

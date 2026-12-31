@@ -1,3 +1,5 @@
+import { buyerIssue } from '../billing/BillScreen';
+import { BuyerSheet, type BuyerEntry, type BuyerIssue } from '../billing/BillSheets';
 import { isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { latestRead } from './latest-read';
 import type { HubError } from '../../api/hub-admin';
@@ -138,6 +140,8 @@ type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { ki
   | { kind: 'drawer' }
   | { kind: 'drop' }
   | { kind: 'more' }
+  /** ⚠️ 05 v1.0.114 BD-1: the buyer's details, and why the hub refused the last ones */
+  | { kind: 'buyer'; error: BuyerIssue | null; accepted: string[] | null }
   | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
 type FlowWait = {
@@ -164,9 +168,12 @@ export function paidElsewhere(d: { by_staff_name?: unknown; at?: unknown }, utcO
 
 /** ⚠️ 05 v1.0.108 PC-7: the bill was closed at another counter with money this person took ("Sana took it, Imran closed
  *  it"): never "cancel that charge" — the money is on the bill. No own money on it: the paid-elsewhere words */
-export function closedElsewhere(bill: DeskBill, me: string | null, utcOffsetMs: number): string | null {
+export function closedElsewhere(bill: DeskBill, person: { staff_id: string; name: string } | null, utcOffsetMs: number): string | null {
+  const me = person?.staff_id ?? null;
   const own = me === null ? 0 : bill.splits.flatMap((s) => s.payments).reduce((sum, x) => (x.taken_by_staff_id !== me ? sum : sum + (x.direction === 'out' ? -x.amount_minor : x.amount_minor)), 0);
   const by = bill.closed_by;
+  // ⚠️ 05 v1.0.114 BD-5 (08e QA P9-75): closed by this same person (a rider settled here): nobody else's close to explain
+  if (person !== null && by?.by_staff_name === person.name) return null;
   if (own <= 0 || typeof by?.by_staff_name !== 'string' || typeof by.at !== 'number') return paidElsewhere(by ?? {}, utcOffsetMs);
   return fill(t('billing.desk.closed_elsewhere_own'), { name: by.by_staff_name, time: clockText(by.at, utcOffsetMs), amount: money(own) });
 }
@@ -293,6 +300,8 @@ const MONEY_BLOCKS: ReadonlySet<string> = new Set(['void_pending', 'weight_pendi
 /** PC-1: the block that stops the money of this split (its own, or the whole bill's) */
 const moneyBlockOf = (bill: DeskBill, split_no: number) => bill.blocks.find((b) => MONEY_BLOCKS.has(b.reason) && (b.split_no === null || b.split_no === split_no)) ?? null;
 type DeskSplit = DeskBill['splits'][number];
+/** the payments taken on a split (a removed one is not in the list) */
+const inIds = (s: DeskSplit | null): string[] => (s?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.payment_id);
 const inMinor = (s: DeskSplit): number => s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
 /** PC-1: the block in words, with the dish ("1 items need a weight: Fish") */
 const blockWords = (b: DeskBill['blocks'][number], bill: DeskBill, split: DeskSplit): string => blockText(b, bill, split, null);
@@ -309,7 +318,7 @@ const closeErrText = (e: HubError, bill: DeskBill | null, split: DeskSplit | nul
       const n = d['total_minor'] ?? d['balance_minor'];
       // §3.5 (7) (02q QA P1-23): the bill got cheaper than its money — "Give back Rs 146 first", never "−Rs 146 still to take"
       if (e.code === 'BILL_BALANCE_DUE' && typeof n === 'number' && n < 0) reasons = fill(t('billing.blocks.refund_due'), { amount: money(-n) });
-      else reasons = fill(t(key), { name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? ''), threshold: typeof d['threshold_minor'] === 'number' ? money(d['threshold_minor']) : '' });
+      else reasons = fill(t(key), { threshold: typeof d['threshold_minor'] === 'number' ? money(d['threshold_minor']) : '', name: refusalName(d), amount: typeof n === 'number' ? money(n) : '', n: String(d['split_no'] ?? split?.split_no ?? '') });
     }
   }
   return taken === null ? fill(t('errors.BILL_CLOSE_BLOCKED'), { reasons }) : fill(t('billing.desk.taken_blocked'), { amount: money(taken), reasons });
@@ -429,13 +438,28 @@ export function DeskScreen(p: DeskScreenProps) {
    *  commands (the same payload, so the same command_id, M19: the hub's stored answer, never a second payment) and the
    *  done screen and the change come from their answers; a read that meanwhile says the bill is paid finishes it the
    *  same way, never "paid elsewhere" */
+  // BD-1: the buyer of the next close, in memory only, for the bill it was typed on (`buyerHeld` = its row key)
+  const heldBuyer = useRef<{ key: string | null; entry: BuyerEntry } | null>(null);
+  const [buyerHeld, setBuyerHeld] = useState<string | null>(null);
+  /** the entry typed on THIS bill, never another's */
+  const buyerOf = (key: string | null): { buyer?: BuyerEntry } => (heldBuyer.current === null || heldBuyer.current.key !== key ? {} : { buyer: heldBuyer.current.entry });
+  const dropBuyer = (): void => {
+    heldBuyer.current = null;
+    setBuyerHeld(null);
+  };
   const unsent = useRef<{ key: string | null; split_no: number; add: Parameters<DeskData['addPayment']>[0] | null; added: AddOk | null; close: Parameters<DeskData['closeSplit']>[0] | null } | null>(null);
+  const closeBuyer = useCallback(() => setFlow((f) => (f?.kind === 'buyer' ? null : f)), []);
   const finishPay = useRef<() => void>(() => undefined);
   const rootRef = useRef<HTMLDivElement | null>(null);
   // ⚠️ 05 v1.0.72 QA14-27 (MINOR): opening a bill never leaves the page scrolled (Counter 2: the top bar was cut)
   useEffect(() => {
     if (selKey !== null) pageToTop(rootRef.current);
   }, [selKey]);
+  // BD-1: another bill, or this one closed or no longer above the amount: the entry goes. Only a close with no answer yet keeps it
+  const buyerGone = bill !== null && (bill.state === 'closed' || bill.buyer?.required !== true || bill.buyer.waived);
+  useEffect(() => {
+    if (heldBuyer.current !== null && unsent.current === null && (heldBuyer.current.key !== selKey || buyerGone)) dropBuyer();
+  }, [selKey, buyerGone]);
   const [toast, setToast] = useState<ReactNode | null>(null);
   /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the money the last close took — "Thank you · Rs X" on the customer display for 5 s */
   const [thanks, setThanks] = useState<number | null>(null);
@@ -443,7 +467,7 @@ export function DeskScreen(p: DeskScreenProps) {
   /** ⚠️ 05 v1.0.73 QA15-13: a split person's cash change — on the pay screen until the next payment or bill (was a toast) */
   /** ⚠️ 05 v1.0.105 PC-2: money in, the bill not closed — what the pay column says of it (`text` null = the block is gone,
    *  only the change stays), for this bill until it closes or the cashier leaves it */
-  const [moneyIn, setMoneyIn] = useState<{ key: string | null; text: string | null; change: number } | null>(null);
+  const [moneyIn, setMoneyIn] = useState<{ key: string | null; text: string | null; change: number; ids: string[]; cash_id: string | null } | null>(null);
   const [partChange, setPartChange] = useState<{ person: number; change: number; bill: string | null } | null>(null);
   // lane U4 (DU-26, frame TabletPayAtTable): the tablet pays at the table — bill + a full pay column, no rail
   const [atTable, setAtTable] = useState(false);
@@ -787,7 +811,34 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 FB-8 (owner D-12 2026-12-21; QA R3-16): no adapter → Paid says "Final bill", the old words small
   const plain = plainFinal(finals);
   const plainPaid = plain ? <FinalBillLabel sub={t('p.done_sub')} /> : undefined;
-  const finalRow = <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />;
+  // ⚠️ 05 v1.0.114 BD-1 (08e QA P9-43): the buyer's details of a bill above the authority's limit. Asked BEFORE any money is
+  // taken; in memory only, sent with the next close, dropped after its answer (B19)
+  const needsBuyer = bill !== null && bill.state !== 'closed' && bill.buyer?.required === true && !bill.buyer.waived;
+  const buyerIn = needsBuyer && buyerHeld !== null && buyerHeld === selKey;
+  const askBuyer = (error: BuyerIssue | null = null, accepted: string[] | null = null) => {
+    dropBuyer(); // "Change" starts from an empty form: the number is never shown again
+    // as Split: the bill opens and this counter holds it, so Skip has a bill to write on (§6.11)
+    if (bill !== null && error === null && accepted === null) startPay(bill);
+    setFlow({ kind: 'buyer', error, accepted });
+  };
+  const buyerRow =
+    bill === null || bill.state === 'closed' || bill.buyer?.required !== true ? null : (
+      <div className={`tk-banner ${bill.buyer.waived ? 'tk-banner--info' : buyerIn ? 'tk-banner--ok' : 'tk-banner--warn'} dk-buyer`} role="status" data-buyer={bill.buyer.waived ? 'waived' : buyerIn ? 'added' : 'needed'}>
+        <Ico n={buyerIn ? 'check' : 'user'} />
+        <span className="grow">{bill.buyer.waived ? t('billing.buyer.waived') : buyerIn ? t('billing.buyer.added') : fill(t('billing.buyer.needed'), { threshold: bill.buyer.threshold_minor === null ? '' : money(bill.buyer.threshold_minor) })}</span>
+        {!bill.buyer.waived && (
+          <button type="button" className="tk-btn" onClick={() => askBuyer()}>
+            {t(buyerIn ? 'billing.buyer.change' : 'billing.buyer.add')}
+          </button>
+        )}
+      </div>
+    );
+  const finalRow = (
+    <>
+      {buyerRow}
+      <FinalChoiceRow buttons={finals} chosen={finalNow} onPick={setFinalPick} />
+    </>
+  );
   const finalFoot = (extra: ReactNode) => (
     <>
       {extra}
@@ -864,8 +915,8 @@ export function DeskScreen(p: DeskScreenProps) {
   reqWaitRef.current = reqWait;
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
-  const paidText = paidHere ? (closedElsewhere(bill, p.flows?.me()?.staff_id ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
-  const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split');
+  const paidText = paidHere ? (closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
+  const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split' || flow?.kind === 'buyer');
   // QA5-6: this counter still holds the bill between the people of a split (no method picked yet)
   const holdingNow = paying || (bill !== null && splitHold !== null && splitHold === bill.bill_id && bill.state !== 'closed' && done === null && paidRow === null && !frozen);
   const holdingNowRef = useRef(holdingNow);
@@ -1044,7 +1095,7 @@ export function DeskScreen(p: DeskScreenProps) {
       }
       if (r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') {
         resetPay();
-        setFlow((f) => (f?.kind === 'split' ? null : f));
+        setFlow((f) => (f?.kind === 'split' || f?.kind === 'buyer' ? null : f));
         void reread();
         void loadRows();
       }
@@ -1177,6 +1228,18 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.73 QA15-13: the last split person's cash change, shown above the people until the next payment / bill
   const partChangeNow = partChange !== null && bill !== null && partChange.bill === bill.bill_id && done === null ? partChange : null;
   const takenNow = moneyIn !== null && moneyIn.key === selKey && done === null ? moneyIn : null;
+  // ⚠️ QA P9-56 (money out of the drawer): a payment taken off the bill takes its "Rs 2,100 taken" and its "Give change"
+  // with it, wherever it was removed from; what stays belongs to a payment still on the bill
+  const inKey = payingSplit === null ? null : inIds(payingSplit).join(' ');
+  useEffect(() => {
+    if (inKey === null) return;
+    const on = inKey.split(' ');
+    setMoneyIn((x) => {
+      if (x === null || x.key !== selKey || x.ids.every((id) => on.includes(id))) return x;
+      const change = x.cash_id !== null && on.includes(x.cash_id) ? x.change : 0;
+      return change === 0 ? null : { ...x, text: null, change, ids: x.ids.filter((id) => on.includes(id)) };
+    });
+  }, [inKey, selKey, moneyIn]);
   const takenNote = takenNow === null ? null : <TakenNote text={takenNow.text} change={takenNow.change} />;
   // PC-2 / PC-3: the block went → its sentence goes too (the change stays until the bill closes)
   const hadBlock = useRef(false);
@@ -1717,6 +1780,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (bill === null || bill.bill_id === null) return;
     const s = openSplit(bill);
     if (s === null) return;
+    if (reopenedOpen && needsBuyer && !buyerIn) return askBuyer(); // BD-1: the close below needs it; no money goes back first
     setFlowBusy(true);
     setFlowErr(null);
     const add = await data.addPayment({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, mode_id: how.mode_id, direction: 'out', amount_minor: refund, expected_due_minor: refund, ...(how.reference === undefined ? {} : { reference: how.reference }) });
@@ -1735,7 +1799,8 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.93 D7F-6: the money back closed the bill itself (every order cancelled) — no CloseSplit after it, so
     // never a red "This bill is already closed" over a refund that went through
     if (add.data.bill_closed !== true) {
-      const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+      const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor, ...buyerOf(selKey) });
+      dropBuyer();
       if (!close.ok) {
         setFlowBusy(false);
         return setFlowErr(closeErrText(close.error, bill, s, null)); // PC-2: the money back is written
@@ -1958,11 +2023,13 @@ export function DeskScreen(p: DeskScreenProps) {
     const split = openSplit(bill);
     if (split === null || bill.state === 'closed') {
       // ⚠️ 05 v1.0.50 S2 (6): "Sana paid this at 10:14 PM. If you charged a card, cancel that charge now."
-      const said = closedElsewhere(bill, p.flows?.me()?.staff_id ?? null, p.utcOffsetMs);
+      const said = closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs);
       setErr(said ?? t('errors.BILL_NOT_OPEN'));
       setBlockPaid(true);
       return;
     }
+    // BD-1: above the limit the details come first, so no money is ever in on a bill that can't close
+    if (needsBuyer && !buyerIn) return askBuyer();
     const ref: BillRef = refNow(bill);
     // ⚠️ 05 v1.0.47 QA-2 (F37): nothing left to pay (a reopened bill whose money already covers it) — Paid closes the
     // split with CloseSplit alone; never an AddPayment of Rs 0 (the hub refuses it)
@@ -2001,6 +2068,12 @@ export function DeskScreen(p: DeskScreenProps) {
         setSending(false);
         setBill(now.data);
         return;
+      }
+      // BD-1: the bill went above the amount since it was read (another round, a setting): ask before the money too
+      if (now.ok && now.data.buyer.required && !now.data.buyer.waived && heldBuyer.current?.key !== selKey) {
+        setSending(false);
+        setBill(now.data);
+        return askBuyer();
       }
     }
     return sendPay(o, { key: selKey, split_no: split.split_no, add: addP, added: null, close: null }, split);
@@ -2084,7 +2157,7 @@ export function DeskScreen(p: DeskScreenProps) {
       }
       resetPay();
       setBill(r.data);
-      setMoneyIn({ key: selKey, text, change: changeDue > 0 ? changeDue : (takenNow?.change ?? 0) });
+      setMoneyIn({ key: selKey, text, change: changeDue > 0 ? changeDue : (takenNow?.change ?? 0), ids: inIds(openSplit(r.data)), cash_id: changeDue > 0 && add !== null ? add.data.payment_id : (takenNow?.cash_id ?? null) });
       void loadRows();
     };
     if (part !== null && add !== null && rec.add !== null && rec.add.amount_minor < rec.add.expected_due_minor) {
@@ -2114,7 +2187,7 @@ export function DeskScreen(p: DeskScreenProps) {
     rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor, ...fiscalizeField(finalNow) }; // FB-12
     // ⚠️ 05 v1.0.93 D7F-6: a payment that closed the bill itself (BillClosedEmpty) is the close — no CloseSplit after it
     let close: Awaited<ReturnType<DeskData['closeSplit']>> =
-      add !== null && add.data.bill_closed === true ? { ok: true, data: { bill_state: 'closed', empty: true } } : await data.closeSplit(rec.close);
+      add !== null && add.data.bill_closed === true ? { ok: true, data: { bill_state: 'closed', empty: true } } : await data.closeSplit({ ...rec.close, ...buyerOf(rec.key) });
     // ⚠️ 05 v1.0.103 FB-13 (1): "Final bill" asked a manager — the payment is in; the counter waits for the answer, then
     // sends the close once more with the permit (approval_alert_id) and goes on as an ordinary close
     const asked = close.ok ? pendingOf(close.data) : null;
@@ -2139,9 +2212,12 @@ export function DeskScreen(p: DeskScreenProps) {
         await notClosed(no === null || inNow === null ? no : fill(t('billing.desk.taken_blocked'), { amount: money(inNow), reasons: no }));
         return;
       }
-      close = await data.closeSplit({ ...rec.close, approval_alert_id: asked });
+      close = await data.closeSplit({ ...rec.close, ...buyerOf(rec.key), approval_alert_id: asked });
     }
-    if (close.ok || close.error.kind !== 'network') unsent.current = null;
+    if (close.ok || close.error.kind !== 'network') {
+      unsent.current = null;
+      dropBuyer(); // B19: sent once; only a lost answer keeps it, for the same close again
+    }
     if (!close.ok) {
       const e = close.error;
       const said = closeErrText(e, bill, split, takenOf());
@@ -2154,6 +2230,10 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       }
       await notClosed(said);
+      if (e.code === 'BUYER_ID_REQUIRED' || buyerIssue(e) !== null) {
+        const listed = e.details['accepted_types'];
+        askBuyer(buyerIssue(e), Array.isArray(listed) && listed.every((x) => typeof x === 'string') ? (listed as string[]) : null);
+      }
       return;
     }
     setSending(false);
@@ -2939,7 +3019,7 @@ export function DeskScreen(p: DeskScreenProps) {
             </>
           )
         }
-        footTop={splitFoot}
+        footTop={<>{buyerRow}{splitFoot}</>}
         {...(split || reopenedOpen || reqBlock ? {} : { onMixed: () => (askHeldRef.current() ? undefined : (resetPay(), startPay(bill), setMixed({ first: 'cash', then: 'card', amount: null }))) })}
       />
     );
@@ -3480,6 +3560,29 @@ export function DeskScreen(p: DeskScreenProps) {
           onWithdraw={() => void withdraw()}
         />
       )}
+      {flow?.kind === 'buyer' && bill !== null && (
+        <BuyerSheet
+          bill={bill}
+          error={flow.error}
+          accepted={flow.accepted}
+          onUse={(entry) => {
+            heldBuyer.current = { key: selKey, entry };
+            setBuyerHeld(selKey);
+            setFlow(null);
+            setErr(null);
+          }}
+          onWaived={(r, alert_id) => {
+            // 08e QA P9-68: the waiting row names its bill
+            if (alert_id !== undefined) {
+              reqBill.current.set(alert_id, idName(bill.identifier));
+              void loadMine();
+            }
+            if (r !== 'pending') setFlow(null);
+            void reread();
+          }}
+          onClose={closeBuyer}
+        />
+      )}
       {flow?.kind === 'more' && bill !== null && (
         <Dlg title={dt('bill.act.more')} p={<RowTitle r={bill} />} onClose={() => setFlow(null)} acts={null}>
           <div className="col">
@@ -3495,11 +3598,13 @@ export function DeskScreen(p: DeskScreenProps) {
                 {dt('bill.more.screen')}
               </button>
             )}
-            {/* CHANGES §8: the buyer CNIC / NTN sheet and Undo a free item stay today's 05 screens (not redrawn, not this lane) */}
-            <button type="button" className="tk-mi" aria-disabled="true">
-              <Ico n="user" />
-              {dt('bill.more.buyer')}
-            </button>
+            {/* ⚠️ 05 v1.0.114 BD-1: only on a bill that needs them */}
+            {needsBuyer && (
+              <button type="button" className="tk-mi" {...off(offline)} onClick={() => !offline && askBuyer()}>
+                <Ico n="user" />
+                {dt('bill.more.buyer')}
+              </button>
+            )}
             {/* ⚠️ 05 v1.0.70 QA12-14: only on a bill that has a free item */}
             {/* ⚠️ 05 v1.0.74 QA16-10: it works — or says exactly why not */}
             {compLines.length > 0 && (

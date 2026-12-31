@@ -23,6 +23,7 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 import { identifierText } from './commands/ready.js';
 import { pointOfLine } from './details.js';
 import { READY_TO_SERVE_KIND } from './kinds.js';
+import { rootPlacedAtSql, tokenDate } from './token-date.js';
 
 /** §3.5 step 5: at most this many grouped entries on the card. */
 const CARD_LINES_MAX = 20;
@@ -34,16 +35,18 @@ const ENGINE_LIVE = new Set(['added', 'cooking', 'done']);
 // ⚠️ Changed by 12 v1.4 (03b v1.0.49 row K-1, D5-M3, D6-M2, D7-n2): a delivery's token members join the same way (same
 // type only: takeaway #12 and D12 share a number), and only the 'm' row's point_id gains `delivery:`, so the bag key
 // reads `token:delivery:<date>:<token>` (never `token:delivery:delivery:…`).
+// ⚠️ 03b v1.0.54 TR-1 (QA P9-57): members share the ROOT order too (`bill_key`), and the key ends with it: a day started
+// again on the same date begins again at Token 1, and a carried Token 1 is another customer's bag.
 const FACTS_SQL = `
 WITH ids AS (
   SELECT value AS order_id FROM json_each(@orders)
   UNION
   SELECT m.order_id FROM orders o
-    JOIN orders m ON m.business_date = o.business_date AND m.token = o.token AND m.order_type = o.order_type
+    JOIN orders m ON m.business_date = o.business_date AND m.token = o.token AND m.order_type = o.order_type AND m.bill_key IS o.bill_key
    WHERE o.order_id IN (SELECT value FROM json_each(@orders)) AND o.order_type IN ('takeaway', 'delivery') AND o.token IS NOT NULL
 )
 SELECT 'm' AS k, o.order_id AS order_id,
-       CASE o.order_type WHEN 'delivery' THEN 'delivery:' ELSE '' END || o.business_date || ':' || o.token AS point_id,
+       CASE o.order_type WHEN 'delivery' THEN 'delivery:' ELSE '' END || o.business_date || ':' || o.token || COALESCE(':' || o.bill_key, '') AS point_id,
        o.placed_at AS at, NULL AS explicit, NULL AS ids, NULL AS since, NULL AS win, NULL AS alert_id
   FROM orders o WHERE o.order_id IN (SELECT order_id FROM ids) AND o.order_type IN ('takeaway', 'delivery') AND o.token IS NOT NULL
 UNION ALL
@@ -61,7 +64,7 @@ SELECT 'b', order_id, point_id, NULL, NULL, NULL, bag_ready_since, bag_ready_win
   FROM pass_bag_ready WHERE order_id IN (SELECT order_id FROM ids)`;
 
 const ORDERS_SQL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.business_date, o.token, o.car_number, o.car_type,
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, ${rootPlacedAtSql('o')} AS root_placed_at, o.business_date, o.token, o.car_number, o.car_type,
        (SELECT json_group_array(json_object('id', l.order_item_id, 'name', l.name, 'units', l.units - l.removed_units - l.voided_units,
                'part_of', l.part_of, 'station', l.station_id, 'kind', l.line_kind, 'served', l.served_at IS NOT NULL,
                'item', l.item_id))
@@ -85,6 +88,8 @@ interface OrderRow {
   order_type: 'dine_in' | 'takeaway' | 'parking' | 'delivery';
   placed_by: string;
   placed_at: number;
+  /** 03b v1.0.54 TR-1: when the token's root was placed */
+  root_placed_at: number;
   business_date: string;
   token: number | null;
   car_number: string | null;
@@ -397,8 +402,7 @@ function counterInput(state: EngineState, live: readonly Member[], point_id: str
       else had.quantity += units;
     }
   }
-  const today = state.business_day?.business_date ?? null;
-  const date = row.business_date === today ? null : row.business_date;
+  const date = tokenDate(state, row);
   // ⚠️ 12 v1.4 K-1 (ID-1): a delivery bag reads "D12"
   const identifier: Identifier =
     screen === 'takeaway'
@@ -406,7 +410,8 @@ function counterInput(state: EngineState, live: readonly Member[], point_id: str
       : screen === 'delivery'
         ? { kind: 'delivery', token: row.token ?? 0, date }
         : { kind: 'parking', car_number: row.car_number ?? '', car_type: row.car_type ?? 'sedan' };
-  const table_code = screen === 'takeaway' ? `#${row.token ?? 0}` : screen === 'delivery' ? `D${row.token ?? 0}` : 'PARKING';
+  // ⚠️ 03b v1.0.54 TR-1 (08e QA P9-65): the lock-safe code carries the day of a carried token or delivery, "#2 7 Mar"
+  const table_code = screen === 'parking' ? 'PARKING' : identifierText(identifier);
   const pointName = branchConfig()?.points.find((p) => p.point_id === point_id)?.name ?? null;
   return {
     kind: READY_TO_SERVE_KIND,

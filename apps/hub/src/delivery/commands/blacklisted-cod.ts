@@ -10,6 +10,7 @@
 // the card's identifier is "D12 · <masked name>" (ID-1) and `amount` the key's cash due (05 `keyCashDue`), the payload's
 // ignored; without it the card's `amount` is the payload's (informational, the permit is not bound to it). + the key 1
 // and keyCashDue 1 when `order_id` is given.
+import { tokenDate } from '../../kds/token-date.js';
 import { DomainError, maskName } from '@pos/domain';
 import type { AlertDetails, AlertDisplay, EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -32,7 +33,7 @@ export const RequestBlacklistedCodPayload = z
   .strict();
 
 // 1: the delivery the request is about (its root), its token and day
-const ORDER = 'SELECT k.bill_key, o.token, o.business_date FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id WHERE k.root_order_id = ?';
+const ORDER = 'SELECT k.bill_key, o.token, o.business_date, o.placed_at AS root_placed_at FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id WHERE k.root_order_id = ?';
 
 type Result = { needed: false } | { pending: { alert_id: string; sent_to: string[] } };
 
@@ -67,10 +68,9 @@ export const RequestBlacklistedCod = defineCommand({
     let identifier = masked;
     let amount = p.amount;
     if (p.order_id !== undefined) {
-      const o = ctx.tx.db.prepare(ORDER).get(p.order_id) as { bill_key: string; token: number | null; business_date: string } | undefined; // 1
+      const o = ctx.tx.db.prepare(ORDER).get(p.order_id) as { bill_key: string; token: number | null; business_date: string; root_placed_at: number } | undefined; // 1
       if (o === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
-      const today = ctx.state.business_day?.business_date ?? null;
-      const label = identifierText({ kind: 'delivery', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date });
+      const label = identifierText({ kind: 'delivery', token: o.token ?? 0, date: tokenDate(ctx.state, o) });
       identifier = (masked === null ? label : `${label} · ${masked}`).slice(0, 40);
       amount = keyCashDue(ctx.tx.db, [o.bill_key]).get(o.bill_key)?.cash_due_minor ?? amount; // 1
     }

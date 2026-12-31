@@ -8,6 +8,7 @@ import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
 import type { BillView } from '../../../billing/contracts';
+import { BILL_LIST_FRAMES } from '../../../billing/frames';
 import { useShell } from '../../shell/hooks';
 import { ContactSheet } from '../actions/ContactSheet';
 import type { OpenOrder, OrderViewBody, SeatingLine } from '../contracts';
@@ -196,7 +197,7 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   useEffect(() => {
     void load();
   }, [load]);
-  useLiveRefetch(shell.live, () => void load());
+  useLiveRefetch(shell.live, () => void load(), BILL_LIST_FRAMES); // ⚠️ 02b v1.0.75 DL-1: a discount or a payment elsewhere too
   // the top bar's Back (frames TokenDue … TokenUrdu) closes this drawer
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

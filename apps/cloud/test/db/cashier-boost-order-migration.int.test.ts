@@ -74,7 +74,8 @@ describe('[01b v1.13 owner 2026-11-28 Q7] cloud migration 0024_cashier_boost_ord
     // ⚠️ 14 v0.3 R-1 (01b v1.23): + 1 by 0040 on each tenant with an active Owner or Manager (manage-suppliers; its own test:
     // suppliers-migration.int.test.ts)
     // 15 v0.3 R-1: + 1 more by 0041 (order-stock on the same roles; ordering-migration.int.test.ts)
-    expect(after['tA']).toBe(before['tA']! + 7);
+    // ⚠️ 05 v1.0.114 BD-3: + 1 by 0048 on tA alone (its Order taker; buyer-skip-migration.int.test.ts)
+    expect(after['tA']).toBe(before['tA']! + 8);
     expect(after['tB']).toBe(before['tB']! + 6);
     expect(after['tC']).toBe(before['tC']! + 1); // no Owner / Manager: 0035 skips it
   });

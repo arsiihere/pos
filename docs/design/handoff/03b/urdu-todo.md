@@ -28,7 +28,6 @@ The KDS shows English only in P1 (story E3). Listed so the Urdu pass has the ful
 | `kds.changed.served` | served |  |
 | `kds.changed.removed` | removed |  |
 | `kds.not_this_station` | Not this station's line |  |
-| `kds.nothing_to_pull` | Nothing to pull right now |  |
 | `kds.lanes` | Lanes: {on} of {count} on |  |
 | `kds.reconnecting` | Reconnecting… |  |
 | `kds.archived` | Station archived — finish open tickets · {n} open |  |

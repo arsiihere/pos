@@ -31,9 +31,11 @@ export function shares(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => (i < n - 1 ? each : total - each * (n - 1)));
 }
 
-/** a bill's open totals (cash / digital) before any split: the hub's figures of its open split */
+/** a bill's open totals (cash / digital): the hub's figures of its open split. ⚠️ 05 v1.0.114 BD-6 (08e QA P9-79): "Change
+ *  split" opens this sheet on a bill split already: ALL its open people, never person 1's share alone */
 function billTotals(b: DeskBill): { cash: Totals; digital: Totals } {
-  const s = b.splits.find((x) => x.state === 'open') ?? b.splits[0]!;
+  const open = b.splits.filter((x) => x.state === 'open');
+  const s = wholeBill({ ...b, splits: open.length > 0 ? open : b.splits }).splits[0]!;
   return { cash: s.totals.cash, digital: s.totals.digital };
 }
 

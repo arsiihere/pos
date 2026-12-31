@@ -5,6 +5,7 @@
 // <credit note>" for any cashier on the branch; the desk search finds one by its table / token / plate / customer, its
 // bill number (the sale invoice's ref or fiscal number) or its credit note number (deskQueryMatches, one rule).
 // 1 statement whatever the count.
+import { carriedSql } from '../../kds/token-date.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
@@ -18,7 +19,7 @@ SELECT r.return_id, r.bill_id, r.invoice_id, r.credit_invoice_id, r.refunds_json
        r.requester_staff_id, r.approver_staff_id,
        si.invoice_ref, si.fiscal_number, ci.invoice_ref AS credit_invoice_ref, ci.fiscal_number AS credit_fiscal_number,
        b.order_type, s.primary_table_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
-       (SELECT json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'car_type', o.car_type, 'business_date', o.business_date)
+       (SELECT json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'car_type', o.car_type, 'business_date', o.business_date, 'carried', ${carriedSql('o')})
           FROM orders o WHERE o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY o.placed_at, o.order_id LIMIT 1) AS root,
        (SELECT o.customer_name FROM orders o WHERE o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) AND o.customer_name IS NOT NULL
           ORDER BY o.placed_at, o.order_id LIMIT 1) AS customer_name

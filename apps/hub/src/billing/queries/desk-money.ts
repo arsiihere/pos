@@ -10,6 +10,7 @@
 // - shared with the shift view (DB-20) and the X / Z (DB-4, S1): `unverifiedOfShift` (1 statement) and `deskReport`
 //   (the day's unverified list + the card methods' check in 1 statement).
 // "Unverified" in a count = a live `static_qr` `in` (verify_state set) with no answer or a `flagged` one.
+import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { DomainError, type ReportCardMethod, type ReportNotReceived, type ReportUnverified } from '@pos/domain';
 import { deliveryLabel } from '../delivery-locks.js';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, type BillingSettings, type BranchConfig } from '@pos/events';
@@ -174,7 +175,7 @@ interface ToVerifySqlRow {
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
 const ROOTS = `
 SELECT k.value AS bill_key,
-       (SELECT json_object('order_type', o.order_type, 'token', o.token, 'business_date', o.business_date,
+       (SELECT json_object('order_type', o.order_type, 'token', o.token, 'business_date', o.business_date, 'carried', ${carriedSql('o')},
                'car_number', o.car_number, 'car_type', o.car_type)
           FROM orders o WHERE o.bill_key = k.value ORDER BY o.placed_at, o.order_id LIMIT 1) AS root
   FROM json_each(?) k`;
@@ -256,6 +257,7 @@ interface RootFacts {
   order_type: string;
   token: number | null;
   business_date: string | null;
+  carried?: number;
   car_number: string | null;
   car_type: string | null;
 }
@@ -269,8 +271,9 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
   if (root === null) return '';
   if (root.order_type === 'parking') return `PARKING ${root.car_number ?? ''} ${(root.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
   // ⚠️ Changed by 12 v1.4 (05 v1.0.99 row BL-6): a delivery key reads "DELIVERY D12"
-  if (root.order_type === 'delivery') return deliveryLabel(root.token, root.business_date === today ? null : (root.business_date ?? null));
-  return (root.business_date === today ? `#${root.token ?? 0}` : `#${root.token ?? 0} ${root.business_date ?? ''}`).slice(0, 40);
+  const date = labelDate(root, today); // ⚠️ 05 v1.0.114 TR-1
+  if (root.order_type === 'delivery') return deliveryLabel(root.token, date);
+  return (date === null ? `#${root.token ?? 0}` : `#${root.token ?? 0} ${date}`).slice(0, 40);
 }
 
 // ------------------------------------------------------------------------------------------------ unverified counts

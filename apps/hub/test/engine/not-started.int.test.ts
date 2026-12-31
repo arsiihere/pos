@@ -17,6 +17,7 @@ import { registerSlipReaders, resetSlipReaders } from '../../src/engine-host/sli
 import { loadDeviceMaps } from '../../src/kds/device-roles';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { appendOrder, FX, openDay } from '../orders/fixtures';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap } from './fakes';
 
 registerEngineBootSteps(() => performance.now());
@@ -235,5 +236,44 @@ describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () =>
     expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ identifier: 'T5 + T6', station_name: 'Karahi', lines: [{ name: 'Halwa Puri', quantity: 1 }] });
     expect(JSON.parse(raised[1]!.details_json!)).toMatchObject({ identifier: 'T12', lines: [{ name: 'Paye' }] });
     expect(fake.calls.currentTableOf).toEqual([['O1', 'O2']]);
+  });
+
+  // ⚠️ 08e QA P9-65: day close expires the notices and the next pass raises them again; from then on a token of that day is
+  // an earlier day's, and today's Token 1 may stand beside it
+  it('[03b v1.0.54 TR-1; QA P9-65] a carried token names its day in the not-started notices: raised right after the close, still so on the next day; the new day\'s token names none', async () => {
+    const start = () => {
+      const day = openDay(hub);
+      const cfg = (hub.deps.state.get() as EngineState).config!;
+      append([anEngineConfigApplied({ payload: { ...cfg, stations: cfg.stations.map((x) => ({ ...x, completion_mode: 'two_tap', point_id: 'P1' })) } as unknown as Record<string, unknown> })]);
+      return day;
+    };
+    const day = start();
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'OLD', lines: [{ order_item_id: 'OLD1', item_id: FX.naan }] });
+    const late = async () => {
+      const at = hub.clock.branchNow();
+      await pass(at + TICK_MS); // fired
+      await pass(at + 40 * MIN);
+      await pass(at + 40 * MIN + TICK_MS);
+    };
+    const open = () => [...rows(), ...rows(STATION_NOT_STARTED_KIND)].filter((r) => r.state === 'open').map((r) => JSON.parse(r.details_json!) as { identifier?: string; lines: Array<{ name: string }> });
+    const [, m, d] = day.business_date.split('-').map(Number) as [number, number, number];
+    const dated = `#1 ${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]}`;
+    await late();
+    expect(open().map((x) => x.identifier ?? x.lines[0]!.name)).toEqual(['#1', expect.stringMatching(/^#1 · /)]);
+
+    hub.deps.writer.run((tx) => tx.append([draftOf({ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', schema_version: 1, payload: {} } as Parameters<typeof draftOf>[0], hub.clock.branchNow())]));
+    await late();
+    const named = [dated, expect.stringMatching(new RegExp(`^${dated} · `))];
+    expect(open().map((x) => x.identifier ?? x.lines[0]!.name), 'after the close').toEqual(named);
+    start();
+    await late();
+    expect(open().map((x) => x.identifier ?? x.lines[0]!.name), 'on the next day').toEqual(named);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'NEW', lines: [{ order_item_id: 'NEW1', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'ADD', adds_to_order_id: 'OLD', lines: [{ order_item_id: 'ADD1', item_id: FX.naan }] });
+    await late();
+    const all = open().flatMap((x) => (x.identifier === undefined ? x.lines.map((l) => l.name.split(' · ')[0]!) : [x.identifier]));
+    const fresh = `#${hub.deps.db.prepare("SELECT token FROM orders WHERE order_id = 'NEW'").pluck().get() as number}`;
+    expect(all.filter((x) => x === fresh).length, 'the new token: its line and the station notice, no day').toBe(2);
+    expect(all.filter((x) => x === dated).length, 'the carried one and its addition').toBe(4);
   });
 });

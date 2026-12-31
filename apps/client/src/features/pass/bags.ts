@@ -11,7 +11,7 @@ import { pendingLines } from './actions/ReadySheet';
 // order, a parking order and a token-less order stay one card per order. Pure.
 
 export interface PassBag {
-  /** `token:<date>:<n>` for a token's bag, else the order id */
+  /** `token:<root order id>` for a token's bag (an older hub: `token:<date>:<n>`), else the order id */
   key: string;
   /** the token's orders on this point, oldest first; [0] = the root */
   orders: PointOrder[];
@@ -19,10 +19,14 @@ export interface PassBag {
   card: PointOrder;
 }
 
-/** The bag key of an order: a takeaway token groups by business date and number; anything else is its own bag. */
+/** The bag key of an order: a takeaway token groups by its root order; anything else is its own bag. */
 export function bagKey(o: PointOrder): string {
   const id = o.identifier;
-  if (id.kind === 'token' && orderTypeOf(o) === 'takeaway') return `token:${id.date ?? ''}:${id.token}`;
+  if (id.kind === 'token' && orderTypeOf(o) === 'takeaway') {
+    // ⚠️ 03b v1.0.54 TR-1 (QA P9-57): the token's root order; an older hub sends none → date and number, as before
+    const root = o.lines.find((l) => l.root_order_id != null)?.root_order_id;
+    return root != null ? `token:${root}` : `token:${id.date ?? ''}:${id.token}`;
+  }
   return o.order_id;
 }
 

@@ -152,3 +152,36 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// 08e QA P9-48: on a tablet held upright the table was wider than its box, so Add and the Selling switch were cut off and
+// could not be reached; in the head the day and the menu version were a few letters a line, under the initials.
+for (const lang of LANGS) {
+  test(`[01a §8.2; QA P9-48] Live stock on a tablet held upright: Add and the switch of every row are in the screen, the head's lines are whole (${lang})`, async ({ browser }, info) => {
+    runsHere(info);
+    const context = await browser.newContext({ ...info.project.use, viewport: { width: 800, height: 1280 } });
+    const page = await context.newPage();
+    try {
+      await signInAdmin(page, '/admin/stock/', lang);
+      await expect(page.locator('.pos-list--stock .pos-list__row').first()).toBeVisible({ timeout: 15_000 });
+      for (const width of [800, 1000, 1280]) {
+        await page.setViewportSize({ width, height: 1280 });
+        await page.screenshot({ path: info.outputPath(`stock-${width}-${lang}.png`) });
+        const cut = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const row of document.querySelectorAll<HTMLElement>('.pos-list--stock .pos-list__row')) {
+            const box = row.getBoundingClientRect();
+            const parts = [...row.querySelectorAll<HTMLElement>('input, button, [role="switch"]')].filter((e) => e.offsetWidth > 1).map((e) => ({ e, r: e.getBoundingClientRect() }));
+            for (const { e, r } of parts) if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.left < 0 || r.right > innerWidth) out.push(`${row.innerText.slice(0, 20)}: ${e.tagName} ${Math.round(r.left)}-${Math.round(r.right)} of ${Math.round(box.left)}-${Math.round(box.right)}`);
+            for (const a of parts) for (const b of parts) if (a !== b && !a.e.contains(b.e) && !b.e.contains(a.e) && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${row.innerText.slice(0, 20)}: ${a.e.className} on ${b.e.className}`);
+          }
+          const bar = document.querySelector('.pos-appbar')!;
+          for (const c of bar.querySelectorAll<HTMLElement>('.pos-chip, [data-status-line]')) if (c.offsetWidth > 0 && c.offsetWidth < 90) out.push(`head: "${c.innerText.slice(0, 30)}" is ${c.offsetWidth} px wide`);
+          return [...new Set(out)];
+        });
+        expect.soft(cut, `${width} px`).toEqual([]);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}

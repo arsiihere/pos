@@ -427,6 +427,7 @@
    middle, clear of the Seat button, the dock and the phone bar (as the Pass does, kds-03-additions) */
 .pu:has(.dn-floor) .toast { top: 8px; bottom: auto; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 [dir="rtl"].pu:has(.dn-floor) .toast { transform: translateX(50%); }
+/* the dine order screen's own place: staff-02-additions.css, 02b v1.0.76 LF-11 (08e QA P9-44 was the same fault) */
 
 /* ⚠️ 01d v1.3.28 #133 (QA17 G-6 follow-up, lead 9 Dec): the floating alert banner never covers a tile or a button on the
    dine floor and the dine order screen. The stack sits inside the right-hand column (the floor's side panel, the order

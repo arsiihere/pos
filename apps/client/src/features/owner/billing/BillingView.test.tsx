@@ -82,6 +82,7 @@ const TAX_CLASSES = [
 ];
 
 interface Setup {
+  jurisdictions?: JurisdictionWire[];
   doc?: BillingSettingsWire;
   canEditTenant?: boolean;
   taxClasses?: typeof TAX_CLASSES;
@@ -92,7 +93,7 @@ async function render(setup: Setup = {}) {
   const doc = setup.doc ?? DOC;
   const { api, calls } = fakeApi((call: Call) => {
     if (call.method === 'GET' && call.url.includes('/billing')) return ok({ billing: doc });
-    if (call.method === 'GET' && call.url.includes('/v1/admin/jurisdictions')) return ok({ jurisdictions: [J_NONE, J_PK, J_PB] });
+    if (call.method === 'GET' && call.url.includes('/v1/admin/jurisdictions')) return ok({ jurisdictions: setup.jurisdictions ?? [J_NONE, J_PK, J_PB] });
     if (call.method === 'GET' && call.url.includes('/v1/admin/menu')) {
       return ok({ can_edit_tenant: setup.canEditTenant ?? true, tax_classes: setup.taxClasses ?? TAX_CLASSES, categories: [], items: [], variant_groups: [], next_cursor: null });
     }
@@ -424,5 +425,21 @@ describe('[05 v1.0.101 FB-1, 05-Q5] default close per order type', () => {
     await render();
     expect(m.container.textContent).toContain('Default for Dine in bills: Final with the tax authority');
     expect(m.container.textContent).not.toContain('Report Dine in bills');
+  });
+});
+
+describe("[05 v1.0.114 BD-2] Ask for buyer details above", () => {
+  const TYPED: JurisdictionWire = { ...J_PB, rules: [{ ...J_PB.rules[0]!, buyer_id: { threshold_minor: 5_000_000, accepted_types: [{ type: 'CNIC', label: 'CNIC', pattern: '^[0-9]{13}$', strip: '-' }] } }] };
+  const box = () => m.container.querySelector<HTMLInputElement>('input[name="buyer_id_threshold_minor"]');
+
+  it("shown where the tax rule has ID types, with the rule's amount when blank", async () => {
+    await render({ doc: DOC_PB, jurisdictions: [J_NONE, J_PK, TYPED] });
+    expect(box()?.value).toBe('');
+    expect(m.container.textContent).toContain('Rs 50,000');
+  });
+
+  it('not shown where the tax rule has none', async () => {
+    await render({ doc: DOC_PB });
+    expect(box()).toBeNull();
   });
 });

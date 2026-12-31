@@ -176,7 +176,11 @@
 .pu:has(main.pass) .abns .abn .ac__body > * { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pu:has(main.pass) .abns .abn .ac__body > :is(.ac__who, .ac__det, .abn__waiting) { flex: 0 1 auto; font-size: 13px; }
 .pu:has(main.pass) .abns .abn .ac__title b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
-.pu:has(main.pass) .abns .abn > .btn { min-height: 44px; height: 44px; padding: 0 14px; }
+/* ⚠️ 08e QA P9-74: Open stays in the band's one line, also on a stacked request card (pulse-02 .abn--stack gives it a row of its
+   own, which the 52 px band cut away); the tag gives way first, then the title */
+.pu:has(main.pass) .abns .abn > .btn { grid-column: auto; min-height: 44px; height: 44px; padding: 0 14px; }
+.pu:has(main.pass) .abns .abn .ac__body > .ac__top { flex: 0 1000 auto; }
+.pu:has(main.pass) .abns .abn .ac__body > .ac__title { flex: 0 1 auto; }
 .pu:has(main.pass) .toast { position: fixed; top: auto; bottom: var(--pb-bottom, 76px); inset-inline-start: auto; inset-inline-end: var(--pb-end, 14px); transform: none; max-width: var(--pb-end-w, 40%); height: 52px; min-height: 0; padding: 0 16px 0 12px; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
 .pu:has(main.pass) .toast > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pu:has(main.pass) .toast small { display: inline; margin-inline-start: 8px; }
@@ -486,3 +490,8 @@
 .pcards--fixed > .pc > .pc__ls { padding-bottom: 0; }
 .pcards--fixed > .pc > .pc__ls > .pc__g { box-sizing: border-box; height: 20px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pu[lang="ur"] .pcards--fixed > .pc > .pc__ls > .pc__g { height: 28px; line-height: 24px; }
+/* 08e QA P9-64: a carried token or delivery in Urdu, on the Pass and on the kitchen screen: the number, a dot, then its day.
+   The block runs from the right (its frame runs from the left for the English), so "2" and "7 March" never read as 27 */
+.pu[lang="ur"] :is(.pc__n, .kl__n):has(> small):not(:has(.plt)) { direction: rtl; }
+.pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small { unicode-bidi: isolate; margin-inline-start: 8px; }
+.pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small::before { content: "·"; margin-inline-end: 6px; }

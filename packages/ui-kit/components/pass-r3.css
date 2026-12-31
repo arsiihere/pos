@@ -90,9 +90,10 @@
 .pu .pc .pl.pl--r3 .pl__si { display: inline-flex; width: 20px; height: 20px; }
 .pu .pc .pl.pl--r3 .pl__si.c-mute { color: var(--r3-muted); }
 .pu .pc .pl.pl--r3[data-state="flame"] .pl__si { color: var(--r3-amber); }
-.pu .pc .pl.pl--r3 .pl__t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 20px; font-weight: 700; color: var(--r3-ink); }
+/* ⚠️ 08e QA P9-73: a dish's name wraps and its count is always whole (the end of the line was cut: "Malai boti…" for 12) */
+.pu .pc .pl.pl--r3 .pl__t { min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; padding-block: 4px; font-size: 16px; line-height: 20px; font-weight: 700; color: var(--r3-ink); }
 .pu .pc .pl.pl--r3 .pl__nm { direction: ltr; unicode-bidi: isolate; }
-.pu .pc .pl.pl--r3 .q { margin-inline-start: 4px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pu .pc .pl.pl--r3 .q { margin-inline-start: 4px; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; }
 .pu .pc .pl.pl--r3 .pl__of { margin-inline-start: 6px; font-size: 13px; font-weight: 600; color: var(--r3-muted); }
 .pu .pc .pl.pl--r3.pl--muted .pl__t { font-weight: 500; color: var(--r3-muted); }
 .pu .pc .pl.pl--r3.pl--struck .pl__nm,
@@ -175,6 +176,8 @@
 .pu[lang="ur"] .pcards--c > .pslot > .pc.pc--r3 > .pc__ls > .pc__g { box-sizing: border-box; height: 22px; line-height: 1.65; padding-top: 2px; }
 .pu[lang="ur"] .pcards--c > .pslot > .pc.pc--r3 .pc__t { max-height: 24px; }
 .pu[dir="rtl"] .pc.pc--r3 .pl.pl--r3 .pl__nm { text-align: start; }
+/* ⚠️ 08e QA P9-73: in Urdu too the dish's name wraps, its count whole */
+.pu[lang="ur"] .pc.pc--r3 .pl.pl--r3 .pl__t { white-space: normal; line-height: 20px; }
 
 /* ⚠️ 03b v1.0.45 KR3-7: the Pass's top bar, 56 px as Final.webp (the filter segment, Live, clock, inbox and person fit it) */
 .pu.staff.staff--pass .top { height: 56px; min-height: 56px; padding-block: 0; gap: 12px; }

@@ -7,7 +7,10 @@
 .osc--tk.osc--dl > .cart { overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; }
 .osc--tk.osc--dl > .cart > .lines { flex: none; min-height: auto; overflow: visible; }
 .osc--tk.osc--dl > .cart > .cart__foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface-raised); box-shadow: 0 -1px 0 var(--line); }
-.osc--tk.osc--dl > .cart > .tk-paypanel { position: sticky; top: 0; }
+/* ⚠️ 08e QA P9-78: while the pay panel stands, it is the cart: whole on the page at the end edge as in Takeaway (sticky in the
+   scrolling pane it began at the pane's start, ran out of the page and cut "Rs 1,040" to "Rs 1"), the form behind it away */
+.osc--tk.osc--dl > .cart:has(> .tk-paypanel) { overflow: visible; }
+.osc--tk.osc--dl > .cart:has(> .tk-paypanel) > :not(.tk-paypanel) { display: none; }
 .osc--tk.osc--dl > .dl-addr .tk-q__scroll { padding: 14px 16px; }
 .dl-intake { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 16px; box-sizing: border-box; }
 .dl-intake--address { padding: 0; }

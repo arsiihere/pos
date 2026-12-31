@@ -2,7 +2,9 @@ import { childQuantity, type Identifier, type LineDetail } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { rootOrderIdOf } from '../orders/root-order.js';
 import { currentTableOf } from '../tables/reads.js';
+import { rootPlacedAtSql, tokenDate } from './token-date.js';
 
 // 03b §3.1, §4.2, §4.4 (task b11): line details for the KDS, the Pass and 03c's tickets. Two statements per call:
 // one read over order_lines + orders (+ the parent, the option children, the returned line and its order, the order
@@ -16,6 +18,7 @@ interface OrderPart {
   order_id: string;
   order_type: OrderType;
   business_date: string;
+  root_placed_at: number | null;
   token: number | null;
   car_number: string | null;
   car_type: CarType | null;
@@ -33,6 +36,8 @@ interface Row {
   options_json: string | null; // 02b v1.0.7: the plain options [{ name, quantity }], NULL = none
   order_type: OrderType;
   business_date: string;
+  root_placed_at: number;
+  bill_key: string | null;
   token: number | null;
   car_number: string | null;
   car_type: CarType | null;
@@ -50,6 +55,7 @@ interface Row {
   r_order_id: string | null;
   r_order_type: OrderType | null;
   r_business_date: string | null;
+  r_root_placed_at: number | null;
   r_token: number | null;
   r_car_number: string | null;
   r_car_type: CarType | null;
@@ -57,7 +63,7 @@ interface Row {
 
 const SQL = `
 SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units - l.removed_units - l.voided_units AS live_units,
-       l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.wanted_g, (o.guest_member_id IS NOT NULL) AS qr, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
+       l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.wanted_g, (o.guest_member_id IS NOT NULL) AS qr, o.order_type, o.business_date, ${rootPlacedAtSql('o')} AS root_placed_at, o.bill_key, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('id', c.order_item_id, 'name', c.name, 'live', c.units - c.removed_units - c.voided_units))
@@ -65,7 +71,7 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity
                  WHERE c0.order_id = l.order_id AND c0.parent_order_item_id = l.order_item_id AND c0.line_kind = 'option_child'
                  ORDER BY c0.added_at, c0.rowid) c) AS children,
        r.order_item_id AS r_order_item_id, r.name AS r_name,
-       ro.order_id AS r_order_id, ro.order_type AS r_order_type, ro.business_date AS r_business_date, ro.token AS r_token,
+       ro.order_id AS r_order_id, ro.order_type AS r_order_type, ro.business_date AS r_business_date, ${rootPlacedAtSql('ro')} AS r_root_placed_at, ro.token AS r_token,
        ro.car_number AS r_car_number, ro.car_type AS r_car_type
   FROM (SELECT DISTINCT value FROM json_each(?)) j
   JOIN order_lines l ON l.order_item_id = j.value
@@ -149,7 +155,6 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
   const cleared = gone.length === 0 ? new Map<string, string>() : clearedSeatingTableOf(db, gone);
   const config = branchConfig();
   const tableNames = new Map((config?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
-  const today = state.business_day?.business_date ?? null;
 
   const identifier = (o: OrderPart): Identifier => {
     if (o.order_type === 'dine_in') {
@@ -163,9 +168,9 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       const label = ids.map((t) => tableLabel(tableNames.get(t) ?? t)).join(' + ');
       return gonePrimary === undefined ? { kind: 'table', label } : { kind: 'table', label, cleared: true };
     }
-    if (o.order_type === 'takeaway') return { kind: 'token', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
+    if (o.order_type === 'takeaway') return { kind: 'token', token: o.token ?? 0, date: tokenDate(state, o) };
     // ⚠️ 12 v1.4 row K-1 (ID-1): a delivery's "D12" on every screen and ticket
-    if (o.order_type === 'delivery') return { kind: 'delivery', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
+    if (o.order_type === 'delivery') return { kind: 'delivery', token: o.token ?? 0, date: tokenDate(state, o) };
     return { kind: 'parking', car_number: o.car_number ?? '', car_type: o.car_type ?? 'sedan' };
   };
 
@@ -185,6 +190,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
               order_id: r.r_order_id,
               order_type: r.r_order_type,
               business_date: r.r_business_date ?? '',
+              root_placed_at: r.r_root_placed_at,
               token: r.r_token,
               car_number: r.r_car_number,
               car_type: r.r_car_type,
@@ -220,6 +226,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       placed_by_name: r.placed_by_name,
       // 03b v1.0.11 §4.4 (STAB-5): the screens and tickets group a split line's parts by it
       part_of: r.part_of,
+      root_order_id: rootOrderIdOf(r.bill_key), // ⚠️ 03b v1.0.54 TR-1: same statement
       // ⚠️ 03b v1.0.16 §3.10 D7 (R3-M-1): the engine's recorded move source, live and on catch-up (memory)
       ...(line.from_point_name === null ? {} : { moved_from: line.from_point_name }),
       // ⚠️ 03b v1.0.23 KQ1-4 (D1-9) same statement; KQ1-3 (D1-3) the engine mark (memory)

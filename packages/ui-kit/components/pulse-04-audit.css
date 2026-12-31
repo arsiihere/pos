@@ -59,3 +59,11 @@
 .au .aur .ap .atag, .au .oc, .au .au__day, .au .au__foot, .au .left, .au .aur--t .stack .sub, .au .aur--t .stack .sub2,
 .au .pop__g, .au .pop__g .end, .au .pop__r .av, .au .dr label, .au .cal b { font-size: 14px; }
 .au .aur .ap .atag, .au .left, .au .flt.is-set b .n { height: auto; min-height: 24px; }
+
+/* 08e QA P9-59: on a phone a filter's panel stands in the screen above the bottom bar, whichever filter opened it; its list
+   scrolls and its buttons stay in sight (it opened past the bottom and pushed the page sideways) */
+@media (max-width: 760px) {
+  .au__bar .flt-w > .pop, .au__bar .flt-w > .pop.pop--w { position: fixed; inset: auto 12px calc(100px + env(safe-area-inset-bottom)); width: auto; max-height: calc(100dvh - 200px - env(safe-area-inset-bottom)); overflow-y: auto; }
+  .au__bar .pop > .pop__list { flex: 1 1 auto; min-height: 120px; max-height: none; }
+  .au__bar .pop > :not(.pop__list) { flex: none; }
+}

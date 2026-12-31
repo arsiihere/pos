@@ -8,6 +8,9 @@ export const PORTRAIT_QUERY = '(orientation: portrait) and (min-width: 761px)';
 /** ⚠️ 02b v1.0.73 LF-5: a low tablet (staff-02-additions.css has the same numbers) */
 export const LOW_QUERY = '(min-width: 761px) and (max-height: 640px)';
 
+/** ⚠️ 12 v1.6 §8 (QA P9-45): the delivery board's three kiosk columns (360 + 900 px and the bags between) need this width */
+export const NARROW_KIOSK_QUERY = '(max-width: 1499px)';
+
 const matches = (q: string): boolean => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
 
 /** The table sheet is a bottom sheet (phone, or a tablet in portrait), not the side panel. */

@@ -6,6 +6,7 @@
 // live sale invoices, the last taker, the root order and its contact, reopen / reprint / returned counts. `q` is
 // matched in memory (desk-search.ts), then the page is cut (F §6.3 cursor, limit ≤ 50). The phone is never sent: only
 // `phone_last4`.
+import { carriedSql } from '../../kds/token-date.js';
 import { REPRINT_COUNT_SQL } from '../commands/print-docs.js';
 import { ZERO_CLOSE_OF_SHIFT } from './shift.js';
 import { invoiceModeIdsSql } from './invoice-modes.js';
@@ -76,7 +77,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
           ORDER BY p.added_at DESC, p.payment_id DESC LIMIT 1) AS taken_by,
        (SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type,
-                'business_date', r.business_date)
+                'business_date', r.business_date, 'carried', ${carriedSql('r')})
           FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) AS root,
        (SELECT r.customer_name FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) AND r.customer_name IS NOT NULL
           ORDER BY r.placed_at, r.order_id LIMIT 1) AS customer_name,

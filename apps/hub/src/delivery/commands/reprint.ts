@@ -20,7 +20,7 @@ export const ReprintRiderSlipPayload = z.object({ order_id: z.string().min(1).ma
 
 // 1: the key, its root's contact and token, its orders
 const KEY = `SELECT k.bill_key, k.state, k.area_name, k.promised_at, k.pays_with_minor, k.trip_id, k.rider_staff_id,
-  o.phone, o.customer_name, o.token, o.business_date,
+  o.phone, o.customer_name, o.token, o.business_date, o.placed_at,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed)) FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json
   FROM delivery_keys k JOIN orders o ON o.order_id = k.root_order_id WHERE k.root_order_id = ?`;
 // 1: this reprint id already used on this delivery
@@ -40,6 +40,7 @@ interface KeyRow {
   customer_name: string | null;
   token: number | null;
   business_date: string;
+  placed_at: number;
   orders_json: string;
 }
 
@@ -85,6 +86,7 @@ export const ReprintRiderSlip = defineCommand({
           phone: k.phone,
           token: k.token,
           business_date: k.business_date,
+          placed_at: k.placed_at,
           customer_name: k.customer_name,
           promised_at: k.promised_at,
           pays_with_minor: k.pays_with_minor,
