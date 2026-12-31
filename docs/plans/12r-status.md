@@ -1,6 +1,6 @@
 # 12r status
 
-**State:** READY FOR QA (lead, 2026-12-30). All seven phases are written; from here the FIXER is the only writer of code on this lane. Nothing goes to `main` before QA (owner 2026-12-30). Pictures A, B, C approved.
+**State:** READY FOR MERGE 625c051d8 (fixer, 2026-12-31): QA CLEAN 625c051d8, no finding open. The merge itself waits for 08e on `main`, QA's look at its four places, and the full CI green (12-Q73). All seven phases are written; the lane is the lead's again. Pictures A, B, C approved.
 
 | Phase | Written | Left |
 |---|---|---|
