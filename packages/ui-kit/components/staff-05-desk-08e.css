@@ -18,3 +18,10 @@
   .dk-root .dk-pay .dk-how--3 .dk-method--compact .lab { font-size: 16px; gap: 6px; width: 100%; }
   .dk-root .dk-pay .dk-how--3 .dk-method--compact .lab > .ico { display: none; }
 }
+/* ⚠️ 08e QA P9-75: a delivery of the rider's settle that needs the buyer's details: the words, then the button, on one line */
+.dl-settle-buyer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 12px; border-radius: 12px; font-size: 15px; }
+/* ⚠️ 05 v1.0.114 BD-6 (08e QA P9-80): takings of six figures and more, whole in their cells */
+.dk-take.dk-take--big { grid-template-columns: repeat(3, auto); }
+.dk-take.dk-take--4.dk-take--big { grid-template-columns: repeat(4, auto); }
+.dk-take.dk-take--big > div { padding-inline: 6px; }
+.dk-take.dk-take--big .money, .dk-take.dk-take--big .num { font-size: 15px; white-space: nowrap; }
