@@ -303,7 +303,7 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .dk-mgr :is(.dk-check, .dk-sub, .dk-sub > div) { flex: none; }
 /* a bill's row at the desk: the lines keep their height, no chip lies on the line above */
 .pu.staff[lang="ur"] .dk-row__m > * { flex: none; }
-.pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; }
+.pu.staff[lang="ur"] .dk-row__m > small { line-height: 2; padding-block-end: 4px; flex-wrap: wrap; } /* 08e QA P9-68: a long wait goes under the type, never over the amount */
 /* the held tablet's top bar: the line under the page's name ends with dots inside its box, not over the mark beside it */
 @media (max-width: 1000px) {
   .pu.staff[lang="ur"] .top .tk-ctx > div { min-width: 0; overflow: hidden; }
@@ -336,3 +336,6 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 .pu.staff[lang="ur"] .dk-wait small { line-height: 1.9; margin-block-start: 10px; }
 .pu.staff[lang="ur"] .dk-reasons button small.dk-u2-self { line-height: 1.6; margin-block-start: 8px; }
 .pu.staff[lang="ur"] .dk-reasons button:has(> small.dk-u2-self) { padding-block: 4px 8px; }
+
+/* 08e QA P9-68: "Buyer details skipped" is an answer, not a warning: blue in the takeaway pay panel as at the desk */
+.pu.staff .tk-msg--info { background: var(--info-tint); color: var(--info); }

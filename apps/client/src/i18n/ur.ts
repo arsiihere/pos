@@ -7157,7 +7157,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.service_charge_removed': 'سروس چارج ہٹایا',
   'audit.action.payment_added': 'ادائیگی لی',
   'audit.action.payment_removed': 'ادائیگی ہٹائی',
-  'audit.action.buyer_id_waived': 'خریدار کی تفصیل کے بغیر اجازت',
+  'audit.action.buyer_id_waived': 'گاہک کی تفصیل کے بغیر اجازت',
   'audit.action.invoice_issued': 'انوائس بنی',
   'audit.action.bill_reopened': 'بل دوبارہ کھولا',
   'audit.action.invoice_credited': 'انوائس کا کریڈٹ نوٹ بنا',

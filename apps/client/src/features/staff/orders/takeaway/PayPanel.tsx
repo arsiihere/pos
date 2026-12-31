@@ -25,6 +25,7 @@ import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCod
 import { dt } from '../../../desk/i18n';
 import { followReceipt, methodName, receiptStateOf, receiptText, type ReceiptState } from '../../../desk/PayCol';
 import { TkIco } from './icons';
+import { CarriedDate } from './QueueRail';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError,
 // PayUrdu; MAPPING TK-D06): the takeaway pay panel over the cart (the menu and the queue stay live). The bill is the
@@ -49,6 +50,8 @@ export interface PayTarget {
   order_id: string | null;
   /** the token as shown ("57"), or null */
   ident: string | null;
+  /** the day of a carried token (08e QA P9-65); null or absent = a token of the open day */
+  from_date?: string | null;
   name: string | null;
   promise_ms: number | null;
 }
@@ -519,6 +522,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
       )}
       <div className="grow">
         <b className="tk-pay__t">{t('p.title')}</b>
+        {target.ident !== null && target.from_date != null && <CarriedDate q={{ token: Number(target.ident), from_date: target.from_date }} />}
         {sub !== '' && <div className="muted">{sub}</div>}
       </div>
       {!(asksFirst && (orderId === null || phase.kind === 'busy')) && (
@@ -680,7 +684,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
           </div>
         )}
         {bill !== null && bill.buyer?.required === true && (
-          <div className="tk-msg tk-pay__pad" role="status" data-buyer={bill.buyer.waived ? 'waived' : buyerIn ? 'added' : 'needed'}>
+          <div className={`tk-msg tk-pay__pad${bill.buyer.waived ? ' tk-msg--info' : ''}`} role="status" data-buyer={bill.buyer.waived ? 'waived' : buyerIn ? 'added' : 'needed'}>
             <Ico name={buyerIn ? 'check' : 'info'} />
             <span className="grow">
               {bill.buyer.waived ? t('billing.buyer.waived') : buyerIn ? t('billing.buyer.added') : fill(t('billing.buyer.needed'), { threshold: bill.buyer.threshold_minor === null ? '' : money(bill.buyer.threshold_minor) })}

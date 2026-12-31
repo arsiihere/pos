@@ -24,10 +24,16 @@ export function shortDate(iso: string): string {
 
 /** An identifier's earlier-day date " 2026-11-30" (the hub's "#7 2026-11-30", a plate's "PARKING LEA-123 2026-11-30"). */
 const ISO_DAY = / (\d{4}-\d{2}-\d{2})$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** the kitchen's form of a carried token or delivery: "#12 10 Nov", "D12 10 Nov" */
+const KITCHEN_DAY = new RegExp(`^(#\\d+|D\\d+) (\\d{1,2}) (${MONTHS.join('|')})$`);
 
 /** ⚠️ 05 v1.0.84 QA22-10: an identifier's earlier-day date as a person reads it — "#7 2026-11-30" → "#7 · 30 Nov" (the
  *  screens that show the hub's identifier as it is: the bill, its sheets, open bills, the day close, the counter rail). */
 export function withShortDate(identifier: string): string {
+  // ⚠️ 08e QA P9-64: the kitchen's own form "#2 7 Mar" (03b §3.1, Ready to serve): the two numbers must not read as one
+  const short = KITCHEN_DAY.exec(identifier);
+  if (short !== null) return `${short[1]!} · ${fill(t('audit.date_short'), { d: short[2]!, month: t('alerts.months').split(',')[MONTHS.indexOf(short[3]!)] ?? '' })}`;
   return identifier.replace(ISO_DAY, (_all, iso: string) => ` · ${shortDate(iso)}`);
 }
 

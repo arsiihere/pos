@@ -92,7 +92,7 @@ import { announceCompIt, chainedHeldPayload, freezeSubmit, heldPayload, refusalT
 import { tokenBookOf } from '../takeaway/book';
 import { setCurrentTakeawayDraft } from '../takeaway/current-draft';
 import { heldForTable, heldOnDevice } from './held-list';
-import { QueueRail, type RailVariant } from '../takeaway/QueueRail';
+import { nameWithDay, QueueRail, type RailVariant } from '../takeaway/QueueRail';
 import { billsOf, type QueueToken } from '../takeaway/queue-model';
 import { queueOf } from '../queue/enqueue';
 import { paidRefusals, refusedRounds, seatingOf } from '../queue/QueuedPaidNotice';
@@ -833,7 +833,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   useEffect(() => publisher.current?.publish(displayMessage), [displayMessage]);
   const payToken = (q: QueueToken) => {
     setOpenToken(null);
-    setPay({ order_id: q.newest_order_id, ident: q.token === null ? null : String(q.token), name: q.customer_name, promise_ms: q.promise_ms });
+    setPay({ order_id: q.newest_order_id, ident: q.token === null ? null : String(q.token), from_date: q.from_date ?? null, name: q.customer_name, promise_ms: q.promise_ms });
   };
   // 02b-TK C3-1 (frame HomeKiosk keys): F8 Send & pay, F9 Send · pay later — only on the bare screen (no sheet, drawer
   // or panel over it)
@@ -876,7 +876,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b v1.0.25 §6.4 (R3-M-4): a counter hand-over is a staff customer hand-over (takeaway): `customer_handover: true`
   const handOver = (q: QueueToken, lines: readonly GroupedLine[]) => {
     if (lines.length === 0) return;
-    handovers.start({ id: newUlid(), token_key: q.key, ident: q.token === null ? '—' : String(q.token), payload: { ...servedPayload(lines), customer_handover: true } });
+    handovers.start({ id: newUlid(), token_key: q.key, ident: q.token === null ? '—' : nameWithDay(String(q.token), q.from_date), payload: { ...servedPayload(lines), customer_handover: true } });
     setOpenToken(null);
   };
   /** §8 OR-7: line ids already waiting in an Undo window (a second tap cannot take an order's last line) */
@@ -908,7 +908,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // root's (effective) one only while it is ≥ hub now + PICKUP_MIN_LEAD_MS, so the pre-fill never fails too_early
     const rootPickup = q.effective_pickup_at_ms ?? null;
     const prefill = rootPickup !== null && rootPickup >= shellRef.current.clock.nowMs() + PICKUP_MIN_LEAD_MS ? { pickup: { chip: 'time' as const, at_ms: rootPickup } } : {};
-    setCart((c) => ({ ...c, adds_to: { order_id: q.order_ids[0]!, token: q.token }, ...prefill }));
+    setCart((c) => ({ ...c, adds_to: { order_id: q.order_ids[0]!, token: q.token, ...(q.from_date == null ? {} : { from_date: q.from_date }) }, ...prefill }));
     addingNewest.current = { root: q.order_ids[0]!, newest: q.newest_order_id };
     addingInfo.current = { root: q.order_ids[0]!, name: q.customer_name, paid: q.paid, promise_ms: q.promise_ms };
     setOpenToken(null);
@@ -1014,7 +1014,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     lastHandover === null ? null : (
       <div className="tk-toast tk-toast--ok tk-toast--bottom" role="status">
         <span>
-          <b dir="ltr">{lastHandover.ident}</b> {t('t.collected')}
+          <b dir={lastHandover.ident.includes(' ') ? 'auto' : 'ltr'}>{lastHandover.ident}</b> {t('t.collected')}
         </span>
         <button type="button" className="tk-btn" onClick={() => handovers.undo(lastHandover.id)}>
           {t('t.undo')}
@@ -2041,7 +2041,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // 02b-TK C2-3 (frame TokenAddItems): adding to a sent token says so and its primary is "Add to token 53"
   // ⚠️ 12 v1.6 §8 (QA item 9): adding to an open delivery says which one — its D-label, the caller, the door time
   const addingTo = tkScreen ? (cart.adds_to ?? null) : null;
-  const addingToken = addingTo === null ? '' : addingTo.token === null ? '—' : order_type === 'delivery' ? `D${addingTo.token}` : String(addingTo.token);
+  const addingToken = addingTo === null ? '' : addingTo.token === null ? '—' : order_type === 'delivery' ? `D${addingTo.token}` : nameWithDay(String(addingTo.token), addingTo.from_date);
   const addingOpen = addingTo === null || deliveryCard.kind !== 'card' ? undefined : deliveryCard.card.open_deliveries?.find((o) => o.order_id === addingTo.order_id);
   // ⚠️ L-CLIENT-6b item 4 (frame TokenAddItems "Add to token 53 · Rs 390"): the amount on the primary
   // ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in Send names the table ("Send to G5"); a free table's Send in flight is "Send again"
@@ -2568,7 +2568,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />
           <span>
-            {addingBanner(order_type)} <b dir="ltr">{addingToken}</b>
+            {addingBanner(order_type)} <b dir={addingTo.from_date === undefined ? 'ltr' : 'auto'}>{addingToken}</b>
             {adding?.name != null && seeContact && (
               <>
                 {' · '}

@@ -486,3 +486,8 @@
 .pcards--fixed > .pc > .pc__ls { padding-bottom: 0; }
 .pcards--fixed > .pc > .pc__ls > .pc__g { box-sizing: border-box; height: 20px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pu[lang="ur"] .pcards--fixed > .pc > .pc__ls > .pc__g { height: 28px; line-height: 24px; }
+/* 08e QA P9-64: a carried token or delivery in Urdu, on the Pass and on the kitchen screen: the number, a dot, then its day.
+   The block runs from the right (its frame runs from the left for the English), so "2" and "7 March" never read as 27 */
+.pu[lang="ur"] :is(.pc__n, .kl__n):has(> small):not(:has(.plt)) { direction: rtl; }
+.pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small { unicode-bidi: isolate; margin-inline-start: 8px; }
+.pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small::before { content: "·"; margin-inline-end: 6px; }

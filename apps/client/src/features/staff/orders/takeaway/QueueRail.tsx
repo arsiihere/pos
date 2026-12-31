@@ -204,6 +204,9 @@ export function carriedLabel(q: Pick<QueueToken, 'token' | 'from_date'>): string
   return `${q.token ?? '—'} · ${businessDayText(q.from_date)}`;
 }
 
+/** ⚠️ 02b v1.0.75 TR-1 (08e QA P9-65): a token's name where it stands alone, "2" or, carried over a day close, "2 · 7 Mar" */
+export const nameWithDay = (token: string, from_date: string | null | undefined): string => (from_date == null ? token : `${token} · ${businessDayText(from_date)}`);
+
 /** The carried date beside the token (the token's own element keeps the bare number). */
 export function CarriedDate({ q }: { q: Pick<QueueToken, 'token' | 'from_date'> }) {
   const label = carriedLabel(q);
