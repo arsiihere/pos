@@ -8,6 +8,7 @@
 #   emulator.sh wifi on|off, data on|off, airplane on|off, location on|off
 #   emulator.sh road [minutes] [--mock] [road.gpx]   he rides: a point every 15 s in real time (10 minutes; out, a stop of 4 minutes, back)
 #   emulator.sh see | tap <words> | type <words> | shot [name]    what stands on the screen, touch it, write, a picture in ~/pos-qa-rider/shots
+#   emulator.sh point <x> <y>            touch a place, in pixels of the picture of shot (when see gives a wrong place)
 #   emulator.sh scroll down|up; allow|deny notifications|location|battery (Android's permissions of the app)
 #   emulator.sh turn on|off, letters <1.0-2.0>, log  on its side, larger letters, the app's own log
 # The address in the app: 10.0.2.2:3319 (the emulator's name for this computer; the kit's front hands it to the hub).
@@ -198,6 +199,9 @@ case "$c" in
   location) onoff "${1:-}"; on; if [ "$1" = on ]; then sh_ cmd location set-location-enabled true; else sh_ cmd location set-location-enabled false; fi ;;
   see) on; screen ;;
   tap) on; tap "$@" ;;
+  point) # when `see` gives a wrong place (large letters, after scrolling): the place as it is in the picture of `shot`
+    [[ ${1:-} =~ ^[0-9]{1,4}$ && ${2:-} =~ ^[0-9]{1,4}$ ]] || die "point <x> <y>, in pixels of the picture that shot makes"
+    on; sh_ input tap "$1" "$2"; echo "touched $1 $2" ;;
   type) on; type_ "$@" ;;
   scroll) case "${1:-}" in down) from=70 to=30 ;; up) from=30 to=70 ;; *) die "scroll down|up" ;; esac
     on; read -r w h < <(sh_ wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)$/\1 \2/p' | tail -1)
