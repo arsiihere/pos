@@ -64,6 +64,20 @@ describe('[12r GH-2, GT-4] segments and gaps', () => {
     expect(r.gaps).toEqual([{ from: 0, to: 10 * MIN, reason: 'location_off' }]);
   });
 
+  // ⚠️ 12r QA R-83: the phone reports a silence while it lasts, each time from its start, and once more when it is over
+  it('[R-83] the reports of one silence are one gap, with the reason of the last one; two silences stay two', () => {
+    const said = (to: number, reason: TrailGap['reason'], from = MIN): TrailGap => ({ from, to, reason });
+    const reports = [said(3 * MIN, 'no_gps'), said(4 * MIN, 'location_off', MIN + 40), said(5 * MIN, 'location_off')];
+    const one = [{ from: MIN, to: 5 * MIN, reason: 'location_off' }];
+    expect(trail([], reports).gaps).toEqual(one);
+    expect(trail([], [...reports].reverse()).gaps).toEqual(one);
+    expect(trail([p(0, 0), p(MIN, 100)], reports).gaps).toEqual(one);
+    expect(trail([p(0, 0), p(MIN, 100), p(5 * MIN, 200)], reports).gaps).toEqual(one);
+    expect(trail([], [...reports, said(9 * MIN, 'app_closed', 5 * MIN)]).gaps).toEqual([...one, { from: 5 * MIN, to: 9 * MIN, reason: 'app_closed' }]);
+    // still open: the time since the last report is not a second gap
+    expect(trailOf([p(0, 0), p(MIN, 100)], reports, [], SHOP, { from: 0, to: 6 * MIN + 30_000 }).gaps).toEqual(one);
+  });
+
   it('a gap before the first point and after the last is told too', () => {
     const r = trail([p(5 * MIN, 0), p(6 * MIN, 100)], [{ from: 0, to: 5 * MIN, reason: 'app_closed' }, { from: 6 * MIN, to: 8 * MIN, reason: 'no_gps' }]);
     expect(r.segments).toHaveLength(1);

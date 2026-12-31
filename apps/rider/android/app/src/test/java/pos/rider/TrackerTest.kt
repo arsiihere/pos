@@ -195,6 +195,38 @@ class TrackerTest {
         assertEquals(0, points())
     }
 
+    /** QA R-83 (GT-4, GT-6, GL-1): the board says why while he is out, not only when it is over. */
+    @Test fun anOpenSilenceIsReportedWhileItLasts() {
+        fun told(): JSONObject? = gps.batch(5).singleOrNull()?.let { c ->
+            val b = JSONObject(c.body)
+            assertEquals(listOf("T1", "A", 0), listOf(b.getString("trip_id"), b.getString("staff_id"), b.getJSONArray("points").length()))
+            gps.settled(listOf(c.chunkId))
+            b.getJSONArray("gaps").objects().single()
+        }
+        env = env.copy(location = false)
+        val from = phone.wall
+        step(); phone.pass(120_000); step()
+        assertEquals("2 min are no gap", null, told())
+        phone.pass(15_000); step()
+        assertSameJson("""{"from":$from,"to":${phone.wall},"reason":"location_off"}""", told()!!)
+        phone.pass(45_000); step()
+        assertEquals("once a minute", null, told())
+        phone.pass(15_000); step()
+        assertSameJson("""{"from":$from,"to":${phone.wall},"reason":"location_off"}""", told()!!)
+        env = env.copy(location = true); step(); phone.pass(1_000); fix()
+        assertEquals("over: the whole silence, once more", listOf(Triple("location_off", 196L, "T1")), gaps())
+    }
+
+    /** Without a path nothing piles up, and after GT-1's end nothing is reported. */
+    @Test fun oneReportWaitsAtMost_andNoneAfterFourHours() {
+        env = env.copy(location = false); step()
+        repeat(30) { phone.pass(60_000); step(); gps.batch(5) }
+        assertEquals(1, gps.batch(5).size)
+        gps.settled(gps.batch(5).map { it.chunkId })
+        phone.pass(4 * hour)
+        assertTrue(gps.batch(5).isEmpty())
+    }
+
     // ---- GT-5: chunks
 
     @Test fun aChunkIsOneTripInTimeOrder_100RowsAtMost_theNewestFirst() {

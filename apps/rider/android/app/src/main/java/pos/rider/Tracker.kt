@@ -36,6 +36,8 @@ class Tracker(private val store: Store, private val phone: Phone, private val ne
         const val STILL_MS = 60_000L
         /** A shorter silence is no gap: the screens draw no line over a longer one (GT-4). */
         const val GAP_MS = 120_000L
+        /** QA R-83: a silence that lasts is told to the hub this often, so that the board says why. */
+        const val REPORT_MS = 60_000L
         const val CHUNK_MAX = 100
         const val SEND_MS = 30_000L
         private const val MOVED_M = 30.0
@@ -45,6 +47,7 @@ class Tracker(private val store: Store, private val phone: Phone, private val ne
         /** The branch setting, from `my-trips.tracking` (GT-8). */
         const val ON = "tracking"
         private const val NOW = "tracking_now"
+        private const val TOLD = "tracking_told"
         const val LOCATION_OFF = "location_off"
         const val BATTERY_SAVER = "battery_saver"
         const val APP_CLOSED = "app_closed"
@@ -84,6 +87,7 @@ class Tracker(private val store: Store, private val phone: Phone, private val ne
             store.removeTrack(store.track().map { it.seq })
             store.chunks().forEach { store.removeChunk(it.chunkId) }
             store.set(NOW, null)
+            store.set(TOLD, null)
         }
         recent.clear()
         tapWaiting = null
@@ -174,8 +178,26 @@ class Tracker(private val store: Store, private val phone: Phone, private val ne
                 for (cut in cuts) store.addChunk(chunk(cut.reversed()))
                 store.removeTrack(rows.map { it.seq })
             }
+            report()
         }
         return store.chunks().asReversed().take(max)
+    }
+
+    /**
+     * QA R-83 (GT-4, GT-6, GL-1): the silence that is still open, from its start until now, in a chunk of its own. The hub
+     * joins the reports of one silence; the whole of it goes once more when it is over ([closeGap]). At most one waits here.
+     */
+    private fun report() {
+        val n = now() ?: return
+        val to = phone.stamp()
+        val at = hubNow(to)
+        val silent = at - hubNow(n.last)
+        if (silent <= GAP_MS || silent > LONGEST_MS) return
+        val told = store.get(TOLD)?.let { JSONObject(it) }
+        if (told != null && (at - told.getLong("at") in 0 until REPORT_MS || store.chunks().any { it.chunkId == told.getString("chunk") })) return
+        val c = chunk(listOf(TrackRow(0, n.tripId, n.staffId, n.last, to, null, null, n.reason ?: NO_GPS)))
+        store.addChunk(c)
+        store.set(TOLD, JSONObject().put("chunk", c.chunkId).put("at", at).toString())
     }
 
     fun body(chunks: List<Chunk>): JSONObject = JSONObject().put("chunks", JSONArray(chunks.map { JSONObject(it.body) }))

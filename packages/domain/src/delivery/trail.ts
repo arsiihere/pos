@@ -52,7 +52,7 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
 export function trailOf(points: readonly TrailPoint[], gaps: readonly TrailGap[], taps: readonly TrailTap[], restaurant: LatLng | null, trip: { from: number; to: number } | null = null): Trail {
   const all = inOrder(points);
   const line = withoutJumps(all);
-  const reported = [...new Map(gaps.map((g) => [`${g.from}|${g.to}|${g.reason}`, g])).values()].sort((a, b) => a.from - b.from || a.to - b.to);
+  const reported = silences(gaps);
   const { segments, gaps: between } = cut(line, reported);
   return {
     segments,
@@ -99,6 +99,20 @@ function withoutJumps(line: TrailPoint[]): TrailPoint[] {
   const kept: TrailPoint[][] = [];
   for (let k = best.reduce((top, b, i) => (b.count >= best[top]!.count ? i : top), 0); k !== -1; k = best[k]!.before) kept.unshift(runs[k]!);
   return kept.flat();
+}
+
+/**
+ * GT-4 (QA R-83): the phone reports a silence while it lasts, each time from its start, and once more when it is over. What
+ * overlaps is one silence, and the report that reaches furthest knows its reason best.
+ */
+function silences(gaps: readonly TrailGap[]): TrailGap[] {
+  const out: TrailGap[] = [];
+  for (const g of [...gaps].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    const last = out.at(-1);
+    if (last === undefined || g.from >= last.to) out.push({ ...g });
+    else if (g.to >= last.to) Object.assign(last, { to: g.to, reason: g.reason });
+  }
+  return out;
 }
 
 /** GH-1 (QA R-46): what no reported gap explains between leaving and the first position, and between the last one and the end. */
