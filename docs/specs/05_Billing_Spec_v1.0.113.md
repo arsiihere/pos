@@ -1,12 +1,12 @@
-# 05 Billing — v1.0.111
+# 05 Billing — v1.0.113
 
-## Door payments through the settle (12r v0.9 §4.3) — v1.0.111
+## Tax inside the prices on the desk's bill — v1.0.113
 
-**v1.0.111 — READY (2026-12-29, with 12r, approved by the owner the same day; 12r phase 3).** On v1.0.110. The reasons are in [12r](12r_Rider_App_Spec_v0.9.md); markers "⚠️ Changed by 12r v0.9 (row B-n)" go in the code. Rows B-1, B-2, B-4 come with 12r phase 4.
+⚠️ Changed by v1.0.113 (31 Dec 2026, branch `fix/small-4`; bug fix, found by the QA of 02q as P3-14 and M-1). On v1.0.110; v1.0.111 and v1.0.112 are the rider lane's, on its own branch. Display only: no amount that is charged, stored or printed changes, no new command, event, error code or field.
 
-| Row | Change |
-|---|---|
-| B-3 | BL-0 `keyCashDue`, `AddPayment`: a **named** mode that was switched off can still be priced and booked, **through the rider's settle only**: `keyCashDue(…, { extra_mode_ids })` prices it (compute takes active modes only otherwise), and the inner `AddPayment` accepts it with `door: true`. The desk's own `AddPayment` still refuses a switched-off mode (12r DP-7; test R17). |
+| Row | Rule | Tests |
+|---|---|---|
+| **TI-1** | **With the tax inside the prices (G-24) the desk's bill does not add the tax and take it away as "Rounding".** The rows that add up to the total are the dishes, the discount, the service charge with its own tax ("Service charge 10% with its tax"; that tax comes on top, §3.5 (4)) and the true rounding. The tax stands under them as a remark, "Sales tax · cash 16%, already in the prices". One function for the desk and the guest's phone (02q M-4): domain `taxInsideRows`, over the hub's summary (QA5-3), which is unchanged. Was: "Sales tax Rs 462 · Rounding −Rs 412". With the tax added to the prices nothing changes | domain `summary.test.ts`; client `BillCol-tax-inside.test.tsx`; hub `guest/quote.int.test.ts` |
 
 ## A void asked while the cashier is taking the money — v1.0.110
 

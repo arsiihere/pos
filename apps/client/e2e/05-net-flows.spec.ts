@@ -170,7 +170,9 @@ test('[00 v1.16 CR-3, CR-8; QA14-11] (d) a pay whose answer is lost: Try again �
     // the hub commits the close, so its "bill closed" frames arrive 20–50 ms after the lost answer: their bill re-read
     // finishes the pay at once (CR-8, the same close, its stored answer) and "Try again" would show for ~100 ms only —
     // the bill reads are held until "Try again" is seen and tapped (lane-05 net-flake: Playwright could miss it)
-    const reads = await net.hang((u) => u.pathname.endsWith('/queries/bill'));
+    // ⚠️ 05 v1.0.110 PC-8: Paid reads the bill itself before the money goes; that read is answered, the ones after the
+    // close are held (held too, it waits out its 10 s and leaves "Try again" 5 of the 15 s below)
+    const reads = await net.hang((u) => u.pathname.endsWith('/queries/bill') && drop.hits() > 0);
     const closes: string[] = [];
     cash.context.on('request', (r) => {
       if (r.method() === 'POST' && r.url().endsWith('/commands/close-split')) closes.push((r.postDataJSON() as { command_id: string }).command_id);

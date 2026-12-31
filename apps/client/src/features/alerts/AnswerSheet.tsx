@@ -25,7 +25,7 @@ type Decision = AlertView['answers'] extends readonly (infer D)[] | null | undef
 export interface SheetRow extends RowLike {
   set: AlertView['set'];
   needs_pin?: AlertView['needs_pin'];
-  /** ⚠️ 12r v0.10 (01d v1.3.50): what a door payment's return is about (requests-to-answer) */
+  /** ⚠️ 12r v0.10 (01d v1.3.52): what a door payment's return is about (requests-to-answer) */
   door_return?: DoorReturnNow | undefined;
 }
 

@@ -29,4 +29,14 @@ describe('[02b v1.0.67 DN-B93] sentTimes', () => {
     expect(sentTimes([{ order_item_ids: ['R'], promise_ms: 600 }], [L('R', 600)], counter).header).toEqual({ key: 'send.food_together_at', time: 600 });
     expect(sentTimes([], [L('Z', null)], none).header).toBeNull();
   });
+  // QA P4-18: "Food together at 11:42", the deal "Now", its food due 11:57
+  it('[02b v1.0.74 LF-10] a deal shows its latest part, the header with it; "Now" when no part has a time', () => {
+    const deal = L('D', null);
+    const parts = (id: string) => (id === 'D' ? [L('D1', 690), L('D2', 420)] : []);
+    const s = sentTimes([{ order_item_ids: ['D1'], promise_ms: 700 }, { order_item_ids: ['D2', 'S'], promise_ms: 430 }], [deal, L('S', 430)], none, parts);
+    expect(s.at(deal)).toBe(700);
+    expect(s.header).toEqual({ key: 'send.last_food_at', time: 700 });
+    const served = sentTimes([], [deal], none, () => [L('D1', 690, true)]);
+    expect([served.at(deal), served.header]).toEqual([null, null]);
+  });
 });

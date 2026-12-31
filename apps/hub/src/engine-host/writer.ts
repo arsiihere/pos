@@ -20,9 +20,11 @@ export interface WriterTx {
 /**
  * ⚠️ 03b v1.0.16 §3.5 (run 3 R3-B-3, D8): what a before-commit hook gets: the events the transaction appended so far
  * (after their projections) and `tx()`, the transaction with `state` folded through them (folded on first call).
+ * ⚠️ 03a v1.2.30 HD-4: `before`, the state as the transaction found it, costs no fold.
  */
 export interface PreCommit {
   appended: readonly PosEvent[];
+  before: Readonly<unknown>;
   tx(): WriterTx;
 }
 
@@ -69,6 +71,8 @@ export function createWriter<S>(o: {
     run(fn) {
       const onCommit: Array<() => void> = [];
       const appended: PosEvent[] = [];
+      // what the after-commit hooks and the publish get: `appended`, or the same events as the array of the staged fold
+      let events: PosEvent[] = appended;
       let next = o.state.get() as S;
       const result = o.db
         .transaction(() => {
@@ -94,26 +98,40 @@ export function createWriter<S>(o: {
             },
           };
           const value = fn(tx);
+          const staged: Array<{ events: PosEvent[]; state: S }> = []; // at most one
           if (beforeCommit.length > 0 && appended.length > 0) {
             const own = [...appended];
-            let staged: WriterTx | undefined;
-            const pre: PreCommit = { appended: own, tx: () => (staged ??= { ...tx, state: o.state.fold(o.state.get() as S, own) as Readonly<unknown> }) };
+            let stagedTx: WriterTx | undefined;
+            const pre: PreCommit = {
+              appended: own,
+              before: tx.state,
+              tx() {
+                if (stagedTx !== undefined) return stagedTx;
+                const state = o.state.fold(o.state.get() as S, own);
+                staged.push({ events: own, state });
+                return (stagedTx = { ...tx, state: state as Readonly<unknown> });
+              },
+            };
             for (const hook of beforeCommit) hook(pre);
           }
-          if (appended.length > 0) next = o.state.fold(next, appended);
+          // ⚠️ 03a v1.2.30 HD-3: the hooks appended nothing → the state folded for them is the commit's; not folded again.
+          // Their array goes on to the after-commit hooks, since the fold's note is kept under it (reducer.ts).
+          const [folded] = staged;
+          if (folded !== undefined && folded.events.length === appended.length) ({ events, state: next } = folded);
+          else if (appended.length > 0) next = o.state.fold(next, appended);
           o.testHooks?.beforeCommit?.();
           return value;
         })
         .immediate();
       o.state.swap(next);
-      const last = appended[appended.length - 1];
+      const last = events[events.length - 1];
       if (last !== undefined) lastSeq = last.seq;
-      if (appended.some((event) => authEvents.has(event.event_type))) o.authGeneration.bump();
+      if (events.some((event) => authEvents.has(event.event_type))) o.authGeneration.bump();
       for (const cb of onCommit) cb();
-      for (const hook of afterCommit) hook(appended);
+      for (const hook of afterCommit) hook(events);
       o.testHooks?.beforePublish?.();
-      if (appended.length > 0) o.publish(appended);
-      return { result, appended };
+      if (events.length > 0) o.publish(events);
+      return { result, appended: events };
     },
   };
 }

@@ -166,7 +166,7 @@ function namedOrders(appended: readonly PosEvent[]): string[] {
  * engine line is done (it may start). A takeaway / parking order still cooking, or one with only station-less lines and
  * no epoch, is skipped; an order the engine no longer holds matters only with an epoch.
  */
-function mayChange(state: EngineState, order_id: string, epochs: ReadonlySet<string>): boolean {
+export function mayChange(state: EngineState, order_id: string, epochs: ReadonlySet<string>): boolean {
   if (epochs.has(order_id)) return true;
   const order = state.orders[order_id];
   if (order === undefined || counterScreen(order.order_type) === null) return false;
@@ -178,8 +178,19 @@ function mayChange(state: EngineState, order_id: string, epochs: ReadonlySet<str
   return live.length > 0 && live.every((id) => state.lines[id]!.stage === 'done');
 }
 
+/**
+ * ⚠️ 03a v1.2.30 HD-4: `mayChange`'s cheap half, on the state before the commit, so that a dine-in order's events ask for
+ * no fold: an order's type never changes, so one known as dine-in without an epoch has no bag. An order the engine does
+ * not hold yet is asked after the fold.
+ */
+export function mayHoldBag(before: EngineState, order_id: string, epochs: ReadonlySet<string>): boolean {
+  const order = before.orders?.[order_id];
+  return epochs.has(order_id) || order === undefined || counterScreen(order.order_type) !== null;
+}
+
 function reconcileBags(pre: PreCommit, epochs: ReadonlySet<string>): void {
-  const named = namedOrders(pre.appended);
+  const before = pre.before as EngineState;
+  const named = namedOrders(pre.appended).filter((id) => mayHoldBag(before, id, epochs));
   if (named.length === 0) return;
   const tx = pre.tx();
   const state = tx.state as EngineState;

@@ -52,10 +52,11 @@
 //      after) also touches the keys of every fired-not-started line of its station, and an effective-capacity change
 //      counts as a change of every order with a line on that station (its exit time moves); a changed slip_threshold_ms or order_abandon_ms (or the first config) touches
 //      every key. The recompute is O(lines of the touched keys). Two reads remain beyond §7.1's terms, since v3 keeps no
-//      index for them: the fired-not-started lines of a station (one pass over the lines, at most once per fold, only
-//      when an in-flight line changed or a touched key has a fired-not-started line) and a key's orders (one read of
+//      index for them: the fired-not-started lines of a station (flight.ts, HD-1: one pass over the lines, at most once per
+//      fold and in a batch only after a line was added or deleted, when an in-flight line changed or a touched key has one) and a key's orders (one read of
 //      each present order's table_key, ordersByKey).
 import { effectiveCapacity } from './capacity.js';
+import { FlightIndex, isInFlight } from './flight.js';
 import { ORDER_EXIT_AFTER_SERVED_MS, orderInEngine, type FoldScope } from './lifecycle.js';
 import { liveProfiles, packStation } from './live.js';
 import { pressureBp, pressureWindowOf } from './pressure.js';
@@ -98,37 +99,19 @@ function isFiredNotStarted(line: EngineLine): boolean {
   return line.stage === 'added' && line.fired_at !== null;
 }
 
-function isInFlight(line: EngineLine): boolean {
-  return line.stage === 'cooking' || isFiredNotStarted(line);
-}
-
 // ---- reading context: lazily built per call, never stored ----------------------------------------------------------
-
-// The in-flight lines of every station, one pass over the lines (the exit filter is applied per t).
-function inFlightByStation(lines: EngineState['lines']): Map<string, EngineLine[]> {
-  const out = new Map<string, EngineLine[]>();
-  for (const id in lines) {
-    const l = lines[id]!;
-    if (!isInFlight(l)) continue;
-    const list = out.get(l.station_id);
-    if (list === undefined) out.set(l.station_id, [l]);
-    else list.push(l);
-  }
-  return out;
-}
 
 class Ctx {
   private exits = new Map<string, number>();
 
-  // `flight`: the pass over state.lines when the caller has already made it.
+  // `flight`: the in-flight lines of state.lines, read when first asked for (the exit filter is applied per t).
   constructor(
     readonly state: EngineState,
-    private flight: Map<string, EngineLine[]> | null = null,
+    private readonly flight: FlightIndex = new FlightIndex(),
   ) {}
 
   private inFlight(station_id: string): readonly EngineLine[] {
-    this.flight ??= inFlightByStation(this.state.lines);
-    return this.flight.get(station_id) ?? [];
+    return this.flight.of(this.state.lines).get(station_id) ?? [];
   }
 
   // BF-14 (a): the end of a fired-not-started line's packed interval at t (liveInterval's packing), or null when its
@@ -738,7 +721,7 @@ function eachChanged<V>(map: BeforeMap<V>, prev: Record<string, V>, next: Record
   }
 }
 
-function touchedKeys(prev: EngineState, next: EngineState, named: FoldScope): { keys: Set<string>; flight: Map<string, EngineLine[]> | null } {
+function touchedKeys(prev: EngineState, next: EngineState, named: FoldScope, index: FlightIndex): Set<string> {
   const keys = new Set<string>();
   const pc = prev.config;
   const nc = next.config;
@@ -756,7 +739,8 @@ function touchedKeys(prev: EngineState, next: EngineState, named: FoldScope): { 
     for (const k in prev.slips) keys.add(k);
     for (const id in next.orders) keys.add(next.orders[id]!.table_key);
     for (const k in next.slips) keys.add(k);
-    return { keys, flight: null };
+    index.drop(); // the lines of this fold are not compared
+    return keys;
   }
   if (prev.slips !== next.slips) {
     for (const k in prev.slips) if (prev.slips[k] !== next.slips[k]) keys.add(k);
@@ -782,7 +766,10 @@ function touchedKeys(prev: EngineState, next: EngineState, named: FoldScope): { 
     if (o !== undefined) keys.add(o.table_key);
     if (isInFlight(l)) flight.add(l.station_id);
   };
+  // HD-1: a deleted line may be back at another place, so the places are read again
+  if (named.lines.deletes) index.drop();
   eachChanged(named.lines, prev.lines, next.lines, named.whole ? null : named.lineIds, (a, b) => {
+    index.changed(a, b);
     if (b !== undefined) lineChanged(b);
     if (a !== undefined) lineChanged(a);
   });
@@ -811,12 +798,12 @@ function touchedKeys(prev: EngineState, next: EngineState, named: FoldScope): { 
       if (o !== undefined) orderFlight(o, (lid) => next.lines[lid]);
     }
   }
-  if (flight.size === 0) return { keys, flight: null };
-  const byStation = inFlightByStation(next.lines);
+  if (flight.size === 0) return keys;
+  const byStation = index.of(next.lines);
   for (const sid of flight) {
     for (const l of byStation.get(sid) ?? []) if (isFiredNotStarted(l)) addKey(l);
   }
-  return { keys, flight: byStation };
+  return keys;
 }
 
 // R4 at the fold's recorded_at: every order of the slip absent, out of the engine, or with every sync group resolved.
@@ -831,9 +818,10 @@ function slipResolved(state: EngineState, slip: SlipRecord, t: number): boolean 
 // its recorded_at, named = what the fold names, §7.1): a resolving fold sets resolved_at = t when the alert is open, else drops slips[key]; a fold that
 // un-resolves clears resolved_at; then slip_due[key] is recomputed for those keys only and next_alert_due_at is its
 // minimum. Nothing changed → `next` itself (slip_due and next_alert_due_at keep their references, test 106).
-export function upkeepSlips(prev: EngineState, next: EngineState, t: number, named: FoldScope): EngineState {
+// `index` (HD-1): the in-flight lines, the batch's own inside applyEvents.
+export function upkeepSlips(prev: EngineState, next: EngineState, t: number, named: FoldScope, index: FlightIndex = new FlightIndex()): EngineState {
   if (prev === next) return next;
-  const { keys: touched, flight } = touchedKeys(prev, next, named);
+  const touched = touchedKeys(prev, next, named, index);
   if (touched.size === 0) return next;
   let slips = next.slips;
   for (const key of touched) {
@@ -850,7 +838,7 @@ export function upkeepSlips(prev: EngineState, next: EngineState, t: number, nam
     }
   }
   const state = slips === next.slips ? next : { ...next, slips };
-  const ctx = new Ctx(state, flight); // `slips` is all that differs from `next`, so the pass over next.lines holds
+  const ctx = new Ctx(state, index); // `slips` is all that differs from `next`, so the in-flight lines of next.lines hold
   const byKey = ordersByKey(state, touched);
   let due = state.slip_due;
   for (const key of touched) {
