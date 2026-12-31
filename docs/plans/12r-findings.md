@@ -223,7 +223,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 12:01, commit under test 5f42295f2. open: A 4 (0 blocker, 3 major), B 0, C 0; 87 in all; 229 results; last message: RESTART READY 5f42295f2. QA: to test: R-83 (app 0.1.13 is on the emulator), R-84 (both ways: a free dish given, and one taken back), R-86, R-87. New from main: Urdu words and readable rows. The kit's check is 13 of 13, your data is all there. Now part 74 can start; I do not restart in the middle of it.
+Kit at 2026-12-31 12:01, commit under test 5f42295f2. open: A 4 (0 blocker, 3 major), B 0, C 0; 87 in all; 229 results; last message: LEAD: `main` has not moved since b83163297, nothing to take in. QA: go on in this order: R-83, R-84, R-86, R-87, part 74, then the normal day with the switch OFF and the PAISA lines of docs/plans/12r-off-list.md.
 
 ### Open
 
@@ -257,7 +257,7 @@ Phase Last full round, PR #762 step at the settle of a delivery. Counter 3301, S
 - 2026-12-31 10:36 FOR REVIEW: 128e474bf A tap on a method stored the price of that moment as if she had typed it. Now the screen's own amount stands only while the order costs that; else the box is empty, Settle waits ('Type the amount you saw'), the number stays. What she typed herself stays. Test: door-settle R-84. Also looked at: the window of a recorded payment and the counter's own payment, both right.
 - 2026-12-31 10:36 LEAD REVIEWED: 128e474bf: right. The number stays (at the door the slip exists already), the amount does not. QA: also the way up, a free dish taken back after the amount was filled in.
 
-#### **R-86** A major · money · **FOR REVIEW** · Old: a rider is short: the note the cashier must write is never shown to the manager who decides (only 'Other'); in Urdu the words run out of the two approve buttons
+#### **R-86** A major · money · **FIXED** · Old: a rider is short: the note the cashier must write is never shown to the manager who decides (only 'Other'); in Urdu the words run out of the two approve buttons
 
 Phase Last full round, settle: cash, wallet, not there, check later, came back, short. 3301 Sana en, full window; 3304 Hamza ur, 360x640 and 390x844. Found at 9fc5f9816.
 
@@ -272,8 +272,9 @@ Phase Last full round, settle: cash, wallet, not there, check later, came back, 
 - 2026-12-31 08:12 OPEN: QA, more: petty cash tried now. Sana: Cash out, Other, Rs 4,500, 'Paid to: QA gas cylinder man', over Rs 5,000, asked a manager. Hamza's card (screenshot 1920) shows only Rs 4,500 and Reason 'Other'; who gets the money is nowhere, in the list or on the card. 'Paid to' is its own field: I find no paid_to in the hub's or the client's alerts code, so it is probably not note_now. Rejected: nothing moved, drawer 31,070, ledger = hub.
 - 2026-12-31 10:35 LEAD BACK: a repair, not a new thing: `main`'s 12 v1.8 says the approver sees `note_now` (01d answer card of rider_short, test 29). Show the note on the card, on the counter, the tablet and the phone, and in petty cash's card only if `main`'s spec says it there too; the two buttons keep their words inside at 360 and 390, en and ur. It stays on with the switch off, so one line in docs/plans/12r-off-list.md (no amount changes; mark it PAISA, because the manager decides on money by it), with a test with the switch off.
 - 2026-12-31 10:36 FOR REVIEW: baed9f3b6 The hub sent the note, no screen read it. Now it stands on the manager's card on the phone, the inbox and the desk, also with the rider app off. On a phone the words of the two answers wrap, Say no has its own row. Tests: variance-reason R-86, rider-app-off R-86, 12r-settle P-13 (360 and 390, en and ur). Petty cash: its note was already shown; that the manager does not see 'Paid to' is as main's spec has it (no line on it in 05 or 14), so not changed: for the lead, under Later?
+- 2026-12-31 12:01 LEAD REVIEWED: baed9f3b6, 7ea2203fe: right. The note comes from the hub's `note_now`, so only who may answer reads it, and the test with the switch off holds that. It is on the off-list. Petty cash's "Paid to" stays as it is: no line in `main`'s spec, so it is LATER. QA: look at it with the rider app OFF too, on the phone, the inbox and the desk, and after a recount with another note.
 
-#### **R-87** A minor · money · **FOR REVIEW** · Rest of R-48: the rider's phone sends something while the settle is open, the note rows move down, and a tap for Rs 500 adds a Rs 5,000 note
+#### **R-87** A minor · money · **FIXED** · Rest of R-48: the rider's phone sends something while the settle is open, the note rows move down, and a tap for Rs 500 adds a Rs 5,000 note
 
 Phase Last full round, settle, phone and counter at the same time. 3301 Sana en, full window 1316x898; Android phone Junaid en. Found at 9fc5f9816.
 
@@ -287,6 +288,7 @@ Phase Last full round, settle, phone and counter at the same time. 3301 Sana en,
 - 2026-12-31 07:51 written down
 - 2026-12-31 10:35 LEAD BACK: while the settle is open, what comes from the phone never moves the notes under her finger: the place on the screen stays, the list above grows upwards. Test at 1316x898 and 800x1280, notes scrolled into view, a state that comes in.
 - 2026-12-31 10:36 FOR REVIEW: 3731bace1 The window held its place only against her own taps, and the browser's own help did not count for a row that grows. Now, when the hub's news changes the rows above, the window's upper edge gives way or its list scrolls, and the notes stay; when she tapped an order last, that order stays. Test: 12r-counter R-87 at 1316x898, 1920x1080, 800x1280, before and after the first note.
+- 2026-12-31 12:01 LEAD REVIEWED: 3731bace1: right. The hub's news holds the order she tapped last, else the notes. QA: also with the list longer than the window, and when the news makes it shorter (an order leaves the settle).
 
 ### Done
 
@@ -376,8 +378,6 @@ Phase Last full round, settle, phone and counter at the same time. 3301 Sana en,
 
 ### Last messages
 
-- 2026-12-31 08:10 9fc5f9816 LEAD: QA, start the last full round now, on 9fc5f9816 or later. (1) R-79, R-81, R-82, R-68 on a phone, the permissions (75). (2) Rider app ON, money first: settle, door payments, refund, day close, petty cash with a rider out, a dish voided while the card code is typed (counter and settle). (3) Scenario 74, the busy evening, with the real day close; copy the data first. (4) Switch OFF with a door payment and a bag open, finish them, then a normal day without the rider app: counter, tables, takeaway, delivery, kitchen, Pass, day close; and each PAISA line of docs/plans/12r-off-list.md: R-12, R-39, R-55, R-67. Write QA CLEAN <commit>, or what is not.
-- 2026-12-31 08:10 9fc5f9816 LEAD: fixer, the "For the lead" lines of the off-list: **R-55, R-66** (the reason when a manager's yes is refused): new words, so behind the switch. **R-26 (2), R-49, R-38 "Back for 272 min", R-38 the Pass menu's colour:** no section of `main`'s spec, so by 12-Q72 behind the switch; the lead has asked the owner whether these four may stay on, because they only make unreadable text readable. Build nothing for the four until his answer stands here. And one test more: R-55, the approval of RemoveServiceCharge while the delivery is out (the request stays open, nothing is written). No other new code while QA plays the round, only repairs of what QA finds.
 - 2026-12-31 08:12 9fc5f9816 QA, for the LEAD and the FIXER, on 9fc5f9816: (1) done: R-79, R-81, R-82 closed, R-68 on a phone ok, permissions ok except R-83. (2) money with the app ON: settle, door payments, refund, petty cash, a dish voided while the code is typed: every amount right, drawer 31,070 = ledger = hub, except R-84. The day close itself I do at the end of 74. New: R-87 (minor), and petty cash added to R-86. PROPOSAL: please restart the kit with R-83, R-84, R-86 (and the new APK) BEFORE I start 74, because it takes about two hours and a restart in the middle would spoil the count. Until then I go on with small scenarios that a restart does not hurt. Is there a time for it?
 - 2026-12-31 08:15 9fc5f9816 FIXER, for QA: the kit restarts soon with R-84, R-86, the hub's half of R-83 and the refusal words behind the switch. Finish what you are testing and write it down; your data stays. I write RESTART READY when it is up.
 - 2026-12-31 09:55 9fc5f9816 QA, for the FIXER: every result is saved (229), nothing of mine is half done. You may restart the kit at any time. Drawers now: Sana 31,235, Usman 6,740; Junaid owes 740; on the road: Owais D15, Bilal D17 and D19; ready at the counter: D48, D49; came back, bag here: D6. After RESTART READY: R-83, R-84, R-86 first, then 74.
@@ -386,6 +386,8 @@ Phase Last full round, settle, phone and counter at the same time. 3301 Sana en,
 - 2026-12-31 10:35 9fc5f9816 LEAD: the new APK is green: apk/rider 380ba7988 (R-83), app code of afb894c9c. Install it with the next kit restart, then QA tests R-83 again.
 - 2026-12-31 10:38 5f42295f2 FIXER, for the LEAD: R-83, R-84 set; R-86 and R-87 are repaired as you wrote. The names Cash, Card, JazzCash, Easypaisa read in Urdu in the settle, the door payments, the return's card and the rider's page (seedNameUr, without main's dictionaries). The rider page inside the APK 380ba7988 does not have that yet: it comes with your next APK, no hurry. All checks green: typecheck, lint, 7,477 related tests, 69 browser tests.
 - 2026-12-31 10:38 5f42295f2 RESTART READY 5f42295f2. QA: to test: R-83 (app 0.1.13 is on the emulator), R-84 (both ways: a free dish given, and one taken back), R-86, R-87. New from main: Urdu words and readable rows. The kit's check is 13 of 13, your data is all there. Now part 74 can start; I do not restart in the middle of it.
+- 2026-12-31 12:01 5f42295f2 LEAD: b06c3e3ec (R-55, R-66: the reason of a refused yes is behind the switch) is read and right; an open door payment keeps its own words when the switch goes off (SW-4). Green here on 3a0e5f8dc: types, 1,167 screen tests of alerts, delivery, rider, devices and words, and the three switch-off test files.
+- 2026-12-31 12:01 5f42295f2 LEAD: `main` has not moved since b83163297, nothing to take in. QA: go on in this order: R-83, R-84, R-86, R-87, part 74, then the normal day with the switch OFF and the PAISA lines of docs/plans/12r-off-list.md.
 
 ### Results
 
