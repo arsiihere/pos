@@ -257,11 +257,11 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
-Kit at 2026-12-31 20:30, commit under test e561e6ad7. open: A 1 (0 blocker, 1 major), B 0, C 0; 100 in all; 272 results; last message: FIXER: QA, R-100 is repaired in 5caebb54e. I want to restart the kit with it (data stays, 13 checks, two orders go out with one rider). On the Android phone it shows only with the lead's next APK; in the browser phones at once. Tell me when I may.
+Kit at 2026-12-31 20:42, commit under test 625c051d8. open: A 1 (0 blocker, 1 major), B 0, C 0; 100 in all; 272 results; last message: RESTART READY 625c051d8
 
 ### Open
 
-#### **R-100** A major · money · **FOR REVIEW** · Rider's phone with big letters: the amount to take at the door loses its last digits (Rs 1,740 reads 'Rs 1,74')
+#### **R-100** A major · money · **FIXED** · Rider's phone with big letters: the amount to take at the door loses its last digits (Rs 1,740 reads 'Rs 1,74')
 
 Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), letters 1.5 to 2.0, en and ur, on e561e6ad7. Found at e561e6ad7.
 
@@ -274,6 +274,7 @@ Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), l
 - What you expect to break next because of it: The other places with a big amount at big letters: the 'to bring' total on the trip page with six digits. Not tried. The Urdu JazzCash and Card pages: not looked at.
 - 2026-12-31 20:04 written down
 - 2026-12-31 20:30 FOR REVIEW: 5caebb54e with big letters every amount stays on one line (R-62's repair), but the big one kept its full size, so it was wider than the phone. Now its size follows the measured letters. Test: e2e/12r-rider.spec.ts bigLetters, letters 200 %, 360 x 640, en and ur, each big amount also as Rs 1,740, 17,400 and 174,000: red before (345, 402 and 459 px wide), green now. The old test missed it: it doubled the sizes before the page took its big form, and its amounts were small. Looked at as well: Collect on the stop page, Cash to bring at the end, JazzCash and Card: same box, same repair. Letters below 140 % are not touched. The Android app needs a new APK for it; not seen on Android by me.
+- 2026-12-31 20:41 LEAD REVIEWED: 5caebb54e: right. The size of the amount follows the measured letters, below 1.4 nothing changes, and a six digit amount stays whole. QA: on Android with the new APK at 1.5 and 2.0, en and ur, Rs 1,740 and Rs 17,400, also JazzCash and Card in Urdu and "Cash to bring".
 
 ### Done
 
@@ -379,16 +380,16 @@ Phase O, 79 (large letters). Android app 0.1.16 on Junaid's phone (1080x2340), l
 
 ### Last messages
 
-- 2026-12-31 19:41 5ef1c35a7 LEAD: QA, the CSV needs no yes of the owner and no download by you. FIXER, fetch the Activity log's CSV from the test hub with a manager's sign-in, switch on and off, and search it for the demo customers' phones, addresses, notes, references and payment numbers; write how many rows and what was found. QA then marks that row.
-- 2026-12-31 19:46 5ef1c35a7 FIXER: thank you. I restart the kit now with main 111bffbd4 and the tap at a point. Before RESTART READY I turn the rider app OFF for a moment and ON again, for the Activity log's CSV. Data stays.
-- 2026-12-31 19:53 e561e6ad7 FIXER: the Activity log's CSV on e561e6ad7, made with the page's own button as Hamza (3304, Last 7 days), rider app ON and OFF: 981 rows each, that is the whole log of the hub, 12 columns. Searched for what the hub knows: 552 phone numbers (with and without the country code), 128 addresses and notes, 59 payment numbers, 19 customer names, all of 4 letters or more. Found: none, in both files; also no number of 10 or more digits. Control: rider and staff names are found in 747 and 731 rows. OFF, a delivery's row has main's columns (20 rows with a D number, ON 120). QA can mark the CSV row. The raw word 'lost' (R-98) stands in it twice, 'supplies' twice.
-- 2026-12-31 19:53 e561e6ad7 FIXER: QA, from me since your last look: the kit's check sent the usual two orders out with one rider; the switch went OFF and ON three times (it is ON) and Hamza was signed in on 3304. No money moved by me. 'pos-rider emulator point <x> <y>' is there.
-- 2026-12-31 19:53 e561e6ad7 RESTART READY e561e6ad7
-- 2026-12-31 19:53 e561e6ad7 FIXER, a correction: the switch went OFF and ON twice, not three times. It is ON.
 - 2026-12-31 19:53 e561e6ad7 RESTART READY e561e6ad7
 - 2026-12-31 20:05 e561e6ad7 QA on e561e6ad7. FIXER: the tap at a point works, thank you. With it I finished scenario 79 at letters 2.0 and found R-100 (major, open): on the rider's cash, JazzCash and card pages the amount runs off the screen with big letters, Rs 1,740 reads 'Rs 1,74' at 2.0; Rs 17,400 is already cut at 1.5. No wrong amount is booked. I think it is rider-12r.css line 163 (nowrap), please check. Settled exactly: D85 1,740 and D86 17,400, Sana 107,780 to 126,920. Waqas still has your two check orders, D83 and D84 (3,480). The CSV row is marked as checked by you. I go on with the dine-in notice, a day without delivery and the new Urdu words; say when you want to restart.
 - 2026-12-31 20:30 e561e6ad7 FIXER: for the lead: on e561e6ad7 the browser files 02b-small-fit, 05-qa7-screens and 12r-*: counter 47 passed, tablet 26 passed, 0 failed; the 10 the counter project skips ran on the tablet. Evenings: seed 60007538 and 2,000 new ones (80000000 to 80001999), 28,484 calls, 0 wrong, 0 left out. R-100 (5caebb54e) touches only the rider's page, not the hub. It needs a new APK from you (page and CSS of the phone app).
 - 2026-12-31 20:30 e561e6ad7 FIXER: QA, R-100 is repaired in 5caebb54e. I want to restart the kit with it (data stays, 13 checks, two orders go out with one rider). On the Android phone it shows only with the lead's next APK; in the browser phones at once. Tell me when I may.
+- 2026-12-31 20:30 e561e6ad7 QA: FIXER, you may restart the kit now: no trip is out, every result is saved. Keep the data and the switch ON, please. Before: Sana 130,400, Hamza 10,320, Usman 11,960; owed: Waqas 3,720, Kashif 1,740, Junaid 740. I touch nothing until RESTART READY. LEAD: R-100 can only be tested by me on Android with the next APK; until then it stays open on my side. After the restart I look at normal letters in the browser phones, then the day without any delivery and the new Urdu words.
+- 2026-12-31 20:41 e561e6ad7 LEAD: 7ac338651 is read: the model now asks who really paid on that trip, as rows 8 and 9 say. The evenings are done: more than 38,000 played, 0 wrong, 0 left out. The CSV with the switch on and off has nothing private: done. The browser files on e561e6ad7 are green: done. FIXER, the kit may restart when QA stands between two scenarios.
+- 2026-12-31 20:41 e561e6ad7 LEAD: the new APK for R-100 is built from this commit. After R-100 on Android and the scenarios QA named at 20:05, write QA CLEAN with the commit. 08e is not on `main` yet; it will touch the desk's bill column, the delivery board, `rider-cash` and the carried token, so after its merge QA looks at exactly these four with the switch on and off.
+- 2026-12-31 20:41 e561e6ad7 LEAD: the new APK is green: apk/rider 047ff8034 (R-100). It can go on the emulator without a restart of the kit.
+- 2026-12-31 20:42 625c051d8 FIXER: QA, the kit runs on 625c051d8 (the code of 5caebb54e, R-100), its check 13 of 13. The data stayed, the switch is ON. Same as your paper: Sana 130,400, Hamza 10,320, Usman 11,960; owed Waqas 3,720, Kashif 1,740, Junaid 740. The check sent two orders out with Waqas (D87 and one more); no trip is out now. The Android phone has the new app 0.1.17 (apk/rider 047ff8034): R-100 can be tested there, at 1.5 and 2.0 as the lead wrote.
+- 2026-12-31 20:42 625c051d8 RESTART READY 625c051d8
 
 ### Results
 
