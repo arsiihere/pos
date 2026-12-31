@@ -132,6 +132,19 @@ describe("[12r SW-5] repairs main's spec asks for stay with the rider app off", 
   });
 });
 
+describe("[12r SW-5] a rider's short with the rider app off", () => {
+  it('[12 v1.8 D-1 (a), test 29; QA R-86; PAISA] the manager who answers gets the note she had to write; she herself does not', async () => {
+    const b = await delivered();
+    setRiderApp(false);
+    const r = ok(await d.settle([b.order_id], d.price(b.order_id, 'cash') - 5_000, { short_reason_code: 'other', short_reason_note: 'he lost a note' }));
+    const alert_id = (r.result as { pending: { alert_id: string } }).pending.alert_id;
+    type Row = { alert_id: string; note_now?: string };
+    const row = async (who: ReturnType<typeof d.counter>) => ((await d.h.query(who, 'requests-to-answer', {})).body.data as { requests: Row[] }).requests.find((x) => x.alert_id === alert_id);
+    expect(await row(d.h.who(MANAGER))).toMatchObject({ note_now: 'he lost a note' });
+    expect((await row(d.counter()))?.note_now).toBeUndefined();
+  });
+});
+
 describe("[12r SW-5, the lead's addition] RemoveServiceCharge asked before he left", () => {
   it('[12 v1.7 CH-5, QA R-55] the approval is refused while the delivery is out; the request stays open and nothing is written', async () => {
     const cfg = branchConfig()!;
