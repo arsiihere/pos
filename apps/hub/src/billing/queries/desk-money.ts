@@ -375,16 +375,28 @@ function cardParams(settings: BillingSettings, d: CardDay) {
 }
 
 /**
+ * ⚠️ 05 v1.0.117 CT-1 (rider QA R-85): card money came in (or was given back) after the slip total was typed, so the
+ * answer was about another total: ask again. Not when the typed total is right for the new one.
+ */
+const changedSinceTyped = (posThen: number, typedNet: number, posNow: number): boolean => posThen !== posNow && typedNet !== posNow;
+
+/**
  * ⚠️ 05 v1.0.80 QA19-31: the card methods the day close asks a typed total for — card money in this day session (a
  * non-zero POS total), none typed yet; a method with no card sales asks nothing (no Rs 0 total to save). 1 statement.
+ * ⚠️ 05 v1.0.117 CT-1: and a method whose POS total changed after its total was typed and no longer equals it.
  */
 export function cardMethodsToType(db: Database.Database, settings: BillingSettings, d: CardDay): Set<string> {
   const rows = db
-    .prepare(`SELECT 'pos' AS src, mode_id, pos_total_minor AS n FROM (${CARD_TOTALS})
-              UNION ALL SELECT 'set', mode_id, 0 FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)`)
-    .all(cardParams(settings, d)) as Array<{ src: 'pos' | 'set'; mode_id: string; n: number }>;
-  const typed = new Set(rows.filter((r) => r.src === 'set').map((r) => r.mode_id));
-  return new Set(rows.filter((r) => r.src === 'pos' && r.n !== 0 && !typed.has(r.mode_id)).map((r) => r.mode_id));
+    .prepare(`SELECT 'pos' AS src, mode_id, pos_total_minor AS n, NULL AS typed FROM (${CARD_TOTALS})
+              UNION ALL SELECT 'set', mode_id, pos_total_minor, pos_total_minor + difference_minor FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)`)
+    .all(cardParams(settings, d)) as Array<{ src: 'pos' | 'set'; mode_id: string; n: number; typed: number | null }>;
+  const pos = new Map(rows.filter((r) => r.src === 'pos').map((r) => [r.mode_id, r.n]));
+  const set = rows.filter((r) => r.src === 'set');
+  const answered = new Set(set.map((r) => r.mode_id));
+  return new Set([
+    ...[...pos].filter(([id, n]) => n !== 0 && !answered.has(id)).map(([id]) => id),
+    ...set.filter((r) => changedSinceTyped(r.n, r.typed!, pos.get(r.mode_id) ?? 0)).map((r) => r.mode_id),
+  ]);
 }
 
 /**
@@ -417,7 +429,8 @@ UNION ALL
 -- ⚠️ 05 v1.0.59 QA7-8 (R7-8): a typed total of THIS day session only (a second session on the date starts empty)
 -- ⚠️ 12 v1.6 R3-28 note: \`n\` = the slip's net (POS at record + difference; = typed_total_minor for every row written
 -- before), \`g\` = the sales line (the column), \`h\` = the refunds line (typed − POS − difference; 0 before)
-SELECT 'set', mode_id, NULL, NULL, pos_total_minor + difference_minor, NULL, NULL, NULL, typed_total_minor, typed_total_minor - pos_total_minor - difference_minor
+-- ⚠️ 05 v1.0.117 CT-1: \`f\` = the POS total it was typed against
+SELECT 'set', mode_id, NULL, NULL, pos_total_minor + difference_minor, NULL, NULL, pos_total_minor, typed_total_minor, typed_total_minor - pos_total_minor - difference_minor
   FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
 SELECT 'nrc', bp.payment_id, pv.charge, pv.by_staff_id, ${lossMinor('bp', 'pv')}, NULL, NULL, NULL, NULL, NULL
@@ -440,7 +453,7 @@ interface DeskDayRow {
   d: 'unverified' | 'flagged' | null;
   /** ⚠️ 05 v1.0.65 QA10-6: an earlier day's payment — its business date */
   e?: string | null;
-  /** ⚠️ 05 v1.0.68 QA11-8: that earlier day's DR number */
+  /** ⚠️ 05 v1.0.68 QA11-8: that earlier day's DR number; ⚠️ v1.0.117 CT-1: 'set' — the POS total at that time */
   f?: number | null;
   /** ⚠️ 12 v1.6 R3-28: 'pos' / 'set' — the sales line */
   g?: number | null;
@@ -493,6 +506,7 @@ function cardMethodLines(settings: BillingSettings, rows: readonly DeskDayRow[])
   const setRows = rows.filter((r) => r.src === 'set');
   const pos = new Map(posRows.map((r) => [r.a!, r.n]));
   const typed = new Map(setRows.map((r) => [r.a!, r.n]));
+  const posThen = new Map(setRows.map((r) => [r.a!, r.f ?? 0]));
   const posLines = new Map(posRows.map((r) => [r.a!, { sales: r.g ?? 0, refunds: r.h ?? 0 }]));
   const typedLines = new Map(setRows.map((r) => [r.a!, { sales: r.g ?? 0, refunds: r.h ?? 0 }]));
   return settings.payment_modes
@@ -516,6 +530,7 @@ function cardMethodLines(settings: BillingSettings, rows: readonly DeskDayRow[])
         pos_refunds_minor: pl.refunds,
         typed_sales_minor: tl === null ? null : tl.sales,
         typed_refunds_minor: tl === null ? null : tl.refunds,
+        ...(typed_total_minor !== null && changedSinceTyped(posThen.get(m.mode_id) ?? 0, typed_total_minor, pos_total_minor) ? { changed_since_typed: true as const } : {}),
       };
     });
 }
@@ -526,7 +541,7 @@ export const CardSettlementQuery = z.object({ business_date: BusinessDate.option
  * ⚠️ 05 v1.0.50 S1: a card-settlement read row — one card method's day (the Z's `card_methods` row); ⚠️ 12 v1.6 R3-28
  * note: + the slip's two lines (additive): POS sales / refunds (≥ 0) and the typed sales / refunds (null = Not entered).
  */
-export type CardSettlementRow = ReportCardMethod & { pos_sales_minor: number; pos_refunds_minor: number; typed_sales_minor: number | null; typed_refunds_minor: number | null };
+export type CardSettlementRow = ReportCardMethod & { pos_sales_minor: number; pos_refunds_minor: number; typed_sales_minor: number | null; typed_refunds_minor: number | null; /** ⚠️ 05 v1.0.117 CT-1: only when the total must be typed again */ changed_since_typed?: true };
 
 /** ⚠️ 05 v1.0.50 S1 `GET /queries/card-settlement`: per card method; `close-shift-for-others` (allowed). 1 statement (0 when refused). */
 export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): CardSettlementRow[] {

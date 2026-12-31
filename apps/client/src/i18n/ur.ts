@@ -4321,6 +4321,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_check.saving': 'محفوظ ہو رہا ہے…',
   'billing.report.kpi_none_required': 'ضرورت نہیں',
   'billing.card_check.match': 'مل گیا',
+  'billing.card_check.changed': 'سلپ کا ٹوٹل لکھنے کے بعد کارڈ کا ٹوٹل بدل گیا ہے۔ ٹوٹل دوبارہ لکھیں۔', // ⚠️ 05 v1.0.117 CT-1
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
