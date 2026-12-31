@@ -867,10 +867,14 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
   // 12r QA R-57: her own rider settle closed it: nobody else took it and no card charge is to be cancelled
-  const ownSettled = bill !== null && p.ownSettle != null && done === null && paidRow === null && bill.lines.some((l) => p.ownSettle!.order_ids.includes(l.order_id)) ? p.ownSettle : null;
+  // ⚠️ 12r QA R-92: it belongs to the bill that was open when she settled, once: the same bill opened later (reopened) is a bill like any other
+  const settledOn = useRef<{ settle: DeskScreenProps['ownSettle']; key: string | null }>({ settle: undefined, key: null });
+  if (settledOn.current.settle !== p.ownSettle) settledOn.current = { settle: p.ownSettle, key: selKey };
+  const ownSettled = bill !== null && p.ownSettle != null && settledOn.current.key !== null && settledOn.current.key === selKey && done === null && paidRow === null && bill.lines.some((l) => p.ownSettle!.order_ids.includes(l.order_id)) ? p.ownSettle : null;
   const ownDone = ownSettled?.state === 'done' ? ownSettled : null;
   useEffect(() => {
     if (ownDone === null) return;
+    settledOn.current.key = null;
     setBill(null);
     setSelKey(null);
     resetPay();

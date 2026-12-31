@@ -247,6 +247,35 @@ describe('[05 v1.0.50 S2 (6)] a paid or changed bill follows the hub live; Esc k
     expect($('.dk-row.is-sel')).toBeNull();
   });
 
+  it('[12r QA R-92] a bill of her last settle that is opened again later stays open: "Settled with" belongs to the moment of the settle', async () => {
+    const data = await desk({});
+    const show = async (ownSettle: DeskScreenProps['ownSettle']) => {
+      m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" ownSettle={ownSettle ?? null} />);
+      await flush(8);
+    };
+    const bill = await data.bill({ bill_id: T7 });
+    const mine = { name: 'Bilal', order_ids: [bill.ok ? bill.data.lines[0]!.order_id : ''] };
+    const isOpen = () => {
+      expect($('.dk-row.is-sel')).not.toBeNull();
+      expect(m.container.textContent).not.toContain('Settled with Bilal');
+      expect($$('.dk-method').length).toBeGreaterThan(0);
+    };
+    // no bill was open at the settle
+    await show({ ...mine, state: 'sent' });
+    await show({ ...mine, state: 'done' });
+    await open('T7');
+    isOpen();
+    // it was open and is let go, once
+    await show({ ...mine, state: 'sent' });
+    await show({ ...mine, state: 'done' });
+    expect(m.container.textContent).toContain('Settled with Bilal');
+    expect($('.dk-row.is-sel')).toBeNull();
+    clock += 10_000;
+    await act(async () => void (await new Promise((done) => setTimeout(done, 5_100)))); // its words go after 5 s
+    await open('T7');
+    isOpen();
+  }, 15_000);
+
   it('[12r QA R-57] a settle of other orders, or a refused one: another counter closed it, the red words stay', async () => {
     for (const ownSettle of [{ name: 'Bilal', order_ids: ['OTHER'], state: 'done' as const }, null]) {
       let live: (() => void) | null = null;
