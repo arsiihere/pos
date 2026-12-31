@@ -184,7 +184,7 @@ export type AlertView = z.infer<typeof AlertViewSchema>;
 
 // ------------------------------------------------------------------------------------------ command payloads
 
-/** ⚠️ 12r v0.9 (row K-2; 01d v1.3.50): what a kind's answer may carry — `rider_short`: loss or debt; `door_payment_return`: whose the cash was. */
+/** ⚠️ 12r v0.9 (row K-2; 01d v1.3.52): what a kind's answer may carry — `rider_short`: loss or debt; `door_payment_return`: whose the cash was. */
 export const DecisionValuesSchema = z.union([z.object({ book_as_owed: z.boolean() }).strict(), z.object({ cash_whose: z.enum(['customer', 'rider']) }).strict()]);
 export type DecisionValues = z.infer<typeof DecisionValuesSchema>;
 
@@ -199,7 +199,7 @@ export const AnswerRequestPayload = z
     // ⚠️ Changed by 12 v1.3 (row D-1 b; 01d v1.3.44, R29 additive): the manager's decision on a rider_short approve
     // (book the short as the rider's debt, or as a loss). Allowed only for rider_short, required on its approve:
     // checked by AnswerRequest against the kind (§6.2 (2)).
-    // ⚠️ Changed by 12r v0.9 (row K-2; 01d v1.3.50): each kind declares its own; `door_payment_return`: whose the cash was.
+    // ⚠️ Changed by 12r v0.9 (row K-2; 01d v1.3.52): each kind declares its own; `door_payment_return`: whose the cash was.
     decision_values: DecisionValuesSchema.optional(),
   })
   .superRefine((p, ctx) => {
@@ -322,7 +322,7 @@ export const MyRequestRow = z.object({
 export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(MyRequestRow) }) });
 
 /**
- * ⚠️ 12r v0.9 (row B-2; 01d v1.3.50): what the manager checks before he approves a return — the payment's number, the amount
+ * ⚠️ 12r v0.9 (row B-2; 01d v1.3.52): what the manager checks before he approves a return — the payment's number, the amount
  * the cashier saw, the phone's price, the picture, what the rider tapped; who gets how much. With `ask_whose` he answers whose
  * the cash was, and the two amounts say what each answer pays. A lifted charge or extra cash has no payment here (nulls).
  */
@@ -371,7 +371,7 @@ export const RequestToAnswerRow = AlertViewSchema.extend({
   money: RequestMoneyNow.optional(),
   /** ⚠️ 12 v1.6 D-1 (a): a rider_short's reason note, to an answerer only (D5-m8, D6-m3) */
   note_now: z.string().max(200).optional(),
-  /** ⚠️ 12r v0.9 (row B-2; 01d v1.3.50): a door payment's return, to an answerer only; read now, never stored on the alert */
+  /** ⚠️ 12r v0.9 (row B-2; 01d v1.3.52): a door payment's return, to an answerer only; read now, never stored on the alert */
   door_return: DoorReturnNow.optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });

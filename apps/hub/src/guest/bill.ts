@@ -1,4 +1,4 @@
-import type { BillSummary } from '@pos/domain';
+import { taxInsideRows, type BillSummary } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { StaffDirectory } from '../auth/staff-directory.js';
@@ -45,27 +45,16 @@ interface GuestSum {
 }
 
 type Row = GuestSum['rows'][number];
-/**
- * 05's rows as they are; with the tax inside the prices they add the tax and take it away again as "rounding". A guest
- * reads what adds up: dishes, the service charge with its tax, the real rounding; then the tax that is in them.
- */
-function rowsOf(s: BillSummary, included: { rounding_minor: number; unit: number } | null): Row[] {
-  const rows = s.rows.map((r): Row => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null, modes: r.kind === 'tax' ? r.method_names : [], included: r.kind === 'tax' && included !== null }));
-  if (included === null) return rows;
-  const adds = rows.filter((r) => r.kind === 'items' || r.kind === 'discount' || r.kind === 'service');
-  let rest = s.total_minor - adds.reduce((n, r) => n + r.minor, 0);
-  const service = adds.find((r) => r.kind === 'service');
-  if (service !== undefined) {
-    const rounding = Math.round(included.rounding_minor / included.unit) * included.unit;
-    service.minor += rest - rounding;
-    rest = rounding;
-  }
-  if (rest !== 0) adds.push({ kind: 'rounding', minor: rest, rate_bp: null, modes: [], included: false });
-  return [...adds, ...rows.filter((r) => r.kind === 'tax')];
+/** 05's rows as they are; with the tax inside the prices, 05's own reading of them (05 v1.0.113 TI-1) */
+function rowsOf(s: BillSummary, v: BillView, cls: 'cash' | 'digital'): Row[] {
+  const row = (included: boolean) => (r: BillSummary['rows'][number]): Row => ({ kind: r.kind, minor: r.minor, rate_bp: r.kind === 'tax' ? r.rate_bp : null, modes: r.kind === 'tax' ? r.method_names : [], included });
+  if (!v.prices_include_tax) return s.rows.map(row(false));
+  const { adds, inside } = taxInsideRows(s, v.splits, cls, v.currency.exponent);
+  return [...adds.map(row(false)), ...inside.map(row(true))];
 }
 
 const sumOf = (s: BillSummary, v: BillView, cls: 'cash' | 'digital'): GuestSum => ({
-  rows: rowsOf(s, v.prices_include_tax ? { rounding_minor: v.splits.reduce((n, x) => n + x.totals[x.state === 'closed' ? 'as_paid' : cls].rounding_minor, 0), unit: 10 ** v.currency.exponent } : null),
+  rows: rowsOf(s, v, cls),
   total_minor: s.total_minor,
   paid_minor: s.paid_minor,
   left_minor: s.left_minor,

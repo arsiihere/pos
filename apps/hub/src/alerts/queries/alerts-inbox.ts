@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import { placeOf, seenByMe } from '../catch-up.js';
+import { heardForOf, placeOf, seenByMe } from '../catch-up.js';
 import { kindOf, PERSONAL_NOTICE_KINDS } from '../kinds.js';
 import { deviceAllowed, mayAnswer, staffAllowed, valuesOf, type AlertRequestPart } from '../targets.js';
 import { moneyNow, SUPPLIER_MONEY_COLUMN } from './requests-to-answer.js';
@@ -59,6 +59,9 @@ const VIEWS_SQL = `
            WHERE r.alert_id = a.alert_id AND r.staff_id = @staff_id
              AND r.step = (SELECT MAX(r2.step) FROM alert_recipients r2 WHERE r2.alert_id = a.alert_id AND r2.staff_id = @staff_id)
          ) AS mine_json,
+         (SELECT f.for_staff_id FROM alert_recipients f
+          WHERE f.alert_id = a.alert_id AND f.staff_id = @staff_id AND f.for_staff_id IS NOT NULL
+          ORDER BY f.step DESC LIMIT 1) AS heard_for,
          (EXISTS (SELECT 1 FROM request_seen s WHERE s.alert_id = a.alert_id AND s.staff_id = @staff_id)
           OR EXISTS (SELECT 1 FROM alert_receipts k WHERE k.alert_id = a.alert_id AND k.staff_id = @staff_id AND k.kind = 'seen')) AS seen,
          ${SUPPLIER_MONEY_COLUMN}
@@ -82,6 +85,7 @@ interface ViewDbRow extends ViewRow {
   moved_to: string | null;
   to_device: 0 | 1;
   mine_json: string | null;
+  heard_for: string | null;
   seen: 0 | 1;
   /** ⚠️ 14 v0.3 P-24 (08e P7-28) */
   money_json: string | null;
@@ -163,7 +167,7 @@ function buildInbox(ctx: QueryCtx): z.infer<typeof AlertsInboxResponse> {
     const request = v.request_json === null ? null : (JSON.parse(v.request_json) as AlertRequestPart);
     const canAnswer = request !== null && mayAnswer(directory, request, v.requester_staff_id, staffId).ok;
     const fallback = request === null ? 'recipient' : canAnswer ? 'answerer' : 'informed';
-    const place = { escalation: kind.steps[step]?.escalation === true, ...placeOf(v.mine_json, fallback) };
+    const place = { escalation: kind.steps[step]?.escalation === true, ...placeOf(v.mine_json, fallback, heardForOf(kind, v)) };
     // 01d v1.3.7 §6 batch 3 / §6.7 (M-5): the viewer's own row read from a session on a device with a counter row of
     // the alert gets the card, so frame, catch-up and inbox agree
     const counter = v.to_device === 1 && counterRow(kind, v.values_json, ctx.device.device_id);

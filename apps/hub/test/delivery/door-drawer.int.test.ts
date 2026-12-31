@@ -1,4 +1,4 @@
-// 12r v0.10 §3.7a, §11.1, DP-11, DP-12b (05 v1.0.112 rows B-1 (e) – (g)): what a return does to the drawer, the shift's paper, the X and
+// 12r v0.10 §3.7a, §11.1, DP-11, DP-12b (05 v1.0.116 rows B-1 (e) – (g)): what a return does to the drawer, the shift's paper, the X and
 // Z and the day-close warning. §10.1 tests R8 (drawer, Z lines) and R9b (X / Z lines). The identity checked
 // everywhere: opening cash + every line = expected cash, with nothing left over as "Advances returned".
 import { buildReportDoc, buildShiftReportDoc, paperProblems, renderText, shiftCashLines, type Doc, type ReportDocInput } from '@pos/domain';

@@ -108,7 +108,7 @@ export interface AlertRequestDef<V, D> {
    */
   answer_elsewhere?: boolean;
   /**
-   * ⚠️ 12r v0.9 (row K-2; 01d v1.3.50): the `decision_values` an approve of this alert must carry, or null = it carries none
+   * ⚠️ 12r v0.9 (row K-2; 01d v1.3.52): the `decision_values` an approve of this alert must carry, or null = it carries none
    * (pure, from the alert's values). Absent = the kind has none.
    */
   decision_values?(values: V): z.ZodType<DecisionValues> | null;

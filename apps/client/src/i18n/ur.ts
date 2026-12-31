@@ -4019,7 +4019,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.rider.repaid': 'واجب رقم واپس ملی',
   'billing.report.rider.written_off': 'واجب معاف',
   'billing.report.rider.extra': 'زائد',
-  // ⚠️ 12r v0.10 (05 v1.0.112)
+  // ⚠️ 12r v0.10 (05 v1.0.116)
   'billing.report.rider.covered': 'واجب، واپسی سے ختم',
   'billing.report.rider.charged': 'نہیں آئی، ان پر ڈالی گئی',
   'billing.report.rider.lifted': 'اس کے ذمے سے ہٹایا',
@@ -4271,7 +4271,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.rider_short.name': 'رائیڈر کی کمی',
   'alert.rider_short.card': 'رائیڈر کی کمی · {identifier} · {amount}',
   'alert.rider_short.lock': 'رائیڈر کی کمی · {requester}',
-  // ⚠️ 12r v0.10 row K-1 (01d v1.3.50)
+  // ⚠️ 12r v0.10 row K-1 (01d v1.3.52)
   'alert.door_payment_return.name': 'دروازے کی ادائیگی واپس کریں',
   'alert.door_payment_return.card': 'دروازے کی ادائیگی کا نقد واپس کریں · {identifier}',
   'alert.door_payment_return.lock': 'دروازے کی ادائیگی کی واپسی · {requester}',
