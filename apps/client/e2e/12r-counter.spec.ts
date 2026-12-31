@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
-import { riderPhone } from '../../hub/test/helpers/rider-device';
+import { riderPhone, setRiderApp } from '../../hub/test/helpers/rider-device';
 import { AREAS, bag, d, riderAppFile, deliveryTab, drawer, ids, keyOf, PEOPLE, Person, placeDelivery, screen, trl, VIEWPORT, type DlDevice, type Lang } from './12-delivery-shared';
 
 // 12r v0.10 §3.6 RC-5, RC-8, RC-9 (12r-plan 1.10; frames RiderBag_1920, RiderNoBag_1920): what the counter does with the
@@ -51,6 +51,18 @@ async function openSettle(page: Page): Promise<void> {
 const settle = (page: Page) => page.locator(`[data-settle="${RIDER.staff_id}"]`);
 const go = (page: Page) => settle(page).locator('[data-settle-go]');
 const need = (page: Page, text: string) => expect(settle(page).locator('[data-settle-need]')).toHaveText(text);
+/** QA R-92: a bill of that settle, reopened by the manager: it opens from To pay at every tap, and stays */
+async function reopenAndTapTwice(request: APIRequestContext, page: Page, order_id: string, label: string): Promise<void> {
+  const bill_id = d.hub.deps.db.prepare('SELECT bill_id FROM bills WHERE table_key = ?').pluck().get(`delivery:${order_id}`) as string;
+  await ok(request, new Person('manager', d.managerKiosk).open(), 'ReopenBill', { bill_id, reason_code: 'wrong_payment_mode' });
+  const row = page.locator('.dk-row:not([data-rider-row])').filter({ hasText: label }).first();
+  for (const n of [1, 2]) {
+    await row.click();
+    await expect(page.locator('.dk-pay [data-payment]'), `tap ${n}`).toHaveCount(1);
+    await page.waitForTimeout(700); // it was let go again within a moment
+    await expect(page.locator('.dk-pay [data-payment]'), `tap ${n}, a moment later`).toHaveCount(1);
+  }
+}
 async function count(page: Page, rupees: string): Promise<void> {
   await settle(page).locator('[data-settle-typed-toggle]').click();
   await settle(page).locator('[data-settle-typed]').fill(rupees);
@@ -132,6 +144,8 @@ test('[RC-5, RC-8, RC-9] his phone marks one Came back: the bag is asked, it was
     await expect(page.locator('.dk-x-toast')).toContainText(trl('en', 'ds.settled_with', { name: RIDER.name }));
     await expect(page.locator('[data-paid-elsewhere]')).toHaveCount(0);
     await expect(page.locator('.dk-row.is-sel')).toHaveCount(0);
+    await page.locator('[data-settle-done]').getByRole('button').last().click();
+    await reopenAndTapTwice(request, page, b, t.labels[1]!);
   } finally {
     await context.close();
   }
@@ -252,6 +266,32 @@ test('[RC-9] the board: a Came back opened there is corrected on the same trip',
 });
 
 // ⚠️ 12r QA R-87 (rest of R-48): what his phone sends while the settle is open never moves the row she is about to tap
+test('[SW-3, SW-4; QA R-92] the app went off with a bag still waiting: the settle asks for it, the desk says nothing of an own settle, a reopened bill opens', async ({ browser, request }) => {
+  const t = await onTheRoad(request, 2);
+  const [a, b] = t.orders as [string, string];
+  await ok(request, t.rider, 'MarkDeliveryCameBack', { order_id: a, trip_id: t.trip_id, came_back_id: ids.next(), reason: 'refused' });
+  await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id: b, trip_id: t.trip_id, rider_said: 'cash' });
+  setRiderApp(false);
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    await page.evaluate(() => (window.location.hash = '#/bills'));
+    await page.locator('.dk-row:not([data-rider-row])').filter({ hasText: t.labels[1]!.replace(/^D/, '') }).first().click();
+    await openSettle(page);
+    await settle(page).locator(`[data-bag-row="${a}"] [data-bag="here"]`).click();
+    // an order of the test before may still be with him: he brings what the settle asks for
+    await count(page, /[\d,]+/.exec((await settle(page).locator('[data-settle-should]').innerText()).split('Rs')[1]!)![0].replace(',', ''));
+    await go(page).click();
+    await expect(page.locator('[data-settle-done]')).toBeVisible();
+    await expect(page.locator('.dk-x-toast')).toHaveCount(0);
+    await expect(page.locator('[data-own-settle]')).toHaveCount(0);
+    await page.locator('[data-settle-done]').getByRole('button').last().click();
+    await reopenAndTapTwice(request, page, b, t.labels[1]!);
+  } finally {
+    await context.close();
+    setRiderApp(true);
+  }
+});
+
 test('[R-87] his phone sends while she counts, or is about to: the note rows stay, and so does the order she tapped last', async ({ browser, request }) => {
   const t = await onTheRoad(request, 8);
   const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);

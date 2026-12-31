@@ -11,6 +11,7 @@ import { DeskRiders } from '../staff/orders/delivery/cash/DeskRiders';
 import type { OwnSettle } from '../staff/orders/delivery/cash/DoorSettle';
 import { DeskSuppliers } from '../suppliers/DeskSuppliers';
 import { ridersOnDesk } from '../staff/orders/delivery/cash/model';
+import { useRiderApp } from '../staff/orders/delivery/shared/rider-app';
 import { liveDesk } from './data/live';
 import { liveFlows } from './data/flows-live';
 import type { DeskData, PaymentModeRow } from './data/types';
@@ -155,6 +156,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
 
   // 12r QA R-57: the rider settle sent from this counter (the bill open behind it is not "paid elsewhere")
   const [ownSettle, setOwnSettle] = useState<OwnSettle | null>(null);
+  const riderApp = useRiderApp(); // ⚠️ 12r v0.12 SW-3 (QA R-92): off, the pane is `main`'s: no own settle
   const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
   const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
 
@@ -185,7 +187,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}
         // ⚠️ 12 v1.5 §8 desk Riders (task 11b): Q2 `rider-cash` — delivery on and settle-rider-cash
-        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders doorPayments onOwnSettle={setOwnSettle} />, ownSettle } : {})}
+        {...(ridersOnDesk(shell.config.snapshot(), (k) => shell.permissions.allowed(k)) ? { riders: <DeskRiders doorPayments onOwnSettle={setOwnSettle} />, ownSettle: riderApp ? ownSettle : null } : {})}
         // ⚠️ 14 v0.3 P-21: the bills to pay at the counter, for whoever may record petty cash (asking counts)
         {...(shell.permissions.allowed('record-petty-cash') || shell.permissions.requiresApproval('record-petty-cash') ? { suppliers: (seg) => <DeskSuppliers key={seg} part={seg} /> } : {})}
         // ⚠️ 12 v1.6 note D-15 (owner D-15): the bill column's "Delivery charge" row finds the charge line by this name
