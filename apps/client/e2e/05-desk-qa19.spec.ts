@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page, type Route, type TestInfo } from '@playwright/test';
 import { closeAll, hub, LANGS, pairAs, t1RunsHere, type Lang } from './t1-support';
+import { untilSignInLanded } from './helpers/dine-ui';
 
 // ⚠️ 05 v1.0.80 QA19-2 BLOCKER: the manager's phone — Close the day and Closed days › DR — scroll to their end by TOUCH
 // (and by the wheel), never by a focus jump. The shell is a fixed 100dvh box with overflow hidden ("only the list regions
@@ -79,9 +80,11 @@ async function managerSignIn(page: Page, lang: Lang): Promise<void> {
     if (!(await pad.isVisible())) await page.locator('.who__t, [class*="who"] button, button').filter({ hasText: /Manager|مینیجر/ }).first().click({ timeout: 1_000 });
     await expect(pad).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
+  const landed = untilSignInLanded(page); // a hash set before the sign-in's own landing is undone by it
   for (const digit of '0123') await pad.locator('.btn', { hasText: new RegExp(`^${digit}$`) }).click();
   await pad.locator('.btn--primary').click();
   await expect(pad).toHaveCount(0);
+  await landed;
 }
 
 /** a scroll by touch: a finger drag (CDP touch events; headless Chromium ignores a synthesized scroll gesture) */

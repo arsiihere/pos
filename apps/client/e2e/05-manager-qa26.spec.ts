@@ -12,7 +12,7 @@ import { answerDialog, dineIn, imranPhone, openCard, Person, PHONE, WIDE } from 
 //   neither card nor an Open, and her "Your requests waiting" reads "waiting for Imran"; the sheet says "Asked by Owais".
 // - QA26-9: a return of one share of an equal split: Imran's Approve / Reject dialog reads "½ of 1 × Chicken Karahi — Half".
 // Fail first: each test fails on dfc07568 at its QA26 assertion.
-// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; QA26-9 Family 2).
+// Add a step: a new test at the end, on its own table (QA26-3 seats T1–T14; QA26-5 Family 1; QA26-9 Family 2; P9-61 a hub of its own).
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(300_000);
@@ -303,25 +303,31 @@ test('[QA P9-52] a phone (390): the "Not received" sheet of To verify stands ins
 });
 
 test('[QA P9-61] Cancel this table\'s order takes off BOTH of a dish with count 2 (the hub keeps two lines of one unit)', async ({ browser, request }) => {
-  const imran = await new Person(g, 'imran', g.imranPhone).signIn(request);
-  const opened = await imran.ok<{ seating_id: string }>(request, 'OpenTable', { table_id: tableId('T14'), party_size: 2 });
-  const order_id = `QA26-C-${process.pid}`;
-  await imran.ok(request, 'SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableId('T14'), seating_id: opened.seating_id, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Paye'), quantity: 2 }] });
-  const s = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: { width: 1280, height: 800 } });
+  // every table of the file's hub is taken by the tests above: a hub of its own
+  const own = await bootGoldenHub();
   try {
-    await ui.signInLanded(s.page, PEOPLE.imran.name, PEOPLE.imran.pin);
-    await ui.openTable(s.page, 'T14', 'GF_1');
-    await s.page.locator('.dn-slots .dn-slot').last().click();
-    await s.page.locator('[data-more="cancel"]').click();
-    const sheet = s.page.locator('.dlg--all');
-    await expect(sheet.locator('.vrow')).toHaveCount(2);
-    await sheet.getByRole('button', { name: 'Customer changed mind' }).click();
-    await sheet.locator('.acts .btn').last().click();
-    await expect(sheet).toHaveCount(0);
-    const again = await new Person(g, 'imran', g.imranPhone).signIn(request);
-    const view = await again.query<{ lines: Array<{ live_units: number }> }>(request, `order-view?order_id=${order_id}`);
-    expect(view.lines.map((l) => l.live_units), 'nothing of the order is left, to cook or to pay').toEqual([0, 0]);
+    const imran = await new Person(own, 'imran', own.imranPhone).signIn(request);
+    const opened = await imran.ok<{ seating_id: string }>(request, 'OpenTable', { table_id: tableId('T1'), party_size: 2 });
+    const order_id = `QA26-C-${process.pid}`;
+    await imran.ok(request, 'SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableId('T1'), seating_id: opened.seating_id, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Paye'), quantity: 2 }] });
+    const s = await ui.screenOn(browser, own.baseURL, own.imranPhone, { viewport: { width: 1280, height: 800 } });
+    try {
+      await ui.signInLanded(s.page, PEOPLE.imran.name, PEOPLE.imran.pin);
+      await ui.openTable(s.page, 'T1', 'GF_0');
+      await s.page.locator('.dn-slots .dn-slot').last().click();
+      await s.page.locator('[data-more="cancel"]').click();
+      const sheet = s.page.locator('.dlg--all');
+      await expect(sheet.locator('.vrow')).toHaveCount(2);
+      await sheet.getByRole('button', { name: 'Customer changed mind' }).click();
+      await sheet.locator('.acts .btn').last().click();
+      await expect(sheet).toHaveCount(0);
+      const again = await new Person(own, 'imran', own.imranPhone).signIn(request);
+      const view = await again.query<{ lines: Array<{ live_units: number }> }>(request, `order-view?order_id=${order_id}`);
+      expect(view.lines.map((l) => l.live_units), 'nothing of the order is left, to cook or to pay').toEqual([0, 0]);
+    } finally {
+      await s.context.close();
+    }
   } finally {
-    await s.context.close();
+    await own.close();
   }
 });
