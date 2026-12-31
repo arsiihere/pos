@@ -168,9 +168,12 @@ export function paidElsewhere(d: { by_staff_name?: unknown; at?: unknown }, utcO
 
 /** ⚠️ 05 v1.0.108 PC-7: the bill was closed at another counter with money this person took ("Sana took it, Imran closed
  *  it"): never "cancel that charge" — the money is on the bill. No own money on it: the paid-elsewhere words */
-export function closedElsewhere(bill: DeskBill, me: string | null, utcOffsetMs: number): string | null {
+export function closedElsewhere(bill: DeskBill, person: { staff_id: string; name: string } | null, utcOffsetMs: number): string | null {
+  const me = person?.staff_id ?? null;
   const own = me === null ? 0 : bill.splits.flatMap((s) => s.payments).reduce((sum, x) => (x.taken_by_staff_id !== me ? sum : sum + (x.direction === 'out' ? -x.amount_minor : x.amount_minor)), 0);
   const by = bill.closed_by;
+  // ⚠️ 05 v1.0.114 BD-5 (08e QA P9-75): closed by this same person (a rider settled here): nobody else's close to explain
+  if (person !== null && by?.by_staff_name === person.name) return null;
   if (own <= 0 || typeof by?.by_staff_name !== 'string' || typeof by.at !== 'number') return paidElsewhere(by ?? {}, utcOffsetMs);
   return fill(t('billing.desk.closed_elsewhere_own'), { name: by.by_staff_name, time: clockText(by.at, utcOffsetMs), amount: money(own) });
 }
@@ -912,7 +915,7 @@ export function DeskScreen(p: DeskScreenProps) {
   reqWaitRef.current = reqWait;
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
-  const paidText = paidHere ? (closedElsewhere(bill, p.flows?.me()?.staff_id ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
+  const paidText = paidHere ? (closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
   const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split' || flow?.kind === 'buyer');
   // QA5-6: this counter still holds the bill between the people of a split (no method picked yet)
   const holdingNow = paying || (bill !== null && splitHold !== null && splitHold === bill.bill_id && bill.state !== 'closed' && done === null && paidRow === null && !frozen);
@@ -2020,7 +2023,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const split = openSplit(bill);
     if (split === null || bill.state === 'closed') {
       // ⚠️ 05 v1.0.50 S2 (6): "Sana paid this at 10:14 PM. If you charged a card, cancel that charge now."
-      const said = closedElsewhere(bill, p.flows?.me()?.staff_id ?? null, p.utcOffsetMs);
+      const said = closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs);
       setErr(said ?? t('errors.BILL_NOT_OPEN'));
       setBlockPaid(true);
       return;

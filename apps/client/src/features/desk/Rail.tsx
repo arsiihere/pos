@@ -394,7 +394,8 @@ export function Rail(p: RailProps) {
         {p.search !== null && p.mode !== 'error' && p.suppliers?.(p.seg)}
       </div>
       {p.mine}
-      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
+      {/* ⚠️ 05 v1.0.114 BD-6 (08e QA P9-80): from Rs 100,000 on the figures are set smaller, so no digit is cut */}
+      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}${Math.max(p.takings.card_minor ?? 0, p.takings.wallet_minor ?? 0, p.takings.due_minor ?? 0) >= 10_000_000 ? ' dk-take--big' : ''}`}>
         <div>
           <small>{dt('desk.take.card')}</small>
           {p.takings.card_minor === null ? <span className="money">—</span> : <Money m={p.takings.card_minor} />}

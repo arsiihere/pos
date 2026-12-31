@@ -7,7 +7,9 @@ import { carriedTag } from '../../../../../i18n/token-label';
 import { timeText } from '../../../../alerts/labels';
 import { onRequestClosed } from '../../../../alerts/request-closes';
 import { CloseX, Dialog } from '../../../../alerts/ui';
-import { activeModes } from '../../../../billing/BillScreen';
+import { activeModes, buyerIssue } from '../../../../billing/BillScreen';
+import { BuyerSheet, type BuyerIssue } from '../../../../billing/BillSheets';
+import type { BillView } from '../../../../billing/contracts';
 import { minorOf } from '../../../../desk/format';
 import { NoteGrid, useNoteCount } from '../../../../desk/note-count';
 // ⚠️ 12 v1.6 pre-pilot 4: the settle sheet's own width and note-count columns
@@ -47,13 +49,13 @@ const NEED_KEY: Record<Exclude<SettleReady, 'ok'>, MessageKey> = {
 // ⚠️ 05 v1.0.103 FB-13 (1): `final` = the wait / approve is the Final bill request (sent back as approval_alert_id)
 type Phase = { k: 'count' } | { k: 'waiting'; alert_id: string; waiting_for: string[]; final?: true } | { k: 'approved'; alert_id: string; final?: true } | { k: 'done'; given_minor: number; orders: number; short_minor: number; owed: boolean };
 
-function errText(e: HubError, r: RiderCash): string {
+function errText(e: HubError, r: RiderCash, threshold: string): string {
   if (e.kind !== 'api') return t('errors.UNKNOWN');
   if (e.code === 'DELIVERY_NOT_SETTLEABLE') {
     const d = e.details as { order_id?: string; blocker?: string } | undefined;
     const label = r.deliveries.find((x) => x.order_id === d?.order_id)?.token_label;
     const token = label !== undefined ? carriedTag(label) : (d?.order_id ?? ''); // ⚠️ 12 v1.6 D-28 (R3-15)
-    return fill(t('ds.not_settleable'), { token, why: d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)) });
+    return fill(t('ds.not_settleable'), { token, why: fill(d?.blocker !== undefined ? t(errorKey(d.blocker)) : t(errorKey(e.code)), { threshold }) });
   }
   return t(errorKey(e.code));
 }
@@ -88,6 +90,65 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const finalNow = pickFinal(finals, finalPick);
   const finalPermit = useRef<string | null>(null); // ⚠️ 05 v1.0.103 FB-13 (1)
 
+  // ⚠️ 05 v1.0.114 BD-5 (08e QA P9-75): the deliveries whose bill needs the buyer's details (Q2's blocker, or a refusal), as
+  // the desk asks (BD-1): Settle opens the form first, one delivery after the other; the details live in memory only (B19)
+  const [needs, setNeeds] = useState<readonly string[]>(() => r.deliveries.filter((d) => !d.paid && d.blocker === 'BUYER_ID_REQUIRED').map((d) => d.order_id));
+  const [skipped, setSkipped] = useState<readonly string[]>([]);
+  const [threshold, setThreshold] = useState<number | null>(null);
+  const [form, setForm] = useState<{ order_id: string; bill: BillView; error: BuyerIssue | null; chain: boolean } | null>(null);
+  const bills = useMemo(() => billingApi(shell.api), [shell.api]);
+  const readBill = async (order_id: string): Promise<BillView | null> => {
+    const res = await bills.bill({ order_id }).catch(() => null);
+    if (res === null || !res.ok || (res.data as Partial<BillView>).buyer === undefined) return null;
+    if (res.data.buyer.threshold_minor !== null) setThreshold(res.data.buyer.threshold_minor);
+    return res.data;
+  };
+  const firstNeed = needs[0];
+  useEffect(() => {
+    if (firstNeed !== undefined && threshold === null) void readBill(firstNeed); // one read: the amount is the branch's
+  }, [firstNeed]);
+  const answered = (order_id: string) => taps.buyers[order_id] !== undefined || skipped.includes(order_id);
+  /** the form of `queue`'s first delivery that still needs one (a bill that needs none any more is passed over) */
+  const askBuyer = async (queue: readonly string[], chain: boolean, error: BuyerIssue | null = null): Promise<void> => {
+    for (const order_id of queue) {
+      const bill = await readBill(order_id);
+      if (bill === null) return setErr(t('errors.UNKNOWN'));
+      if (bill.buyer.required && !bill.buyer.waived) return setForm({ order_id, bill, error, chain });
+      if (bill.buyer.waived) setSkipped((x) => (x.includes(order_id) ? x : [...x, order_id]));
+      else setNeeds((x) => x.filter((id) => id !== order_id));
+    }
+    setForm(null);
+  };
+  const formAfter = (order_id: string) => {
+    setErr(null);
+    const rest = form?.chain === true ? needs.filter((id) => id !== order_id && !answered(id)) : [];
+    setForm(null);
+    if (rest.length > 0) void askBuyer(rest, true);
+  };
+  // a manager's yes to Skip reaches the open form: the bill read again at the request's close, a reconnect and every 15 s
+  const formOf = form?.order_id ?? null;
+  useEffect(() => {
+    if (formOf === null) return;
+    let on = true;
+    const read = async () => {
+      const bill = await readBill(formOf);
+      if (!on || bill === null) return;
+      if (bill.buyer.waived) setSkipped((x) => (x.includes(formOf) ? x : [...x, formOf]));
+      setForm((f) => (f === null || f.order_id !== formOf ? f : { ...f, bill }));
+    };
+    const timer = setInterval(() => void read(), PERMIT_POLL_MS);
+    const off = shell.live.subscribe((msg) => {
+      if (msg.kind === 'reconnect') void read();
+    });
+    const offClosed = onRequestClosed(() => void read());
+    return () => {
+      on = false;
+      clearInterval(timer);
+      off();
+      offClosed();
+    };
+  }, [formOf, bills, shell.live]);
+
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note });
@@ -97,6 +158,13 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   const send = async (approval?: string) => {
     if (busy || cash === null || ready !== 'ok') return;
     if (finalNow === null && finals[0]?.fiscalize !== undefined) return setErr(finals[0].disabled_reason); // 05-Q4
+    const open = needs.filter((id) => !answered(id));
+    if (open.length > 0) {
+      setBusy(true);
+      setErr(null);
+      await askBuyer(open, true);
+      return setBusy(false);
+    }
     setBusy(true);
     setErr(null);
     // ⚠️ 05 v1.0.103 FB-13 (1): an approved Final bill request is this settle's permit (kept for a short asked after it)
@@ -109,11 +177,32 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       .command<{ settlement_id?: string; short_minor?: number; receivable_id?: string; pending?: { alert_id: string } }>('SettleRider', { ...body, ...fiscalizeField(finalNow), ...permit })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!res.ok) return setErr(errText(res.error as HubError, r));
+    if (!res.ok) {
+      const e = res.error as HubError;
+      const issue = buyerIssue(e);
+      const d = e.kind === 'api' && e.code === 'DELIVERY_NOT_SETTLEABLE' ? (e.details as { order_id?: string; blocker?: string }) : null;
+      let limit = threshold;
+      if (d?.blocker === 'BUYER_ID_REQUIRED' && d.order_id !== undefined) {
+        // the bill went above the amount after this sheet was read
+        const order_id = d.order_id;
+        const bill = await readBill(order_id);
+        limit = bill?.buyer.threshold_minor ?? limit;
+        setNeeds((x) => (x.includes(order_id) ? x : [...x, order_id]));
+        setSkipped((x) => x.filter((id) => id !== order_id));
+        if (bill !== null) setForm({ order_id, bill, error: null, chain: true });
+      } else if (issue !== null) {
+        // the hub names no delivery: every typed one is asked again
+        const typedFor = needs.filter((id) => taps.buyers[id] !== undefined);
+        setTaps((x) => ({ ...x, buyers: Object.fromEntries(Object.entries(x.buyers).filter(([id]) => !typedFor.includes(id))) }));
+        if (typedFor.length > 0) void askBuyer(typedFor, true, issue);
+      }
+      return setErr(errText(e, r, limit === null ? '' : money(limit)));
+    }
     if (res.data.pending !== undefined) {
       const final = asksFinalPermit(finalChoice, 'delivery', finalNow, finalPermit.current !== null);
       return setPhase({ k: 'waiting', alert_id: res.data.pending.alert_id, waiting_for: [], ...(final ? { final: true as const } : {}) });
     }
+    setTaps((x) => ({ ...x, buyers: {} })); // B19: sent, never kept
     setPhase({ k: 'done', given_minor: given, orders: r.deliveries.length, short_minor: res.data.short_minor ?? 0, owed: res.data.receivable_id !== undefined });
     p.onChanged();
   };
@@ -210,6 +299,28 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
       </Dialog>
     );
 
+  // the form stands in the sheet's place; what was counted and tapped stays
+  if (form !== null)
+    return (
+      <BuyerSheet
+        key={form.order_id}
+        bill={form.bill}
+        orderId={form.order_id}
+        error={form.error}
+        onUse={(b) => {
+          buyer(form.order_id, { name: b.name, type: b.tax_id.type, value: b.tax_id.value });
+          formAfter(form.order_id);
+        }}
+        onWaived={(o) => {
+          if (o === 'pending' || o === 'withdrawn') return;
+          if (o === 'waived') setSkipped((x) => (x.includes(form.order_id) ? x : [...x, form.order_id]));
+          else setNeeds((x) => x.filter((id) => id !== form.order_id));
+          formAfter(form.order_id);
+        }}
+        onClose={() => (form.bill.buyer.waived ? formAfter(form.order_id) : setForm(null))}
+      />
+    );
+
   return (
     <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
       <div data-settle={r.staff_id}>
@@ -233,6 +344,16 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                 <span className="dk-row__m">
                   <b>{d.area_name}</b>
                   <small>{d.state === 'out' ? t('ds.marked_out') : paidAt !== undefined ? fill(t('ds.paid_by'), { mode: modeName(paidAt.mode_id) }) : t('ds.delivered')}</small>
+                  {needs.includes(d.order_id) && (
+                    <span className={`tk-banner ${skipped.includes(d.order_id) ? 'tk-banner--info' : b !== undefined ? 'tk-banner--ok' : 'tk-banner--warn'} dl-settle-buyer`} data-settle-buyer={skipped.includes(d.order_id) ? 'waived' : b !== undefined ? 'added' : 'needed'}>
+                      <span className="grow">{skipped.includes(d.order_id) ? t('billing.buyer.waived') : b !== undefined ? t('billing.buyer.added') : fill(t('billing.buyer.needed'), { threshold: threshold === null ? '' : money(threshold) })}</span>
+                      {phase.k !== 'waiting' && !skipped.includes(d.order_id) && (
+                        <button type="button" className="tk-btn" onClick={() => (buyer(d.order_id, null), void askBuyer([d.order_id], false))}>
+                          {t(b !== undefined ? 'billing.buyer.change' : 'billing.buyer.add')}
+                        </button>
+                      )}
+                    </span>
+                  )}
                   {fix === d.order_id && counting && (
                     <span className="dk-fix">
                       {!d.paid && dm.length > 0 && (
@@ -250,14 +371,18 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
                           <input dir="ltr" maxLength={40} data-settle-door-ref="" value={paidAt.reference} onChange={(e) => door(d.order_id, { reference: e.currentTarget.value })} />
                         </span>
                       )}
-                      <span className="tk-field">
-                        <label>{t('ds.buyer_name')}</label>
-                        <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />
-                      </span>
-                      <span className="tk-field">
-                        <label>{t('ds.buyer_id')}</label>
-                        <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
-                      </span>
+                      {!needs.includes(d.order_id) && (
+                        <>
+                          <span className="tk-field">
+                            <label>{t('ds.buyer_name')}</label>
+                            <input dir="auto" maxLength={60} data-settle-buyer-name="" value={b?.name ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.value ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { name: e.currentTarget.value }))} />
+                          </span>
+                          <span className="tk-field">
+                            <label>{t('ds.buyer_id')}</label>
+                            <input dir="ltr" maxLength={40} data-settle-buyer-id="" value={b?.value ?? ''} onChange={(e) => (e.currentTarget.value === '' && (b?.name ?? '') === '' ? buyer(d.order_id, null) : buyer(d.order_id, { value: e.currentTarget.value }))} />
+                          </span>
+                        </>
+                      )}
                     </span>
                   )}
                 </span>
