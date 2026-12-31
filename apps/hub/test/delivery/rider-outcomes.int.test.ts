@@ -462,6 +462,20 @@ describe('[12r R-11] the activity log names the order and the rider', () => {
     for (const r of rows) expect(`${r.bill_identifier} ${r.advance_staff_name}`).not.toMatch(/House 5|0300|Ahmed/);
   });
 
+  it('[12r v0.12 SW-3] with the rider app off the older rows are main\'s (no order, no rider); a settle still names its rider', async () => {
+    const [a, b] = [await out(), await out()];
+    ok(await cameBack(dispatcher(), b.order_id, b.trip_id));
+    ok(await delivered(dispatcher(), a.order_id, a.trip_id));
+    ok(await h.call(dispatcher(), 'OpenShift', { float_minor: 0, as_drawer: true }));
+    ok(await settle([a.order_id]));
+    setRiderApp(false);
+    const rows = await log();
+    const of = (action: string) => rows.find((r) => r.action === action);
+    expect(of('delivery_came_back')).toMatchObject({ bill_identifier: null, advance_staff_name: null });
+    expect(of('rider_marked_in')).toMatchObject({ bill_identifier: null, advance_staff_name: null });
+    expect(of('rider_settled')).toMatchObject({ advance_staff_name: 'S_D_RIDER' });
+  });
+
   // ⚠️ 12r QA R-14 (04 v1.0.19 row U-3): the time in the event's payload, beside the arrival
   it('[R-14] Came back, marked Delivered and corrected carry the time of the event as happened_at', async () => {
     const [a, b] = [await out(), await out()];

@@ -38,11 +38,12 @@ const rowTexts = (mm: Mounted) => [...mm.container.querySelectorAll('.au__body .
 
 describe('[04 §8; VU2a] audit log screen', () => {
   // ⚠️ 12r QA R-14 (04 v1.0.19 row U-3)
-  it('[R-14] a tap made without signal: the arrival, and "tapped 9:25 PM" beside it', async () => {
+  it.each([true, false])('[R-14; 12r v0.12 SW-3] a tap made without signal: the arrival, and "tapped 9:25 PM" beside it only with the rider app on (%s)', async (app) => {
     const e = entry({ action: 'delivery_came_back', detail_json: JSON.stringify({ happened_at: at(21, 25) }) });
-    const mm = render(fakeApi({ first: { entries: [e, entry({ seq: 2 })], next_cursor: null } }).api);
+    const { api } = fakeApi({ first: { entries: [e, entry({ seq: 2 })], next_cursor: null } });
+    const mm = render(api, { ...shellFor(undefined, undefined, api), config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: app } }) } } as never);
     await flush();
-    expect([...mm.container.querySelectorAll('.aur .t')].map((x) => x.textContent).filter((x) => x !== '' && /\d/.test(x!))).toEqual(['9:32 PMtapped 9:25 PM', '9:32 PM']);
+    expect([...mm.container.querySelectorAll('.aur .t')].map((x) => x.textContent).filter((x) => x !== '' && /\d/.test(x!))).toEqual([app ? '9:32 PMtapped 9:25 PM' : '9:32 PM', '9:32 PM']);
   });
 
   it('[04 #60] opens on today, whole day on the hub clock: from = hub midnight, to = the next ([from, to)); no staff, no action', async () => {

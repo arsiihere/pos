@@ -8,6 +8,7 @@ import { hubBilling } from '../billing/defaults.js';
 import type { BillOrderType } from '../billing/commands/ensure-bill.js';
 import { deskIdentifier } from '../billing/queries/open-bills.js';
 import { requestNoteKey } from '../billing/queries/request-note.js';
+import { riderAppOn } from '../delivery/rider-app.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -140,16 +141,18 @@ const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.c
   FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 // ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
-// ⚠️ 04 v1.0.18 (row U-2): + every delivery row whose subject is an order
-const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set([
-  'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed',
-  'delivery_marked_by_desk', 'delivery_came_back', 'delivery_came_back_corrected', 'delivery_bag_checked', 'delivery_address_changed',
-  'delivery_charge_set', 'delivery_pay_plan_changed', 'rider_slip_reprinted',
-  'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
+const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed']);
+// ⚠️ 12r (04 v1.0.18, row U-2): the rider app's own rows always name their order and their rider, a settle its rider; the
+// older delivery rows do so only with the rider app on (12r v0.12 SW-3): off, the log is `main`'s
+const DOOR_ORDER_ACTIONS: ReadonlySet<string> = new Set([
+  'delivery_came_back_corrected', 'delivery_bag_checked', 'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
 ]);
-/** ⚠️ 04 v1.0.18 (row U-2): the rows about a rider name him in `advance_staff_name`: the subject, or a short's `rider_staff_id` */
-const RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_settled', 'rider_marked_in', 'rider_marked_out', 'rider_short_repaid', 'rider_short_written_off',
-  'door_payment_returned', 'door_payment_charged_to_rider', 'door_payment_charge_lifted']); // ⚠️ 12r v0.12 DP-12 (QA R-35)
+const APP_ORDER_ACTIONS: ReadonlySet<string> = new Set(['delivery_marked_by_desk', 'delivery_came_back', 'delivery_address_changed', 'delivery_charge_set', 'delivery_pay_plan_changed', 'rider_slip_reprinted']);
+/** the rows about a rider name him in `advance_staff_name`: the subject, or a short's `rider_staff_id` */
+const DOOR_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_settled', 'door_payment_returned', 'door_payment_charged_to_rider', 'door_payment_charge_lifted']); // DP-12 (QA R-35)
+const APP_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_marked_in', 'rider_marked_out', 'rider_short_repaid', 'rider_short_written_off']);
+const namesOrder = (action: string): boolean => ORDER_ID_ACTIONS.has(action) || DOOR_ORDER_ACTIONS.has(action) || (APP_ORDER_ACTIONS.has(action) && riderAppOn());
+const namesRider = (action: string): boolean => DOOR_RIDER_ACTIONS.has(action) || (APP_RIDER_ACTIONS.has(action) && riderAppOn());
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 // ⚠️ 05 v1.0.88 QA23-8: the asked rows' alerts (kind and values: which note belongs to the ask)
 const ASKED_VALUES = `SELECT a.alert_id, a.kind, a.values_json FROM json_each(@ids) j JOIN alerts a ON a.alert_id = j.value`;
@@ -313,7 +316,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   };
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row names its recipient (the directory in memory, 0 statements)
   const advanceOf = (row: Row): string | null => {
-    if (row.action !== 'petty_cash' && !RIDER_ACTIONS.has(row.action)) return null;
+    if (row.action !== 'petty_cash' && !namesRider(row.action)) return null;
     const detail = JSON.parse(row.detail_json) as { advance_staff_id?: unknown; rider_staff_id?: unknown };
     const id = row.action === 'petty_cash' ? detail.advance_staff_id : row.subject_type === 'staff' ? row.subject_id : detail.rider_staff_id;
     return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
@@ -428,7 +431,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   };
   const today = ctx.state.business_day?.business_date ?? null;
   // ⚠️ 05 v1.0.84 QA22-11: the page's unpaid hand-over orders — their identifier (1 statement when the page has one)
-  const orderIdOf = (row: Row): string | null => (ORDER_ID_ACTIONS.has(row.action) && row.subject_type === 'order' ? row.subject_id : null);
+  const orderIdOf = (row: Row): string | null => (namesOrder(row.action) && row.subject_type === 'order' ? row.subject_id : null);
   const orderIds = [...new Set(page.map(orderIdOf).filter((x): x is string => x !== null))];
   type OrderFacts = { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string };
   const orderFacts = orderIds.length === 0 ? new Map<string, OrderFacts>() : new Map((ctx.db.prepare(ORDER_FACTS).all({ ids: JSON.stringify(orderIds) }) as OrderFacts[]).map((o) => [o.order_id, o]));

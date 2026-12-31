@@ -621,7 +621,7 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
 
 /** ⚠️ 04 v1.0.19 (row U-3, 12r QA R-14): the arrival, and the tap when it is a minute or more older */
 function Time({ e, detail, off }: { e: AuditEntryView; detail: Record<string, unknown>; off: number }) {
-  const tapped = tappedAt(e, detail);
+  const tapped = useRiderApp() ? tappedAt(e, detail) : null; // ⚠️ 12r v0.12 SW-3
   return (
     <span className="t">
       {timeText(e.recorded_at, off)}

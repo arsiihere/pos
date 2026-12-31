@@ -46,7 +46,7 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number, r
   for (const e of entries) {
     const d = detailOf(e);
     const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : riderApp && isDeliveryRow(e.action) ? (e.advance_staff_name ?? null) : null;
-    const tapped = tappedAt(e, d);
+    const tapped = riderApp ? tappedAt(e, d) : null;
     const units = typeof d['units'] === 'number' ? d['units'] : null;
     const method = methodOf(e, d);
     const who = actorName(e) ?? (e.actor_staff_id === null ? null : shortId(e.actor_staff_id));
