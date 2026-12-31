@@ -178,8 +178,30 @@ async function hub() {
   console.log(`demo data ready: ${DISH.name} = Rs 1,740 in cash, Rs 1,575 by JazzCash, Easypaisa or card`);
 }
 
+/** `kit.sh rider-app on|off`: the owner's switch (12r v0.12 SW-1), stored as the owner app stores it; then it waits until the hub has it. */
+async function riderApp(want) {
+  if (want !== 'on' && want !== 'off') throw new Error('say on or off');
+  const { branch_id } = kitState();
+  const api = await ownerApi();
+  const path = `/v1/admin/branches/${branch_id}/delivery-settings`;
+  const { enabled, default_charge_minor, float_max_minor, rider_app_enabled } = (await api('GET', path)).settings;
+  if (rider_app_enabled === (want === 'on')) return console.log(`the rider app was ${want} already`);
+  const applied = () => {
+    const db = new (Sqlite())(at('hub/data/hub.sqlite'), { readonly: true });
+    try {
+      return db.prepare("SELECT MAX(seq) FROM events WHERE event_type = 'BranchConfigApplied'").pluck().get() ?? 0;
+    } finally {
+      db.close();
+    }
+  };
+  const before = applied();
+  await api('PUT', path, { enabled, default_charge_minor, float_max_minor, rider_app_enabled: want === 'on' });
+  await until('the hub to get it', async () => applied() > before, 180);
+  console.log(`the rider app is ${want}`);
+}
+
 // `money`: the payment methods again, on a kit that is filled already (node seed.mjs money)
-const steps = { money: async () => money(await ownerApi(), kitState().branch_id), database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub, keep: () => copyDb(arg, false), back: () => copyDb(arg, true) };
+const steps = { riderapp: () => riderApp(arg), money: async () => money(await ownerApi(), kitState().branch_id), database: () => database(false), drop: () => database(true), config: async () => hubConfig(), cloud, provision, hub, keep: () => copyDb(arg, false), back: () => copyDb(arg, true) };
 await steps[step]().catch((e) => {
   console.error(`seed ${step}: ${e.message}`);
   process.exit(1);

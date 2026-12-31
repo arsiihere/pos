@@ -4,6 +4,7 @@
 #   kit.sh up | down | status | reset [yes]     start (the first time: build and fill), stop, look, throw the data away and begin again
 #   kit.sh save <name> | back <name>            keep a copy of all data (hub, cloud, papers) | go back to it; the data of now is kept too
 #   kit.sh build [commit]                       put this folder on a commit, build the client, restart hub and cloud with the same data
+#   kit.sh rider-app on|off                     the owner's switch for the rider app; the data stays
 #   kit.sh hub-stop | hub-start                 the restaurant's computer goes off, and on again
 #   kit.sh order [n] [--foods n] [--paid] [--area Valencia] [--name Omar]    new delivery orders, ready to be sent
 #   kit.sh evening [seed] [--leave n]           a busy evening by five riders and Usman, checked against its own book; n riders not settled (2)
@@ -94,6 +95,7 @@ case "$c" in
   build)
     if [ -n "${1:-}" ]; then [ -z "$(git -C "$REPO" status --porcelain --untracked-files=no)" ] || die "there are changes in $REPO that are not committed"; git -C "$REPO" fetch -q origin; git -C "$REPO" checkout -q --detach "$1"; (cd "$REPO" && pnpm install --frozen-lockfile); fi
     build; halt front; halt hub; halt cloud; start_cloud; start_hub; start_front; status ;;     # the cloud first: it may know a new field the hub sends
+  rider-app) seed "riderapp:${1:-}" ;;
   hub-stop) halt hub; echo "the hub is off" ;;
   hub-start) start_hub; echo "the hub is on" ;;
   order|evening|wifi|lose|move|ledger|findings|sync|set|say|count) exec node kit.mjs "$c" "$@" ;;
