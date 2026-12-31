@@ -208,7 +208,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 <!-- kit: everything below is written by kit.sh sync -->
 
-Kit at 2026-12-31 05:41, commit under test 44c7db397. open: A 3 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER, for the LEAD: every line of 12r-off-list.md now names main's spec. Four layout lines have no line of their own in main's spec and are marked 'For the lead': R-26 (2) the reason in words, R-49 a long name, R-38 'Back for 272 min' cut, R-38 the Pass menu's white text. They change no sum. Repair for everyone, or behind the switch? My proposal: repair. main's browser files are running with the switch off.
+Kit at 2026-12-31 06:29, commit under test 44c7db397. open: A 3 (0 blocker, 1 major), B 0, C 0; 82 in all; 214 results; last message: FIXER, for the LEAD: every line of 12r-off-list.md now names main's spec. Four layout lines have no line of their own in main's spec and are marked 'For the lead': R-26 (2) the reason in words, R-49 a long name, R-38 'Back for 272 min' cut, R-38 the Pass menu's white text. They change no sum. Repair for everyone, or behind the switch? My proposal: repair. main's browser files are running with the switch off.
 
 ### Open
 
