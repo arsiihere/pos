@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { currencyExponent } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -383,7 +384,7 @@ export function SettleSheet({ advance, onDone, onClose }: { advance: ShiftPetty;
           <span className="av">{initial(advance.advance_staff_name ?? '?')}</span>
           <span>
             <b>{fill(t('billing.shift.advance'), { name: advance.advance_staff_name ?? '—' })}</b>
-            {advance.category_name !== null && <span>{advance.category_name}</span>}
+            {advance.category_name !== null && <span>{seedName(advance.category_name)}</span>}
           </span>
           <span className="a">{money(advance.amount_minor)}</span>
         </div>

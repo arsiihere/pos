@@ -57,6 +57,6 @@ describe('[03a EF-2] line_not_started texts', () => {
     const one = { ...row, card: { ...card, details: { ...card.details, station_name: 'Karahi' } } };
     expect(alertText(one)).toBe('T12 · Chicken Karahi · Karahi · not started');
     setLanguage('ur');
-    expect(alertText(tk)).toContain('3 × Garlic Naan · Tandoor');
+    expect(alertText(tk)).toContain('\u20683 × Garlic Naan\u2069 · Tandoor'); // Urdu round, QA P9-50: the count and its dish in one piece
   });
 });

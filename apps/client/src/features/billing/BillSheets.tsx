@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
 import { defaultBillingSettings } from '@pos/events';
@@ -799,7 +800,7 @@ export function RemovePaymentSheet({
       <span className="b5-pay__m">
         <b>
           <span className="b5-dir">{t(payment.direction === 'in' ? 'billing.pay_remove.in' : 'billing.pay_remove.out')}</span>
-          {payment.mode_name}
+          {seedName(payment.mode_name)}
         </b>
         {payment.taken_by_name !== null && <span>{fill(t('pad.payment.by'), { name: payment.taken_by_name })}</span>}
       </span>

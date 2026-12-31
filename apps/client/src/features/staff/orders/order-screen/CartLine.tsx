@@ -1,3 +1,4 @@
+import { piece as whole } from '../../../../i18n';
 import { lineQtyText } from '@pos/domain';
 import { useState } from 'react';
 import type { BranchConfig } from '@pos/events';
@@ -241,8 +242,8 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
         )}
       </div>
       {view.parts !== undefined && view.zone_name === null && (
-        <div className="ln__parts" dir="ltr">
-          {view.parts.map((p) => fill(t('cart.part_ready'), { n: String(p.n), time: timeText(p.eta_ms, utcOffsetMs) })).join(' · ')}
+        <div className="ln__parts" dir="auto">
+          {view.parts.map((p) => whole(fill(t('cart.part_ready'), { n: String(p.n), time: timeText(p.eta_ms, utcOffsetMs) }))).join(' · ')}
         </div>
       )}
       {view.delta !== undefined && (

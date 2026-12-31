@@ -89,7 +89,7 @@ export function PromiseView({ box, offset, onUndoAsk, groups = null, pays = null
       </span>
       <div className="dn-prom__t">
         <small>{k}</small>
-        <b className="num" dir={box.kind === 'together' ? 'ltr' : undefined}>
+        <b className={box.kind === 'together' ? 'num' : 'num num--line'} dir={box.kind === 'together' ? 'ltr' : undefined}>
           {b}
         </b>
         {/* ⚠️ 02a QA19-35: which dishes are ready ("1 × Lassi, 1 × Soft drink"), not only how many */}

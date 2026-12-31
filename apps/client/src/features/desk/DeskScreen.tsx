@@ -297,6 +297,8 @@ const MONEY_BLOCKS: ReadonlySet<string> = new Set(['void_pending', 'weight_pendi
 /** PC-1: the block that stops the money of this split (its own, or the whole bill's) */
 const moneyBlockOf = (bill: DeskBill, split_no: number) => bill.blocks.find((b) => MONEY_BLOCKS.has(b.reason) && (b.split_no === null || b.split_no === split_no)) ?? null;
 type DeskSplit = DeskBill['splits'][number];
+/** the payments taken on a split (a removed one is not in the list) */
+const inIds = (s: DeskSplit | null): string[] => (s?.payments ?? []).filter((x) => x.direction === 'in').map((x) => x.payment_id);
 const inMinor = (s: DeskSplit): number => s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
 /** PC-1: the block in words, with the dish ("1 items need a weight: Fish") */
 const blockWords = (b: DeskBill['blocks'][number], bill: DeskBill, split: DeskSplit): string => blockText(b, bill, split, null);
@@ -462,7 +464,7 @@ export function DeskScreen(p: DeskScreenProps) {
   /** ⚠️ 05 v1.0.73 QA15-13: a split person's cash change — on the pay screen until the next payment or bill (was a toast) */
   /** ⚠️ 05 v1.0.105 PC-2: money in, the bill not closed — what the pay column says of it (`text` null = the block is gone,
    *  only the change stays), for this bill until it closes or the cashier leaves it */
-  const [moneyIn, setMoneyIn] = useState<{ key: string | null; text: string | null; change: number } | null>(null);
+  const [moneyIn, setMoneyIn] = useState<{ key: string | null; text: string | null; change: number; ids: string[]; cash_id: string | null } | null>(null);
   const [partChange, setPartChange] = useState<{ person: number; change: number; bill: string | null } | null>(null);
   // lane U4 (DU-26, frame TabletPayAtTable): the tablet pays at the table — bill + a full pay column, no rail
   const [atTable, setAtTable] = useState(false);
@@ -1223,6 +1225,18 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.73 QA15-13: the last split person's cash change, shown above the people until the next payment / bill
   const partChangeNow = partChange !== null && bill !== null && partChange.bill === bill.bill_id && done === null ? partChange : null;
   const takenNow = moneyIn !== null && moneyIn.key === selKey && done === null ? moneyIn : null;
+  // ⚠️ QA P9-56 (money out of the drawer): a payment taken off the bill takes its "Rs 2,100 taken" and its "Give change"
+  // with it, wherever it was removed from; what stays belongs to a payment still on the bill
+  const inKey = payingSplit === null ? null : inIds(payingSplit).join(' ');
+  useEffect(() => {
+    if (inKey === null) return;
+    const on = inKey.split(' ');
+    setMoneyIn((x) => {
+      if (x === null || x.key !== selKey || x.ids.every((id) => on.includes(id))) return x;
+      const change = x.cash_id !== null && on.includes(x.cash_id) ? x.change : 0;
+      return change === 0 ? null : { ...x, text: null, change, ids: x.ids.filter((id) => on.includes(id)) };
+    });
+  }, [inKey, selKey, moneyIn]);
   const takenNote = takenNow === null ? null : <TakenNote text={takenNow.text} change={takenNow.change} />;
   // PC-2 / PC-3: the block went → its sentence goes too (the change stays until the bill closes)
   const hadBlock = useRef(false);
@@ -2140,7 +2154,7 @@ export function DeskScreen(p: DeskScreenProps) {
       }
       resetPay();
       setBill(r.data);
-      setMoneyIn({ key: selKey, text, change: changeDue > 0 ? changeDue : (takenNow?.change ?? 0) });
+      setMoneyIn({ key: selKey, text, change: changeDue > 0 ? changeDue : (takenNow?.change ?? 0), ids: inIds(openSplit(r.data)), cash_id: changeDue > 0 && add !== null ? add.data.payment_id : (takenNow?.cash_id ?? null) });
       void loadRows();
     };
     if (part !== null && add !== null && rec.add !== null && rec.add.amount_minor < rec.add.expected_due_minor) {
@@ -2784,7 +2798,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <div className="tk-banner tk-banner--danger">
         <Ico n="wifioff" />
         <span>
-          <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf ?? ''}</Tm> }} />
+          {asOf === null ? dt('shell.offline.banner_only') : <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf}</Tm> }} />}
         </span>
         <span className="dk-x-offdo">{dt('shell.offline.do')}</span>
       </div>

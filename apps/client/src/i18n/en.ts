@@ -4789,6 +4789,11 @@ export const en = {
   'audit.out.paused': 'Paused',
   'audit.out.resumed': 'Resumed',
   'audit.out.available': 'On',
+  'alerts.open_head': 'Open', // Urdu round, QA P9-50, P9-51
+  'test.to_this_device': 'this device', // Urdu round, QA P9-50, P9-51
+  'audit.out.full': 'Whole bill', // Urdu round, QA P9-50, P9-51
+  'audit.out.corrections': 'Corrections', // Urdu round, QA P9-50, P9-51
+  'alert.petty_cash.reason.settle': 'Advance settled', // Urdu round, QA P9-50, P9-51
   'audit.out.unavailable': 'Off',
   'audit.reason.customer_changed_mind': 'Customer changed mind',
   'audit.reason.wrong_qr_order': 'Wrong QR order',
@@ -6468,7 +6473,7 @@ export const en = {
   'v.late_chip': 'Late',
   'v.hurry': 'Hurry kitchen',
   'v.print_slip': 'Print slip',
-  'tr.title': 'Remove from token',
+  'tr.title': 'Remove from token {id}',
   'tr.can_remove': 'can be removed',
   'tr.void_mgr': 'Void needs a manager',
   'tr.void_ok': 'can be voided',
@@ -8542,7 +8547,7 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
  *  (and any text with Arabic script) is left as it is. */
 const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing', times: 'time' }; // ⚠️ 07 QA1 MINOR: + times ("1 time") // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
 // ⚠️ 07 QA1 Q07-24: Urdu nouns whose neighbouring words do not change with the count ("1 ادائیگیاں" → "1 ادائیگی").
-const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ' };
+const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ', افراد: 'فرد', لوگ: 'شخص' };
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0) return text;
   if (ARABIC_SCRIPT.test(text)) {

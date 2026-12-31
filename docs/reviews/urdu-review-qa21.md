@@ -14,7 +14,7 @@ new or different from `origin/module-02b-tk`). Total: 238 strings.
 | `alerts.today_business` | Business day · {date} | کاروباری دن · {date} | i18n/ur.ts |
 | `audit.range.business` | This business day | یہ کاروباری دن | i18n/ur.ts |
 | `audit.range.prev_business` | Previous business day | پچھلا کاروباری دن | i18n/ur.ts |
-| `remove.sub` | Free, no approval, only before the kitchen starts and before its ticket prints. After that it is a void. | مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔ | i18n/ur.ts |
+| `remove.sub` | Free, no approval, only before the kitchen starts and before its ticket prints. After that it is a void. | بغیر خرچ اور منظوری کے، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔ | i18n/ur.ts |
 | `today.closed` | Closed · {d} · {n} · nothing can change | بند · {d} · {n} · اب کچھ نہیں بدلے گا | desk/strings.gen.ts |
 
 ## QA21 lanes (PR #697) — 233

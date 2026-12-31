@@ -57,6 +57,13 @@ for (const lang of ['en', 'ur'] as const)
     await page.screenshot({ path: info.outputPath(`days-${lang}.png`) });
     await page.locator('[data-day="BD-2"]').click();
     await expect(page.locator('[data-item]')).toHaveCount(2);
+    // QA P9-47: every figure begins where its head begins: in Urdu both on the right, else it is read under the next head
+    const off = await page.locator('[data-section="items"] .pos-list').evaluate((list, ur) => {
+      const edge = (cell: Element) => { const r = document.createRange(); r.selectNodeContents(cell); const b = r.getBoundingClientRect(); return ur ? b.right : b.left; };
+      const heads = [...list.querySelector('.pos-list__head')!.children];
+      return [...list.querySelectorAll('.pos-list__row')].flatMap((row) => [...row.children].slice(1).map((cell, i) => Math.round(Math.abs(edge(cell) - edge(heads[i + 1]!)))));
+    }, lang === 'ur');
+    expect.soft(Math.max(...off), 'each figure under its own head').toBeLessThanOrEqual(2);
     expect.soft(await faults(page), 'one day').toEqual([]);
     // QA P9-38: the head writes the date as the list does (never turned around in Urdu), and a total's name uses the free width
     const turned = await page.locator('h1').evaluate((h) => {

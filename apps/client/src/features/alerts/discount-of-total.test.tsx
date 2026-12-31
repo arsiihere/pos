@@ -44,6 +44,16 @@ describe('[01d DN-4, 05 DB-7 #65r] the discount card line', () => {
     expect(detailsText(DISCOUNT_CARD.details, DISCOUNT_CARD)).toMatch(/^Rs 286 off · bill Rs 6,624 · 4\.3% of the subtotal · /);
   });
 
+  it('[QA P9-42] in Urdu the line is laid out from the right, the percent sign stays with its number, and the reason is the Urdu word the cashier tapped', () => {
+    setLanguage('ur');
+    m = mount();
+    m.render(<div>{detailLine(DISCOUNT_CARD, false)}</div>);
+    expect(m.container.querySelector('.num')!.classList.contains('num--line')).toBe(true);
+    expect(m.text()).toContain('\u20684.3%\u2069');
+    expect(m.text()).toContain('پرانا گاہک');
+    expect(m.text()).not.toContain('Regular customer');
+  });
+
   it('Urdu draft keeps the placeholders', () => {
     setLanguage('ur');
     const text = discountOfTotalText(DISCOUNT_CARD.details)!;

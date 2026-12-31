@@ -40,12 +40,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'food_cost.open': 'کھلا',
   'food_cost.back': 'سب دن',
   'food_cost.day_open': 'دن ابھی کھلا ہے — اعداد بدلیں گے',
-  'food_cost.unreliable': 'ناقابلِ اعتماد — ریسیپیاں {pct} % فروخت کا احاطہ کرتی ہیں',
+  'food_cost.unreliable': 'ناقابلِ اعتماد — صرف {pct} % فروخت کی ریسیپی ہے',
   'food_cost.status.no_recipe': 'ریسیپی نہیں', // final kit Q07-102 (07's margin column)
   'food_cost.status.partial': 'جزوی',
   'food_cost.sales': 'فروخت (آرڈر کے دن کے حساب سے)',
   'food_cost.menu_cost_sold': 'مینو لاگت — فروخت',
-  'food_cost.why_title': 'احاطہ کیوں نہیں',
+  'food_cost.why_title': 'کن کی ریسیپی نہیں',
   'food_cost.reason.recipe_not_in_config': 'ریسیپی بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا',
   'food_cost.staff_meals_voided': 'اسٹاف کا کھانا — منسوخ',
   'food_cost.staff_meals_comped': 'اسٹاف کا کھانا — مفت',
@@ -273,7 +273,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'roles.active': 'فعال',
   'roles.archived': 'آرکائیو',
   'roles.default': 'پہلے سے',
-  'roles.people_one': '1 لوگ',
+  'roles.people_one': '1 شخص',
   'roles.people': '{n} لوگ',
   'roles.idle': 'بیکار رہنے پر سائن آؤٹ',
   'roles.min': 'منٹ',
@@ -401,7 +401,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.priority': 'ترجیح · {n} منٹ دیر',
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
-  'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.done_again': 'ابھی مکمل؟ پھر دبائیں',
   'kds.not_started.title': 'ابھی شروع نہیں ہوا', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.not_started.body': 'اسے ابھی شروع اور مکمل لکھا جائے گا۔', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.not_started.ok': 'شروع کریں اور مکمل کریں', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
@@ -720,7 +720,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'archive.open_size_groups': 'سائز گروپ کھولیں',
   'archive.open_deals': 'ڈیلز کھولیں',
   'errors.VALIDATION_FAILED': 'خانے چیک کر کے دوبارہ کوشش کریں۔',
-  'common.cancel': 'منسوخ کریں',
+  'common.cancel': 'رہنے دیں',
   'owner.common.show_archived': 'آرکائیو دکھائیں',
   'owner.common.archive': 'آرکائیو کریں',
   'owner.common.restore': 'بحال کریں',
@@ -2174,7 +2174,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kh.day.put_right_to': '{from} ← {to}',
   'kh.day.put_right_gone': '{from} واپس کیا',
   'kh.day.owe': 'اب دینے ہیں',
-  'kh.day.advance': 'ہمارے ان کے پاس ہیں',
+  'kh.day.advance': 'ہماری رقم ان کے پاس',
   'kh.day.to_follow_one': '+ 1 بل کی رقم نہیں لکھی',
   'kh.day.to_follow': '+ {n} بلوں کی رقم نہیں لکھی',
   'kh.print': 'پرنٹ',
@@ -2434,7 +2434,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'sheet.open_for': 'کھلا · {n} منٹ',
   'sheet.since': '{time} سے',
   'sheet.act.bill': 'بل مانگیں',
-  'sheet.act.call': 'ویٹر بلائیں',
+  'sheet.act.call': 'مددگار بلائیں',
   'sheet.act.hand': 'حوالے کریں',
   'sheet.act.more': 'مزید',
   'busy.title': '{name} آرڈر لے رہے ہیں',
@@ -2591,7 +2591,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'bill.asked': 'بل مانگ لیا',
   'clean.label': 'صفائی',
   // ⚠️ 05 v1.0.80 QA19-17: the clean dialog was English on the Urdu screens
-  'clean.title': '{table} صاف کر دیں؟',
+  'clean.title': 'کیا {table} صاف ہو گئی؟',
   'clean.body': 'میز خالی ہو جائے گی۔',
   'clean.anyway_body': 'پھر بھی صاف کریں؟ اس کا آرڈر اس کی سکرین پر ڈرافٹ رہے گا۔ {table} خالی ہو جائے گی۔',
   'clean.open_orders': '{table} پر ابھی {n} آرڈر ہیں۔ پہلے بل ادا ہونا چاہیے۔',
@@ -3149,13 +3149,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.reason.drop': 'سیف میں نقد',
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
-  'alert.petty_cash.name': 'چھوٹا خرچ',
+  'alert.petty_cash.name': 'پیٹی کیش',
   // ⚠️ 05 v1.0.106 PC-6 (02q QA P2-6)
   'alert.remove_give_back.name': 'دی ہوئی واپسی منسوخ کریں',
   'alert.remove_give_back.card': 'دی ہوئی واپسی منسوخ کریں · {identifier} · {amount} · {reason}',
   'alert.remove_give_back.lock': '{table} · دی ہوئی واپسی منسوخ کریں · {requester}',
   'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
-  'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
+  'alert.petty_cash.card': 'پیٹی کیش · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
   'billing.drop.bag_no': 'بیگ نمبر',
   'billing.drop.prompt': 'دراز بھر گیا ہے — کیش ڈراپ کریں',
@@ -3578,7 +3578,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'v.late_chip': 'دیر',
   'v.hurry': 'کچن کو جلدی',
   'v.print_slip': 'پرچی پرنٹ کریں',
-  'tr.title': 'ٹوکن سے ہٹائیں',
+  'tr.title': 'ٹوکن {id} سے ہٹائیں',
   'tr.can_remove': 'ہٹایا جا سکتا ہے',
   'tr.void_mgr': 'void کیلئے مینیجر چاہیے',
   'tr.void_ok': 'void ہو سکتا ہے',
@@ -3697,7 +3697,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.pin_title_approve': '{name}، منظور کرنے کیلئے اپنا PIN لکھیں',
   'answer.pin_title_reject': '{name}، رد کرنے کیلئے اپنا PIN لکھیں',
   'void.answer.pin_both': 'منظور اور رد، دونوں کیلئے آپ کا PIN چاہیے۔',
-  'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
+  'answer.pin_not_kept': 'آپ کا PIN کہیں لکھا یا رکھا نہیں جاتا۔',
   'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
   'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
@@ -3834,7 +3834,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'order.toast.time_updated': 'وقت بدل گیا',
   'order.toast.served': 'پیش کر دیا',
   'order.toast.sent_back': 'واپس بھیجا · {time} پر تیار',
-  'order.toast.comp_asked': 'کمپ مانگا — منظوری کا انتظار',
+  'order.toast.comp_asked': 'مفت مانگا — منظوری کا انتظار',
   'order.toast.refilled': 'دوبارہ بھرا · اب {n}',
   'order.toast.all_sent': 'سب بھیج دیا',
   'order.toast.some_not_sent': '{n} نہیں گئے — قطار کا لاگ دیکھیں',
@@ -3947,8 +3947,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.delivery_charges': 'ڈیلیوری چارجز',
   // ⚠️ 05 v1.0.103 D-19 (owner D-19 2026-12-21)
   'billing.report.returns': 'واپسیاں · {count}',
-  'billing.report.returns_by': 'منظوری {name} · {count}',
-  'billing.report.returns_approved': 'منظوری {names}',
+  'billing.report.returns_by': 'واپسی کی منظوری: {name} · {count}',
+  'billing.report.returns_approved': 'واپسی کی منظوری: {names}',
   'billing.report.riders': 'رائیڈر',
   'billing.report.rider.floats_out': 'کھلے پیسے دیے',
   'billing.report.rider.floats_back': 'کھلے پیسے واپس',
@@ -4032,7 +4032,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.kitchen_warn': '{n} ابھی پک رہے ہیں، حوالے نہیں ہوئے یا دیر سے ہیں · چیک کر کے نشان لگائیں',
   'billing.day_close.kitchen_ticked': 'کچن سے چیک کر لیا',
   'billing.day_close.kitchen_tick': 'میں نے کچن سے چیک کر لیا',
-  'billing.day_close.kitchen_carry': 'آگے لے جائیں · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen_carry': 'آگے لے جائیں · کچن بنائے گا',
   'billing.day_close.kitchen_carry_q': 'ادا شدہ کھانا بنے بغیر دن بند کریں؟',
   'billing.day_close.kitchen_carry_p': '{list}۔ گاہک ادائیگی کر چکا ہے۔ یقینی بنائیں کہ بندش کے بعد کچن یہ بنائے۔',
   'billing.day_close.kitchen_carry_yes': 'ہاں، آگے لے جائیں',
@@ -4064,7 +4064,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.guest_sending': 'آرڈر بھیج رہے ہیں', // 02q S-1a
   'billing.desk.guest_sending_long': '{who}: آرڈر بھیج رہے ہیں۔ چند سیکنڈ رکیں، رقم بدل سکتی ہے۔',
   'billing.desk.guest_added': 'ابھی شامل ہوا: {what}۔ رقم بدل گئی ہے۔',
-  'billing.desk.asked_mode': 'ادائیگی: {mode}', // 02q X-9
+  'billing.desk.asked_mode': 'گاہک {mode} سے دینا چاہتے ہیں', // 02q X-9
   'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
@@ -4114,8 +4114,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
-  'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
-  'alert.details.discount_of_subtotal': 'Rs {amount} کی چھوٹ · بل Rs {total} · سب ٹوٹل کا {percent}%', // ⚠️ 05 v1.0.62 QA9-12: draft
+  'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ (\u2068{percent}%\u2069)',
+  'alert.details.discount_of_subtotal': 'Rs {amount} کی چھوٹ · بل Rs {total} · سب ٹوٹل کا \u2068{percent}%\u2069', // ⚠️ 05 v1.0.62 QA9-12: draft
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
@@ -4344,8 +4344,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.let_go': 'ادائیگی چھوڑ دی گئی · یہاں کچھ چارج نہیں ہوا',
   'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
   'billing.desk.credit_reprinted': 'کریڈٹ نوٹ {ref} پرنٹر کو بھیج دیا · DUPLICATE',
-  'billing.desk.petty_done_out': 'چھوٹا خرچ باہر · {amount} درج ہو گیا',
-  'billing.desk.petty_done_in': 'چھوٹا خرچ اندر · {amount} درج ہو گیا',
+  'billing.desk.petty_done_out': 'کیش نکالا · {amount} درج ہو گیا',
+  'billing.desk.petty_done_in': 'کیش ڈالا · {amount} درج ہو گیا',
   'billing.desk.comp_undo': 'دوبارہ چارج کریں',
   'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
   'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
@@ -4366,7 +4366,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
   'billing.desk.taken_blocked': '{amount} لے لیے گئے ہیں۔ بل ابھی بند نہیں ہو سکتا: {reasons}', // 05 v1.0.105 PC-2
   'billing.desk.settled_q': 'کچھ باقی نہیں',
-  'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
+  'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — کچھ لینا نہیں۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
   'billing.desk.disc_refused': '{amount} کم · منظور نہیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
@@ -4501,7 +4501,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.clean_sub': 'میز خالی کریں',
   'dn.cw.t2': '{n} ڈشیں ابھی سرو نہیں ہوئیں۔ پھر بھی صاف کریں؟',
   'clean.anyway': 'پھر بھی صاف کریں',
-  'sheet.mark_clean': 'صاف کریں',
+  'sheet.mark_clean': 'صاف ہو گئی',
   'dn.cw.stay': 'یہ پاس پر {c} · میز صاف: پیک کریں یا حوالے کریں کے نام سے رہیں گی۔',
   'dn.held.sent': 'بھیج دیا',
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
@@ -4594,7 +4594,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.mw.split': 'الگ کریں',
   'dn.sl.mw.give': 'دیں',
   'dn.sl.mw.phones': 'فون',
-  'dn.sl.mw.call': 'مدد بلائیں',
+  'dn.sl.mw.call': 'مددگار بلائیں',
   'dn.sl.mw.guests_left': 'مہمان چلے گئے',
   'dn.sl.mw.cancel': 'منسوخ',
   'dn.sl.mw.release_mine': 'چھوڑ دیں',
@@ -4834,7 +4834,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 02a v1.1.16 §8 Split back (DN-30; 02a-dine/urdu-todo.md)
   'dn.sp.split_off': 'الگ کی گئی · {n} آرڈر',
   // ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29; strings-table.md of.*; 02a-dine/urdu-todo.md)
-  'dn.of.chip': '{t} تک',
+  'dn.of.chip': '{t} کا حال',
   'dn.of.t': 'ہب بند · یہ {c} {t} تک کا',
   'dn.of.s': 'بھیجنا، سرو، بل اور صفائی صرف {c} کیلئے اس ٹیبلٹ پر رُکیں گے۔ پیسے اور منتقلی کیلئے ہب چاہیے۔',
   'dn.sl.bill_queued': 'قطار میں',
@@ -4875,7 +4875,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
-  'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} کا حال", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
@@ -5421,7 +5421,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'call.nobody': 'کوئی اور کام پر نہیں — 5 منٹ بعد دوبارہ بلا سکتے ہیں',
   'call.nobody_sub': 'خود جائیں یا مینیجر سے کہیں',
   'tables.toast.waiter_called': 'ویٹر کو بلا لیا',
-  'call.title': '{table} پر ویٹر بلائیں',
+  'call.title': '{table} پر مددگار بلائیں',
   'call.sub': 'ایک ٹیپ سے جاتا ہے۔ اس کے ویٹروں کو ملتا ہے؛ آپ کی سکرین خاموش رہتی ہے۔',
   'tables.toast.free': '{table} خالی ہے',
   'tables.toast.free_no_seat': '{table} خالی ہے · میز صرف آرڈر لینے والے بٹھا سکتے ہیں',
@@ -5507,7 +5507,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'served.mark_n': '⁨{n}⁩ پیش کر دیں',
   'remove.title': 'آئٹم ہٹائیں',
   // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
-  'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
+  'remove.sub': 'بغیر خرچ اور منظوری کے، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
   'remove.printed_void': 'ٹکٹ پرنٹ ہو گیا · ووئڈ کریں', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft for the native review
   'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
@@ -5728,7 +5728,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.e4': 'رعایتیں عام {wd} سے {x} گنا',
   'owner_view.e4_s': 'اب تک {rs} · عام پورا دن {u}',
   'owner_view.e4_s_closed': '{rs} · عام پورا دن {u}',
-  'owner_view.e6_void': 'بل پرنٹ کے بعد وائیڈ',
+  'owner_view.e6_void': 'بل پرنٹ کے بعد ووئڈ',
   'owner_view.e6_reopen': 'بل دوبارہ کھولا',
   'owner_view.e6_s': '{label} · {item} · {who}',
   'owner_view.e7_s': '{label} · {m} منٹ سے کھلا',
@@ -5795,10 +5795,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.categories': 'کیٹیگریز',
   'owner_view.items_none': 'اس دن کوئی آئٹم فروخت نہیں۔',
   'owner_view.range_err': '31 یا کم دن چنیں۔',
-  'owner_view.leak.help': 'نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔',
-  'owner_view.void_help': 'منظور شدہ وائیڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔',
+  'owner_view.leak.help': 'نیچے کی تمام اقسام کا جوڑ۔ ووئڈ کی مالیت منظور شدہ ووئڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم ہیں: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔',
+  'owner_view.void_help': 'منظور شدہ ووئڈ، اور چیک بل پرنٹ ہونے کے بعد ہٹائے گئے آئٹم، مینو قیمت پر۔ پرنٹ سے پہلے ہٹائے گئے آئٹم اور منسوخ آرڈر شامل نہیں۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "ووئڈ" لائن کم دکھاتی ہے۔',
   'owner_view.k.return': 'واپسی',
-  'owner_view.k.void': 'وائیڈ کی مالیت (دن کی رپورٹ میں نہیں)',
+  'owner_view.k.void': 'ووئڈ کی مالیت (دن کی رپورٹ میں نہیں)',
   'owner_view.k.unpaid': 'بغیر ادائیگی حوالے',
   'owner_view.k.cash_short': 'کیش کم',
   'owner_view.k.waste': 'ضائع',
@@ -6159,7 +6159,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dl.strip.nobody': 'کوئی فارغ نہیں',
   // 12 delivery detail v1.5 (12 v1.5 §8, DR-1 – DR-3, DR-6 – DR-8; task 11b)
   'dd.taken_by': '{who} نے {t} پر لیا',
-  'dd.pays_with': '{x} دے گا، {y} واپس لے جائیں',
+  'dd.pays_with': '{x} دے گا، {y} کا کھلا ساتھ لے جائیں',
   'dd.reprint': 'پرچی دوبارہ چھاپیں',
   'dd.reprint.done': '{d} کی پرچی پرنٹر کو بھیج دی',
   'dd.reprint.no_printer': 'پرچی کا پرنٹر نہیں لگا — پرچی نہیں چھپی', // QA 2026-12-20 bug 16
@@ -6172,7 +6172,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dc.orders': '{n} آرڈر',
   'dc.is_back': 'واپس آ گیا',
   'dc.out_since': '{t} سے باہر',
-  'dc.owes_short': '{amount} دینے ہیں',
+  'dc.owes_short': 'ان کے ذمے {amount}',
   'dc.came_back_n': '{n} واپس آئے',
   'dc.sheet_t': '{name} — نقد',
   'dc.st.out': 'باہر',
@@ -6666,7 +6666,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.no_z': 'ابھی کسی دن کی رپورٹ نہیں',
   'billing.report.z_row': '{count} انوائس · {time} پر بند',
   'billing.report.net': 'خالص',
-  'billing.report.net_after_credits': 'کریڈٹ کے بعد خالص',
+  'billing.report.net_after_credits': 'کریڈٹ نوٹ کے بعد خالص',
   'billing.report.so_far': 'آج اب تک',
   'billing.report.credit_notes_one': '1 کریڈٹ نوٹ',
   'billing.report.credit_notes': '{count} کریڈٹ نوٹ',
@@ -6729,7 +6729,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.cvr': 'مفت، ووئڈ، دوبارہ کھلے بل',
   'billing.report.comps': 'مفت',
   'billing.report.comps_voided': 'مفت کیے گئے، پھر ووئڈ',
-  'billing.report.comp_removals': 'مفت سے ہٹائے گئے',
+  'billing.report.comp_removals': 'مفت ختم کیے گئے',
   'billing.report.voids': 'ووئڈ · {disposition}',
   'billing.report.void_none': 'کھانے کا کیا ہوا، نہیں لکھا',
   'billing.report.held_removed': 'روکے ہوئے آئٹم جو ادائیگی پر ہٹے',
@@ -6763,13 +6763,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.dayclose.open_bill': 'بل کھولیں',
   'billing.dayclose.carried': '{count} آرڈر اگلے دن میں چلے گئے — ”دن بند کریں“ دوبارہ دبائیں',
   'billing.dayclose.carried_one': '1 آرڈر اگلے دن میں چلا گیا — ”دن بند کریں“ دوبارہ دبائیں',
-  'billing.dayclose.carry_title': 'کل میں لے جائیں',
+  'billing.dayclose.carry_title': 'اگلے دن میں لے جائیں',
   'billing.dayclose.orders': '{count} آرڈر',
   'billing.dayclose.orders_one': '1 آرڈر',
   'billing.dayclose.placed_short': '{time} پر آرڈر ہوا',
   'billing.dayclose.why': 'وجہ',
   'billing.dayclose.reason.table_still_seated': 'میز پر گاہک ابھی بیٹھے ہیں',
-  'billing.dayclose.carry_note': 'یہ کل میں چلے جاتے ہیں اور کھلے رہتے ہیں۔ جو پیسے لیے جا چکے ہیں وہ دن کی رپورٹ میں ”اگلے دن میں گئے“ کے نیچے آتے ہیں۔',
+  'billing.dayclose.carry_note': 'یہ اگلے دن میں چلے جاتے ہیں اور کھلے رہتے ہیں۔ جو پیسے لیے جا چکے ہیں وہ دن کی رپورٹ میں ”اگلے دن میں گئے“ کے نیچے آتے ہیں۔',
   'billing.dayclose.carry_send': '{count} آرڈر اگلے دن میں لے جائیں',
   'billing.dayclose.carry_send_one': '1 آرڈر اگلے دن میں لے جائیں',
   'billing.dayclose.z_unread': 'دن کی رپورٹ محفوظ اور پرنٹ ہو گئی ہے۔ دیکھنے کے لیے اسے رپورٹوں میں کھولیں۔',
@@ -6802,7 +6802,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.reopen.waiting_line': 'بل دوبارہ کھولنا · {reason} · {time} پر پوچھا',
   'billing.reopen.waiting_what': 'منظوری ملنے پر کریڈٹ نوٹ منظور کرنے والے کی ڈیوائس کے پرنٹر پر نکلتا ہے۔',
   'billing.reopen.not_closed': 'صرف بند یا کچھ ادا شدہ بل دوبارہ کھل سکتا ہے',
-  'billing.reopen.done': 'دوبارہ کھل گیا · کریڈٹ {credits}',
+  'billing.reopen.done': 'دوبارہ کھل گیا · کریڈٹ نوٹ {credits}',
   'billing.reopen.corrections': 'صرف درستی: ہٹائیں، ووئڈ یا مفت کریں؛ نئے آئٹم نئے بل پر جاتے ہیں',
   'billing.fiscal.waiting': 'فسکل: {count} انتظار میں · سب سے پرانی {age}',
   'billing.fiscal.stuck': '{waiting} — مینیجر کو بتائیں',
@@ -7160,7 +7160,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.buyer_id_waived': 'خریدار کی تفصیل کے بغیر اجازت',
   'audit.action.invoice_issued': 'انوائس بنی',
   'audit.action.bill_reopened': 'بل دوبارہ کھولا',
-  'audit.action.invoice_credited': 'انوائس پر رقم واپس',
+  'audit.action.invoice_credited': 'انوائس کا کریڈٹ نوٹ بنا',
   'audit.action.fiscal_rejected': 'فسکل ریکارڈ قبول نہیں ہوا',
   'audit.action.comp_removed': 'مفت ختم کیا',
   'audit.action.bill_closed_empty': 'خالی بل بند کیا',
@@ -7175,9 +7175,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.shift_count_skipped': 'شفٹ کا کیش گنے بغیر چھوڑا',
   'audit.action.handover_counted': 'حوالے کرتے وقت کیش گنا',
   'audit.action.shift_closed': 'شفٹ بند کی',
-  'audit.action.shift_variance_signed_off': 'کیش کا فرق منظور کیا',
+  'audit.action.shift_variance_signed_off': 'کیش کے فرق کا جواب دیا',
   'audit.action.petty_cash': 'پیٹی کیش',
-  'audit.action.drawer_opened': 'دراز کھولی',
+  'audit.action.drawer_opened': 'دراز کھولا',
   'audit.action.orders_carried_over': 'آرڈر اگلے دن میں لے گئے',
   'audit.action.z_report_issued': 'دن کی رپورٹ بنی',
   'audit.out.staff_meal': 'اسٹاف کا کھانا',
@@ -7200,6 +7200,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.out.paused': 'روکا',
   'audit.out.resumed': 'پھر چلایا',
   'audit.out.available': 'آن',
+  'alerts.open_head': 'کھلے', // Urdu round, QA P9-50, P9-51
+  'test.to_this_device': 'اس ڈیوائس', // Urdu round, QA P9-50, P9-51
+  'kds.give_more': 'اور کام دیں',
+  'audit.out.full': 'پورا بل', // Urdu round, QA P9-50, P9-51
+  'audit.out.corrections': 'درستی', // Urdu round, QA P9-50, P9-51
+  'alert.petty_cash.reason.settle': 'ایڈوانس کا حساب', // Urdu round, QA P9-50, P9-51
   'audit.out.unavailable': 'آف',
   'audit.reason.walk_out': 'پیسے دیے بغیر چلے گئے',
   'audit.reason.take_over': 'دوسرے نے لے لی',
@@ -7208,14 +7214,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.method.on_requester_device': 'مانگنے والے کی ڈیوائس پر',
   'audit.method.in_person.inline': 'خود آ کر',
   'audit.method.on_requester_device.inline': 'مانگنے والے کی ڈیوائس پر',
-  'audit.approver_line': 'منظوری {name}',
-  'audit.approver_line.method': 'منظوری {name} · {method}',
+  'audit.approver_line': 'جواب دیا: {name}',
+  'audit.approver_line.method': 'جواب دیا: {name} · {method}',
   'audit.loading_more': 'مزید آ رہا ہے…',
   'audit.more_failed': 'مزید نہیں آ سکا',
   'audit.end': 'بس اتنا ہی ہے',
   'audit.empty.title': 'اس تلاش میں کچھ نہیں ملا',
-  'audit.empty.body': '{date} کو {name} کا کوئی {actions} نہیں۔ دوسرا دن یا ”سب“ چن کر دیکھیں۔',
-  'audit.empty.body_all': '{date} کو کوئی {actions} نہیں۔ دوسرا دن دیکھیں۔',
+  'audit.empty.body': '{date} کو {name} کی ”{actions}“ کی کوئی انٹری نہیں۔ دوسرا دن یا ”سب“ چن کر دیکھیں۔',
+  'audit.empty.body_all': '{date} کو ”{actions}“ کی کوئی انٹری نہیں۔ دوسرا دن دیکھیں۔',
   'audit.empty.entries': 'اندراج',
   'audit.empty.voids': 'ووئڈ',
   'audit.empty.n_actions': 'اندراج (چنے ہوئے {n} کاموں میں)',

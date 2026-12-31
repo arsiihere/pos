@@ -44,13 +44,14 @@ async function seated(request: APIRequestContext, table: string): Promise<{ ask:
 }
 
 /** Sana takes `n` takeaways by Easypaisa (a static QR: rows on To verify) */
+let taken = 0;
 async function qrPayments(request: APIRequestContext, n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) {
-    const order_id = `QA26-V-${process.pid}-${i}`;
+    const order_id = `QA26-V-${process.pid}-${++taken}`;
     await sana.ok(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: [{ order_item_id: `${order_id}-L0`, item_id: itemId('Chai'), quantity: 1 + i }] });
     const bill = await sana.query<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?order_id=${order_id}`);
     const due = bill.totals_by_mode.find((m) => m.mode_id === 'easypaisa')!.total_minor;
-    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${i}` });
+    await sana.ok(request, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'easypaisa', direction: 'in', amount_minor: due, expected_due_minor: due, reference: `QA26V${taken}` });
   }
 }
 
@@ -277,3 +278,26 @@ for (const lang of ['en', 'ur'] as const)
       }
     }
   });
+
+test('[QA P9-52] a phone (390): the "Not received" sheet of To verify stands inside the screen, every reason and button in reach (en, ur)', async ({ browser, request }) => {
+  await qrPayments(request, 1);
+  for (const lang of ['en', 'ur'] as const) {
+    const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: PHONE, lang });
+    try {
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
+      await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
+      await phone.page.getByRole('button', { name: lang === 'en' ? 'Not received' : /نہیں ملا/ }).first().click();
+      const sheet = phone.page.locator('.tk-dlg[role="dialog"], .tk-sheet[role="dialog"], .dlg[role="dialog"]').last();
+      await expect(sheet).toBeVisible();
+      const out = await sheet.evaluate((el) =>
+        [el, ...el.querySelectorAll('button, input, textarea, h2, p')].filter((x) => {
+          const r = x.getBoundingClientRect();
+          return r.width > 0 && (r.left < 0 || r.right > window.innerWidth);
+        }).map((x) => `${x.tagName} ${(x.textContent ?? '').slice(0, 30)}`),
+      );
+      expect(out, `${lang}: nothing is cut at the sides`).toEqual([]);
+    } finally {
+      await phone.context.close();
+    }
+  }
+});

@@ -13,8 +13,9 @@ describe('[05 v1.0.58 QA6 NIT] one person, one order', () => {
     expect(fill('{n} items need a weight: {items}', { n: '1', items: 'Fish' })).toBe('1 item needs a weight: Fish');
     expect(fill('{n} people have it.', { n: '1' })).toBe('1 person has it.');
   });
-  it('Urdu is left as it is', () => {
-    expect(singularFor('{n} افراد باقی · {m}', ['n'])).toBe('{n} افراد باقی · {m}');
+  it('Urdu: one person is one (QA P9-51); a noun that is the same for one and many is left as it is', () => {
+    expect(singularFor('{n} افراد باقی · {m}', ['n'])).toBe('{n} فرد باقی · {m}');
+    expect(singularFor('{n} آرڈر · {m}', ['n'])).toBe('{n} آرڈر · {m}');
   });
   it('a 1 that is not the count before the noun changes nothing', () => {
     expect(fill('{m} people', { m: '1', n: '3' })).toBe('1 person');

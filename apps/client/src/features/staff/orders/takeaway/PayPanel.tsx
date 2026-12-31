@@ -1,3 +1,4 @@
+import { piece } from '../../../../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../../../api/hub-admin';
 import { navigate } from '../../../../app/router';
@@ -483,7 +484,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying, m
     setReference('');
     setCodeJunk(false);
   };
-  const sub = [target.name, target.promise_ms === null ? null : `${t('t.sent')} ${timeText(target.promise_ms, shell.clock.utcOffsetMs)}`].filter((x) => x !== null).join(' · ');
+  const sub = [target.name, target.promise_ms === null ? null : `${t('t.sent')} ${piece(timeText(target.promise_ms, shell.clock.utcOffsetMs))}`].filter((x) => x !== null).join(' · ');
 
   // ⚠️ 12 v1.6 (QA R3-07, D-23): the must-pay-first close asks first; no money in flight or taken (busy / not_closed: the
   // close is the old one), and only once the order is in (while it is sent there is nothing to cancel yet)

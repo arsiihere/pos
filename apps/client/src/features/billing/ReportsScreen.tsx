@@ -1,3 +1,5 @@
+import { piece } from '../../i18n';
+import { seedName } from '../../i18n/seed-names';
 import { supplierDayRows } from '../suppliers/day-rows';
 import type { ReportDocInput } from '@pos/domain';
 import { withShortDate } from '../../i18n/token-label';
@@ -20,7 +22,7 @@ import { BIco } from './icons';
 import { durationText, rateText, wholeAmount, wholeMoney } from './money';
 
 // ⚠️ 05 v1.0.54 R5-17: the day report screens show whole rupees (a rounding row signed: "+1" / "−1")
-const wholeSigned = (minor: number, code: string) => (minor > 0 ? `+${wholeAmount(minor, code)}` : wholeAmount(minor, code));
+const wholeSigned = (minor: number, code: string) => (minor > 0 ? piece(`+${wholeAmount(minor, code)}`) : wholeAmount(minor, code));
 import './styles';
 
 // 05 v1.0.24 §8 "Reports" (X any time and the Z list, `view-reports`), §6.26 (R-83 field names of ReportDocInput;
@@ -460,11 +462,11 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
           <Card title={t('billing.report.payments')} icon="card">
             {r.payments_by_mode.map((p) =>
               p.out_minor === 0 && p.change_minor === 0 ? (
-                <Row key={p.mode_name} k={p.mode_name} v={amt(p.in_minor)} />
+                <Row key={p.mode_name} k={seedName(p.mode_name)} v={amt(p.in_minor)} />
               ) : (
                 <Fragment key={p.mode_name}>
-                  <Row k={fill(t('billing.report.mode_in'), { mode: p.mode_name })} v={amt(p.in_minor)} />
-                  {p.out_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_back'), { mode: p.mode_name })} v={neg(p.out_minor)} />}
+                  <Row k={fill(t('billing.report.mode_in'), { mode: seedName(p.mode_name) })} v={amt(p.in_minor)} />
+                  {p.out_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_back'), { mode: seedName(p.mode_name) })} v={neg(p.out_minor)} />}
                 </Fragment>
               ),
             )}
@@ -473,7 +475,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {r.payments_by_mode
               .filter((p) => p.change_minor > 0)
               .map((p) => (
-                <Row key={`c${p.mode_name}`} cls="ind" k={fill(t('billing.report.mode_change'), { mode: p.mode_name })} v={amt(p.change_minor)} />
+                <Row key={`c${p.mode_name}`} cls="ind" k={fill(t('billing.report.mode_change'), { mode: seedName(p.mode_name) })} v={amt(p.change_minor)} />
               ))}
             {/* review m6: takings by taker under their own heading (Q10) */}
             {r.takings_by_taker.length > 0 && <Row k={t('billing.report.by_taker')} v="" />}
@@ -489,11 +491,11 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {/* ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (the same carried list) — never 0 when bills were carried */}
             <Row k={t('billing.report.brought_forward')} v={forwardText(r.brought_bills, r.brought_forward.length, amt)} />
             {r.brought_forward.map((x, i) => (
-              <Row key={`b${i}`} cls="ind" k={`${x.mode_name} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
+              <Row key={`b${i}`} cls="ind" k={`${seedName(x.mode_name)} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
             ))}
             <Row k={t('billing.report.carried_forward')} v={forwardText(r.carried_bills, r.carried_forward.length, amt)} />
             {r.carried_forward.map((x, i) => (
-              <Row key={`c${i}`} cls="ind" k={`${x.mode_name} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
+              <Row key={`c${i}`} cls="ind" k={`${seedName(x.mode_name)} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
             ))}
           </Card>
           <Card title={t('billing.report.shifts')} icon="cash">
@@ -599,7 +601,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
           )}
           <Card title={t('billing.petty.title')} icon="wallet">
             {r.petty_cash.map((p, i) => (
-              <Row key={`p${i}`} k={`${PETTY_KEYS[p.kind] === undefined ? p.kind : t(PETTY_KEYS[p.kind])} · ${p.category_name}`} v={amt(p.amount_minor)} />
+              <Row key={`p${i}`} k={`${PETTY_KEYS[p.kind] === undefined ? p.kind : t(PETTY_KEYS[p.kind])} · ${seedName(p.category_name)}`} v={amt(p.amount_minor)} />
             ))}
             {/* ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (not petty cash; absent on a Z stored before v1.0.41) */}
             {r.cash_to_safe !== undefined && r.cash_to_safe.count > 0 && <Row k={t('billing.drop.title')} v={`${r.cash_to_safe.count} · ${amt(r.cash_to_safe.amount_minor)}`} />}
@@ -687,8 +689,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                   key={e.payment_id}
                   k={
                     e.from_business_date === undefined
-                      ? fill(t('billing.report.verify_row'), { mode: e.mode_name, name: name(e.taken_by_staff_id) })
-                      : fill(t('billing.day_close.verify_from'), { day: e.from_z_no !== undefined && e.from_business_date === r.business_date ? `DR-${String(e.from_z_no).padStart(4, '0')}` : shortDate(e.from_business_date), mode: e.mode_name, name: name(e.taken_by_staff_id) })
+                      ? fill(t('billing.report.verify_row'), { mode: seedName(e.mode_name), name: name(e.taken_by_staff_id) })
+                      : fill(t('billing.day_close.verify_from'), { day: e.from_z_no !== undefined && e.from_business_date === r.business_date ? `DR-${String(e.from_z_no).padStart(4, '0')}` : shortDate(e.from_business_date), mode: seedName(e.mode_name), name: name(e.taken_by_staff_id) })
                   }
                   v={amt(e.amount_minor)}
                 />
