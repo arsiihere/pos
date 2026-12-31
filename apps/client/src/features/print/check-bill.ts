@@ -44,6 +44,8 @@ export function followCheckBill(
   }
   const job_id = reply.job_id;
   shell.toasts.show({ text: checkJobText({ state: 'printing', printer: reply.printer_name }), tone: 'ok' });
+  // ⚠️ 08e QA P9-44: the follow answers on every read (2 s); a toast shown again starts its 4 s again and never went
+  let said: string | null = null;
   return followDocument<CheckJobState>({
     live: shell.live,
     job_id,
@@ -55,7 +57,10 @@ export function followCheckBill(
     rank: (s) => (s.state === 'printed' ? 2 : s.state === 'not_printed' ? 1 : 0),
     on: (s) => {
       if (s.state === 'printing') return; // already said "sent"
-      shell.toasts.show({ text: checkJobText(s), tone: s.state === 'printed' ? 'ok' : 'warn' });
+      const text = checkJobText(s);
+      if (text === said) return;
+      said = text;
+      shell.toasts.show({ text, tone: s.state === 'printed' ? 'ok' : 'warn' });
     },
     ...(o.everyMs === undefined ? {} : { everyMs: o.everyMs }),
   });
