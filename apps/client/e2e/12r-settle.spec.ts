@@ -187,7 +187,7 @@ test('[DP-5, DP-14] (ur) one is not there and he pays its cash, one is checked l
 
     await page.locator('[data-settle-done] .dlg__f button').first().click();
     await page.locator(`[data-rider-row="${BILAL.staff_id}"]`).click();
-    await expect(page.locator(`[data-rd-door="${late}"]`)).toContainText('JazzCash');
+    await expect(page.locator(`[data-rd-door="${late}"]`)).toContainText('جاز کیش'); // QA P9-50
     await page.locator('[data-settle-open]').click();
     await act(page, b, 'there').click();
     await looksWhole(page, info, `12r-settle-check-1920-${lang}`);

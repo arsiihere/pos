@@ -1,3 +1,4 @@
+import { seedName } from '../../../../../i18n/seed-names';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../../api/hub-admin';
 import { newUlid } from '../../../../../app/ulid';
@@ -179,7 +180,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
   const box = useRef<HTMLDivElement>(null);
-  useHeldPlace(box, counting && typed === null, given > 0);
+  useHeldPlace(box, counting && typed === null, given > 0, r);
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note }, snapshot?.billing?.payment_modes ?? modes);
   const badNumber = wrongNumber(r, taps, snapshot?.billing?.payment_modes ?? modes); // ⚠️ 12r QA R-19
@@ -203,7 +204,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
   const openBag = r.came_back.find((c) => c.order_id === noBag && c.bag === 'waiting');
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
   // 12r DP-7: also a mode switched off since the rider's tap
-  const modeName = (id: string) => (snapshot?.billing?.payment_modes ?? modes).find((x) => x.mode_id === id)?.name ?? id;
+  const modeName = (id: string) => seedName((snapshot?.billing?.payment_modes ?? modes).find((x) => x.mode_id === id)?.name ?? id);
 
   /** back to counting: a new attempt, no approval */
   const countAgain = () => {

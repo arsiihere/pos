@@ -317,7 +317,7 @@ describe('[12 v1.6 #8, §8] rider settle at the desk', () => {
     ['tax_unresolved', 'Tax is not set. Ask the owner.', 'ٹیکس سیٹ نہیں ہے۔ مالک سے کہیں۔'],
     ['BUYER_ID_REQUIRED', 'Buyer details are needed above Rs 100,000', '100,000'],
     ['BILL_SPLIT_INVALID', 'The split of this bill is not right. Open it at the Cash desk.', 'اس بل کی تقسیم ٹھیک نہیں۔ کیش ڈیسک پر کھولیں۔'],
-    ['PAYMENT_MODE_NOT_FISCAL', "JazzCash can't be used for a tax invoice here", 'JazzCash'],
+    ['PAYMENT_MODE_NOT_FISCAL', "JazzCash can't be used for a tax invoice here", 'جاز کیش'], // QA P9-50: the system's own names read in Urdu
   ])('[12r R-10] %s in words, both languages', async (blocker, en, ur) => {
     for (const [lang, want] of [['en', en], ['ur', ur]] as const) {
       setLanguage(lang);

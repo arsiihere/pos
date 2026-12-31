@@ -1,3 +1,4 @@
+import { seedName } from '../../i18n/seed-names';
 import { useContext, useEffect, useState } from 'react';
 import type { DoorReturnNow } from '@pos/events';
 import { t } from '../../i18n';
@@ -44,7 +45,7 @@ export function DoorReturnFacts(p: { r: DoorReturnNow | null; order: string; who
   const modes = useContext(ShellContext)?.config.snapshot()?.billing?.payment_modes ?? [];
   const { r } = p;
   if (r === null) return <div data-door-return="loading">{t('dpay.card.loading')}</div>;
-  const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
+  const modeName = (id: string) => seedName(modes.find((x) => x.mode_id === id)?.name ?? id);
   const customer = r.customer_name ?? t('dpay.customer');
   const rider = r.rider_name ?? t('answer.short_rider');
   const mode = r.mode_id === null ? null : modeName(r.mode_id);

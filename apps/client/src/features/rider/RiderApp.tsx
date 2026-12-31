@@ -3,7 +3,7 @@ import { Icon, type IconName } from './icons';
 import { askHow, backFrom, cashDue, isOut, locationOff, notCash, photoOf, queuedOf, screenOf, SETTINGS, signedIn, stopOf, stopsOf, toBring, unsentOf, withPort, type Open } from './model';
 import { RiderRefused, type CameBackReason, type PhoneSetting, type RiderNative, type PhotoArgs, type RiderDue, type RiderNotice, type RiderState, type RiderStop, type TapCard, type Why } from './native';
 import type { Word } from './strings';
-import { Count, Day, LanguageContext, Money, Time, Tok, useWord, W } from './words';
+import { Count, Day, LanguageContext, Mode, Money, Time, Tok, useWord, W } from './words';
 
 // 12r §8.1: the rider's screens (docs/design/handoff/12r). They show `state()` and send taps, nothing else (RA-2): no hub
 // call, no storage of an order. What a person has open is the only state here.
@@ -691,7 +691,7 @@ function DoneRow({ state, stop, waiting = false }: { state: RiderState; stop: Ri
     <div className={`dl-ras dl-ras--done${q?.stuck === true ? ' dl-ras--stuck' : back ? ' dl-ras--back' : ''}`} data-order={stop.order_id} data-state={stop.state}>
       <Icon name={waiting ? 'clock' : q?.stuck === true ? 'info' : back ? 'undo' : 'done'} />
       <b dir="ltr">{stop.token_label}</b>
-      <small>{q?.stuck === true ? <W k="row_stuck" /> : q === undefined ? <W k={sent} /> : <W k={here} v={{ mode: <bdi>{stop.paid_by?.label}</bdi>, amount: <Money minor={stop.paid_by?.amount_minor ?? cashDue(stop)} /> }} />}</small>
+      <small>{q?.stuck === true ? <W k="row_stuck" /> : q === undefined ? <W k={sent} /> : <W k={here} v={{ mode: <Mode name={stop.paid_by?.label} />, amount: <Money minor={stop.paid_by?.amount_minor ?? cashDue(stop)} /> }} />}</small>
     </div>
   );
 }
@@ -832,7 +832,7 @@ function Finished(p: P & { at: number; now: () => number }) {
             {other.map(({ stop, checking }) => (
               <div key={stop.order_id} data-not-cash={stop.order_id}>
                 <span>
-                  <Tok>{stop.token_label}</Tok> <bdi>{stop.paid_by?.label}</bdi>
+                  <Tok>{stop.token_label}</Tok> <Mode name={stop.paid_by?.label} />
                   {checking && (
                     <small>
                       <W k="end_checking" v={{ order: <Tok>{stop.token_label}</Tok> }} />
@@ -1075,7 +1075,7 @@ function HowPaid({ native, stop, home, go }: P & { stop: RiderStop }) {
             <button type="button" key={d.mode_id} data-mode={d.mode_id} onClick={() => go(d.kind === 'cash' ? { at: 'cash', order_id: stop.order_id } : { at: 'number', order_id: stop.order_id, mode_id: d.mode_id })}>
               <Icon name={modeIcon(d)} />
               <b>
-                <bdi>{d.label}</bdi>
+                <Mode name={d.label} />
               </b>
               <Money minor={d.due_minor} />
             </button>
@@ -1110,7 +1110,7 @@ function PaymentNumber({ native, state, stop, due, home, go }: P & { stop: Rider
   const photo = photoOf(state, stop.order_id);
   const reference = number.trim() === '' ? {} : { reference: number.trim() };
   const args: PhotoArgs = { order_id: stop.order_id, mode_id: due.mode_id, ...reference };
-  const mode = <bdi>{due.label}</bdi>;
+  const mode = <Mode name={due.label} />;
   const save = () =>
     tap.run(async () => {
       await native.deliver({ ...args, ...(photo === undefined ? {} : { photo_id: photo.photo_id }) });
@@ -1309,10 +1309,10 @@ function WhyBack({ native, stop, home, go }: P & { stop: RiderStop }) {
 
 const STATE_WORD: Record<string, Word> = { delivered: 'state_delivered', came_back: 'state_came_back', settled: 'state_settled', cancelled: 'state_cancelled' };
 
-const cardLine = (c: TapCard) => <W k={cardWord(c.what)} v={{ mode: <bdi>{c.mode}</bdi>, amount: <Money minor={c.amount_minor ?? 0} /> }} />;
+const cardLine = (c: TapCard) => <W k={cardWord(c.what)} v={{ mode: <Mode name={c.mode} />, amount: <Money minor={c.amount_minor ?? 0} /> }} />;
 
 const TappedWord = ({ tap }: { tap: TapCard }) =>
-  tap.what === 'door' ? <><bdi>{tap.mode}</bdi> <Money minor={tap.amount_minor ?? 0} /></> : <W k={tap.what === 'came_back' ? 'state_came_back' : 'delivered'} />;
+  tap.what === 'door' ? <><Mode name={tap.mode} /> <Money minor={tap.amount_minor ?? 0} /></> : <W k={tap.what === 'came_back' ? 'state_came_back' : 'delivered'} />;
 
 function Notice({ native, notice }: P & { notice: RiderNotice }) {
   const order = useMemo(() => (notice.kind === 'refused' ? <Tok>{notice.tap.token_label}</Tok> : null), [notice]);

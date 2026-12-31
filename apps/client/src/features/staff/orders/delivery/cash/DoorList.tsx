@@ -1,3 +1,4 @@
+import { seedName } from '../../../../../i18n/seed-names';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t, type MessageKey } from '../../../../../i18n';
 import { fill } from '../../../../../i18n/en';
@@ -92,7 +93,7 @@ export function DeskDoorPayments(p: { riders: readonly RiderCash[]; onSettle(rid
   }, [open, app, load, shell.live]);
 
   const modes = shell.config.snapshot()?.billing?.payment_modes ?? [];
-  const modeName = (id: string) => modes.find((x) => x.mode_id === id)?.name ?? id;
+  const modeName = (id: string) => seedName(modes.find((x) => x.mode_id === id)?.name ?? id);
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
 
   // ⚠️ v0.12 second round (QA R-25): DoorReturnWatch hears the answers, on any screen; the list shows them while it is open

@@ -250,3 +250,50 @@ test('[RC-9] the board: a Came back opened there is corrected on the same trip',
     await context.close();
   }
 });
+
+// ⚠️ 12r QA R-87 (rest of R-48): what his phone sends while the settle is open never moves the row she is about to tap
+test('[R-87] his phone sends while she counts, or is about to: the note rows stay, and so does the order she tapped last', async ({ browser, request }) => {
+  const t = await onTheRoad(request, 8);
+  const { page, context } = await screen(browser, d.counter, 'cashier', VIEWPORT.kiosk);
+  try {
+    await openSettle(page);
+    const note = (n: number) => settle(page).locator('.dk-cnt').nth(n);
+    const top = (l: ReturnType<Page['locator']>) => l.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    /** a pixel of rounding (half pixels of a centred window) is no move */
+    const stays = (now: number, was: number, what: string) => expect(Math.abs(now - was), `${what}: ${was} -> ${now}`).toBeLessThanOrEqual(1);
+    let sent = 0;
+    const sends = async () => {
+      const order_id = t.orders[sent]!;
+      sent += 1;
+      // in turn: a row that changes its height where it stands, and one that goes to the top of the list
+      if (sent % 2 === 1) {
+        await ok(request, t.rider, 'MarkDeliveryDelivered', { order_id, trip_id: t.trip_id, rider_said: 'cash' });
+        await expect(settle(page).locator(`[data-settle-row="${order_id}"] [data-settle-stop]`)).toHaveCount(0);
+      } else {
+        await ok(request, t.rider, 'MarkDeliveryCameBack', { order_id, trip_id: t.trip_id, came_back_id: ids.next(), reason: 'refused' });
+        await expect(settle(page).locator(`[data-bag-row="${order_id}"]`)).toBeAttached();
+      }
+    };
+    // nothing counted yet, then one note counted; a window she scrolls, one with room, and a tablet's sheet
+    for (const size of [{ width: 1316, height: 898 }, { width: 1920, height: 1080 }, { width: 800, height: 1280 }]) {
+      await page.setViewportSize(size);
+      await note(3).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const before = await top(note(3));
+      await sends();
+      stays(await top(note(3)), before, `${size.width}, nothing counted`);
+      await note(3).getByLabel('+', { exact: true }).click();
+      await sends();
+      stays(await top(note(3)), before, `${size.width}, one counted`);
+      await note(3).getByLabel('−', { exact: true }).click();
+    }
+    // she is at the orders: the one she tapped stays
+    const last = settle(page).locator(`[data-settle-row="${t.orders[7]!}"]`);
+    await last.locator('[data-settle-stop="delivered"]').click();
+    await last.locator('[data-settle-stop="delivered"]').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const row = await top(last);
+    await sends();
+    stays(await top(last), row, 'the order she tapped');
+  } finally {
+    await context.close();
+  }
+});

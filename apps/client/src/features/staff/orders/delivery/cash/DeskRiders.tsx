@@ -144,7 +144,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
   // 12 v1.6 S-1: #8 needs settle-rider-cash + take-payment, caller ≠ rider; something to settle (a key or a float)
   const canSettle = !own && shell.permissions.allowed('settle-rider-cash') && shell.permissions.allowed('take-payment') && (r.deliveries.length > 0 || r.floats.length > 0);
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
-  const modeName = (id: string) => shell.config.snapshot()?.billing?.payment_modes.find((x) => x.mode_id === id)?.name ?? id;
+  const modeName = (id: string) => seedName(shell.config.snapshot()?.billing?.payment_modes.find((x) => x.mode_id === id)?.name ?? id);
   if (act !== null)
     return act.kind === 'repay' ? (
       <RepaySheet rider={r} act={act} api={p.api} onBack={() => setAct(null)} onDone={() => (setAct(null), p.onChanged())} />

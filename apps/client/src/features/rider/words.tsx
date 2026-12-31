@@ -1,6 +1,7 @@
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { shownRupees } from '../owner/money';
 import type { Language } from './native';
+import { seedNameUr } from '../../i18n/seed-names-ur';
 import { wordOf, type Word } from './strings';
 
 export const LanguageContext = createContext<Language>('en');
@@ -27,6 +28,11 @@ export const Money = ({ minor }: { minor: number }) => (
     Rs {shownRupees(minor)}
   </span>
 );
+/** a way to pay: the system's own names in his language, a name of the owner as typed (QA P9-50) */
+export function Mode({ name }: { name: string | null | undefined }) {
+  const ur = useContext(LanguageContext) === 'ur';
+  return <bdi>{ur && name != null ? seedNameUr(name) : name}</bdi>;
+}
 export const Tok = ({ children }: { children: string }) => <span dir="ltr">{children}</span>;
 /** The phone's own zone: it is in the restaurant's city. */
 export const Time = ({ at }: { at: number }) => (

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type Mounted } from '../../../test/dom';
 import { RiderRefused, type RiderNative, type RiderState, type RiderStop } from './native';
 import { RiderApp } from './RiderApp';
-import { EN } from './strings';
+import { EN, UR } from './strings';
 
 // 12r §8.1: what the browser test (e2e/12r-rider.spec.ts) does not reach. The whole trip and every picture are there.
 
@@ -80,6 +80,14 @@ describe('[12r RT-4, QA R-63] the back button of the phone', () => {
     return r;
   };
   const wallet: RiderStop = { ...STOP, dues: [...STOP.dues, { mode_id: 'J', label: 'JazzCash', kind: 'wallet', due_minor: 257_000 }] };
+
+  it('[QA P9-50] in Urdu the ways to pay the system named read in Urdu, a name of the owner stays as typed', async () => {
+    const dues = [...STOP.dues.filter((d) => d.kind !== 'cash'), { mode_id: 'C', label: 'Cash', kind: 'cash', due_minor: 270_000 }, { mode_id: 'J', label: 'JazzCash', kind: 'wallet', due_minor: 257_000 }, { mode_id: 'N', label: 'NayaPay', kind: 'wallet', due_minor: 257_000 }];
+    await show(base([{ ...STOP, dues }], { language: 'ur' }));
+    await press('D12');
+    await press(UR.delivered);
+    expect([...m.container.querySelectorAll('[data-mode] bdi')].map((x) => x.textContent)).toEqual(['کیش', 'جاز کیش', 'NayaPay']);
+  });
 
   it('one page back; the number and the reason he typed stay; from the list it leaves the app', async () => {
     await show(base([wallet]));
