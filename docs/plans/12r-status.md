@@ -1,6 +1,6 @@
 # 12r status
 
-**State:** READY FOR MERGE 625c051d8 (fixer, 2026-12-31): QA CLEAN 625c051d8, no finding open. The merge itself waits for 08e on `main`, QA's look at its four places, and the full CI green (12-Q73). All seven phases are written; the lane is the lead's again. Pictures A, B, C approved.
+**State:** READY FOR MERGE 9c03de46e on `rider/with-08e` (fixer, 2027-01-01): QA CLEAN 9c03de46e, no blocker or major open. Still to come, all the lead's: the review of CD-1 (R-85, FOR REVIEW), the PR to `main`, the full CI green, the merge with the rider app switched off (12-Q73). All seven phases are written; pictures A, B, C approved. Before: READY FOR MERGE 625c051d8 on this lane, without 08e.
 
 | Phase | Written | Left |
 |---|---|---|
