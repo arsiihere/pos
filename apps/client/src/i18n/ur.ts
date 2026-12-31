@@ -3082,7 +3082,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_BALANCE_DUE': 'حصہ {n} میں ابھی {amount} لینے باقی ہیں',
   'errors.BILL_CLOSE_BLOCKED': 'ابھی بند نہیں ہو سکتا: {reasons}',
   'billing.blocks.bill_not_open': 'یہ بل پہلے ہی بند ہے',
-  'billing.blocks.void_pending': '{n} آئٹم کینسل کی منظوری کے انتظار میں: {items}',
+  'billing.blocks.void_pending': '{n} آئٹم ووئڈ کی منظوری کے انتظار میں: {items}',
   'billing.blocks.weight_pending': '{n} آئٹم کا وزن لکھنا باقی ہے: {items}',
   'billing.blocks.tax_unresolved': '{items} کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
   'billing.blocks.tax_unresolved_sc': 'سروس چارج کا ٹیکس مقرر نہیں، مالک سے پوچھیں',
@@ -6459,7 +6459,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.PERMISSION_DENIED.skip_not_granted': 'آپ گنتی چھوڑ نہیں سکتے',
   // billing and the cash desk
   'billing.list.empty_sub': 'میز پر آرڈر ہوتے ہی یا ٹیک اوے لیتے ہی بل یہاں آ جاتا ہے۔',
-  'billing.list.as_of': '{time} تک',
+  'billing.list.as_of': '{time} کا حال',
   'billing.list.load_failed': 'بل لوڈ نہیں ہوئے۔',
   'billing.print.kind.check': 'چیک بل',
   'billing.print.kind.receipt': 'رسید',
@@ -6690,7 +6690,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.class_digital': 'ڈیجیٹل',
   'billing.report.rounding': 'راؤنڈنگ',
   'billing.report.total': 'ٹوٹل',
-  'billing.report.credits': 'کریڈٹ · {count}',
+  'billing.report.credits': 'کریڈٹ نوٹ · {count}',
   'billing.report.full_refunds': 'پوری رقم واپس · {count}',
   'billing.report.payments': 'طریقے کے حساب سے ادائیگیاں',
   'billing.report.mode_in': '{mode} · آئے',
@@ -7204,6 +7204,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.open_head': 'کھلے', // Urdu round, QA P9-50, P9-51
   'test.to_this_device': 'اس ڈیوائس', // Urdu round, QA P9-50, P9-51
   'kds.give_more': 'اور کام دیں',
+  'kds.nothing_to_pull': 'ابھی دینے کو کوئی کام نہیں',
   'audit.out.full': 'پورا بل', // Urdu round, QA P9-50, P9-51
   'audit.out.corrections': 'درستی', // Urdu round, QA P9-50, P9-51
   'alert.petty_cash.reason.settle': 'ایڈوانس کا حساب', // Urdu round, QA P9-50, P9-51

@@ -1,3 +1,4 @@
+import { shareWords } from '../../i18n/line-qty';
 import { dishesText, supplierRequestText, supplierTitle } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
@@ -372,7 +373,7 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   if (d.item !== undefined) {
     parts.push(
       <bdi key="i">
-        {d.item}
+        {shareWords(d.item)}
         {d.quantity !== undefined && (
           <>
             {' '}

@@ -1,3 +1,4 @@
+import { shareWords } from '../../i18n/line-qty';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { AlertView } from '@pos/events';
 import { t } from '../../i18n';
@@ -169,7 +170,7 @@ function Facts({ row }: { row: SheetRow }) {
         <div className="fact">
           <span>{t('answer.item')}</span>
           <b>
-            <bdi>{d.item}</bdi>
+            <bdi>{shareWords(d.item)}</bdi>
           </b>
         </div>
       )}
@@ -573,7 +574,7 @@ export function NoticeSheet({ row, utcOffsetMs, sheet, onClose }: { row: RowLike
             <div className="fact">
               <span>{t('answer.item')}</span>
               <b>
-                <bdi>{d.item}</bdi>
+                <bdi>{shareWords(d.item)}</bdi>
               </b>
             </div>
           )}
