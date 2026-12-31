@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { BranchConfigSnapshotSchemaV4, DirectorySchema } from '@pos/events';
 import { folderProblem, portProblem } from '../../../../tools/qr-load/src/guards';
 import { bigsDue, judge, p95, type Half, type PhoneNumbers } from '../../../../tools/qr-load/src/measure';
-import { htmlPage, textPage } from '../../../../tools/qr-load/src/page';
+import { htmlPage, textPage, type Result } from '../../../../tools/qr-load/src/page';
 import { rushText } from '../../../../tools/qr-load/src/rush';
 import { BIG_CART, CODES, demoDirectory, demoSnapshot, PHONE_TABLES, STAFF_TABLES } from '../../../../tools/qr-load/src/restaurant';
 
@@ -14,7 +14,8 @@ import { BIG_CART, CODES, demoDirectory, demoSnapshot, PHONE_TABLES, STAFF_TABLE
 
 const half = (submit: number[], close: number[], errors: Record<string, number> = {}): Half => ({
   staff: { SubmitOrder: submit, CloseSplit: close, other: [], errors },
-  hub: { longest_pause_ms: 12, rss_mb: 300, hub_cpu_pct: 5, pc_cpu_pct: 9, slow: [], biggest_cart_ms: [40] },
+  hub: { longest_pause_ms: 12, rss_mb: 300, hub_cpu_pct: 5, pc_cpu_pct: 9, slow: [], long: [], biggest_cart_ms: [40] },
+  before: [],
 });
 const steady = (ms: number): number[] => Array.from({ length: 30 }, () => ms);
 const phones = (o: Partial<PhoneNumbers> = {}): PhoneNumbers => ({
@@ -104,6 +105,41 @@ describe('[02q T-20] the count', () => {
     expect(textPage([r, slow])).toContain('PASS: this PC can carry the phones');
     // the second run did not end: the first one's page says so
     expect(textPage([r])).toContain('second run is not here');
+  });
+});
+
+describe('[02q T-20] pauses of one second or more, at the top of the page', () => {
+  const result = (o: { before?: Half['before']; without?: Half['before']; coming?: Half['before']; with?: Half['before'] }): Result => {
+    const h = (before: Half['before'] = [], long: Half['before'] = []): Half => {
+      const x = half(steady(10), steady(10));
+      return { ...x, before, hub: { ...x.hub, long } };
+    };
+    const a = h(o.before, o.without);
+    const b = h(o.coming, o.with);
+    return { judged: judge(a, b, phones()), without: a, with: b, phones: phones(), minutes: 20, orders_an_hour: 200, disk_write_p95_ms: 3, sqlite: 'wal', build: 'abc', system: 'Windows', phones_from: 'this PC' };
+  };
+
+  it('names each one with its run, its part, its minute and how long it was, before the numbers', () => {
+    const first = result({ before: [{ second: 12, ms: 1000 }], without: [{ second: 59, ms: 1449 }, { second: 60, ms: 2000 }, { second: 119, ms: 3260 }], coming: [{ second: 5, ms: 1100 }], with: [{ second: 1199, ms: 12_000 }] });
+    const second = result({ with: [{ second: 0, ms: 1700 }] });
+    for (const page of [textPage([first, second]), htmlPage([first, second])]) {
+      const at = [
+        'The hub stood still for one second or more 7 times',
+        'Run 1, warming up, minute 1: 1.0 s', 'Run 1, without phones, minute 1: 1.4 s', 'Run 1, without phones, minute 2: 2.0 s, 3.3 s',
+        'Run 1, while the phones came in, minute 1: 1.1 s', 'Run 1, with phones, minute 20: 12.0 s', 'Run 2, with phones, minute 1: 1.7 s',
+      ].map((words) => page.indexOf(words));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((x, y) => x - y));
+      expect(at.at(-1)!).toBeLessThan(page.indexOf('Numbers (the largest cart'));
+    }
+    // it is told, it is not judged
+    expect(first.judged.verdict).toBe('PASS');
+  });
+
+  it('says so when there was none, and that the second run is not counted when it is not there', () => {
+    for (const page of [textPage([result({}), result({})]), htmlPage([result({}), result({})])]) expect(page).toContain('The hub never stood still for one second or more, in both runs.');
+    for (const page of [textPage([result({})]), htmlPage([result({})])]) expect(page).toContain('The hub never stood still for one second or more, in the first run.');
+    expect(textPage([result({ with: [{ second: 61, ms: 1000 }] })])).toContain('one second or more once, in the first run');
   });
 });
 
