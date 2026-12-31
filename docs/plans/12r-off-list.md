@@ -70,6 +70,7 @@ Rider app OFF ho, tab bhi yeh purani ghaltiyan theek rahengi. Baqi sab `main` ja
 **Sirf screen ki shakal**
 - R-68: Phone par Close the day: card slip ka box aur Save ab screen ke andar hain.
 - R-71: Notification aane par manager ke page ke button ab apni jagah se nahi hilte.
+- R-57: Cash desk par jo bill abhi band hua ho wo ab wapas screen par nahi aata. Pehle kabhi kabhi, hub ki khabar usi lamhe aane par, aa sakta tha.
 - R-38: Tablet par delivery board ab poora nazar aata hai, tabs kaam karte hain, time aur orders ek doosre ke upar nahi aate.
 - R-38: Pass ke menu mein alerts ki line ab parhi jati hai. Pehle safed par safed thi.
 - R-49: Customer ka naam lamba ho to card se bahar nahi jata, "3 items" poora dikhta hai.

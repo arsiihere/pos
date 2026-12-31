@@ -362,13 +362,14 @@ export function DeskScreen(p: DeskScreenProps) {
   // (and every open started) moves `selGen`; a read made before it is dropped, and the slower open read is aborted
   const selGen = useRef(0);
   const opening = useRef(createLatest());
+  const selKeyRef = useRef<string | null>(null);
   const setSelKey = (k: string | null) => {
     selGen.current += 1;
     if (k === null) opening.current.abort();
+    selKeyRef.current = k; // now, not at the next drawing: a live read that starts in between must not read the old bill (12r QA R-57)
     setSelKeyState(k);
   };
   // QA6-20: the row the cashier is on keeps its place in the rail (stableOrder's `pinned`)
-  const selKeyRef = useRef<string | null>(null);
   selKeyRef.current = selKey;
   /** QA6-20: this counter is on a pay screen — the rail's rows keep their places (set below with holdingNow) */
   const payingRef = useRef(false);
@@ -717,7 +718,8 @@ export function DeskScreen(p: DeskScreenProps) {
    *  is an `order_id`, never a seating) */
   const refNow = (b: DeskBill): BillRef => (b.bill_id !== null ? { bill_id: b.bill_id } : (openRefState ?? { bill_id: '' }));
   const reread = useCallback(async (o: { live?: boolean } = {}) => {
-    if (bill === null) return;
+    // CR-5, 12r QA R-57: this closure still has the bill that was just let go (or left for another): read again, it would come back
+    if (bill === null || selKeyRef.current !== selKey) return;
     const gen = selGen.current;
     const r = await data.bill(refNow(bill));
     // CR-5: the cashier moved to another bill (or closed it) meanwhile: this reply is for a bill no longer open
