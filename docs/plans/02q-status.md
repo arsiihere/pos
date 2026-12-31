@@ -50,6 +50,11 @@ All nine lines OK in one round, no new bug; S-7, S-8 and M-2 closed. Kit: Phase 
 
 **This line stops here and waits for your word** (your point 3 of 04:35).
 
+**Two things more, 31 Dec, 13:20:**
+
+- **`main` has moved** (`b83163297`, #763, the inventory lane). `fix/small-4` now meets it in one file, `desk/i18n.test.tsx` (the count of desk strings: both sides added some). I have not merged: say so if you want me to, else count the keys after your merge.
+- **Disk: 9.9 GB free of 61.** 11 GB are the 16 old builds in my kit's `app/`, and the backup keeps a second copy of them (11 GB). I delete nothing without a yes. The last good backup is of today, 04:59; the next one runs by itself at 04:20.
+
 ### After the trial
 
 No repair, no new round (the lead, 31 Dec, 04:35). New lines go under these.
