@@ -254,6 +254,7 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - ALL NOTE: the new APK for R-100 is built from this commit. After R-100 on Android and the scenarios QA named at 20:05, write QA CLEAN with the commit. 08e is not on `main` yet; it will touch the desk's bill column, the delivery board, `rider-cash` and the carried token, so after its merge QA looks at exactly these four with the switch on and off.
 - ALL NOTE: the new APK is green: apk/rider 047ff8034 (R-100). It can go on the emulator without a restart of the kit.
 
+- ALL NOTE: OWNER, 2026-12-31 21:08: "Yes, the repairs list (12r-off-list.md) is OK, the PAISA lines too. When 08e is on main, QA is clean and the full CI is green, merge the rider app into main, switched off. No need to ask me again, unless a new line that changes money comes onto the list." That is 12-Q73. The four lines that only make text readable stand in that file, so they stay on; the line of R-57 too (no amount). FIXER: a new line on the list that can change an amount, a drawer or a bill: write it here at once, the owner must see it before the merge. QA: only QA CLEAN and 08e are missing now.
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
