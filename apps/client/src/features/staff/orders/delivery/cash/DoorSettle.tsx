@@ -183,6 +183,14 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
   const box = useRef<HTMLDivElement>(null);
   useHeldPlace(box, counting && typed === null, given > 0, r);
   const { should_minor, verdict } = settleCount(r, taps, given);
+  // QA R-101: what she types, what he gave and the difference stand above the buttons: from "Type amount" on, at every digit and
+  // after the buyer's form; never at anything else, so the list stays where she scrolled it
+  const showSum = (): void => {
+    const dlg = box.current?.closest('.dlg');
+    const sum = box.current?.querySelector('[data-settle-verdict]');
+    const foot = box.current?.querySelector('.dl-foot');
+    if (dlg != null && sum != null && foot != null) dlg.scrollTop += Math.max(0, sum.getBoundingClientRect().bottom + 8 - foot.getBoundingClientRect().top);
+  };
   const ready = settleReady(r, taps, given, { reason, note }, snapshot?.billing?.payment_modes ?? modes);
   const badNumber = wrongNumber(r, taps, snapshot?.billing?.payment_modes ?? modes); // ⚠️ 12r QA R-19
   const here = settledHere(r, taps);
@@ -206,6 +214,10 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     });
   // ⚠️ 05 v1.0.114 BD-5: the deliveries of this settle whose bill needs the buyer's details
   const buyers = useSettleBuyers({ r, here, buyers: taps.buyers, set: buyer, fail: setErr, clear: () => setErr(null) });
+  const asking = buyers.sheet !== null;
+  useEffect(() => {
+    if (typed !== null && !asking) showSum(); // after the window's own focus on its cross, which scrolls it to the top
+  }, [typed, asking]);
   const anyLater = r.deliveries.some((d) => doorAnswer(d, taps) === 'later');
   const firstDoor = openDoor(r, taps);
   const canBack = shell.permissions.allowed('dispatch-delivery');
@@ -480,7 +492,7 @@ export function DoorSettle(p: { onOwnSettle?(s: OwnSettle | null): void; rider: 
     );
 
   return (
-    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
+    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg dl-door-dlg">
       <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">

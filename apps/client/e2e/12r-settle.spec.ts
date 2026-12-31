@@ -379,6 +379,20 @@ async function atEveryWidth(page: Page, info: TestInfo, sel: string, name: strin
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
+/** QA R-101: the field, what he gave and the difference stand above the buttons, nothing over them; nobody scrolled */
+async function sumInSight(page: Page, what: string): Promise<void> {
+  const under = await page.locator('[data-settle]').evaluate((root) => {
+    const foot = root.querySelector('.dl-foot')!.getBoundingClientRect().top;
+    const window_ = root.closest('.dlg')!.getBoundingClientRect().top;
+    return ['[data-settle-typed]', '[data-settle-verdict]'].flatMap((sel) => {
+      const r = root.querySelector(sel)!.getBoundingClientRect();
+      return r.top >= window_ && r.bottom <= foot + 0.5 ? [] : [`${sel} ${Math.round(r.top)}..${Math.round(r.bottom)}, buttons from ${Math.round(foot)}`];
+    });
+  });
+  if (process.env['BUY_PIC']) await page.screenshot({ path: `${process.env['BUY_PIC']}/sum-${what.replaceAll(' ', '-')}.png` });
+  expect(under, what).toEqual([]);
+}
+
 // ⚠️ 05 v1.0.114 BD-5 in the settle with door payments (12r v0.12 §8.1): `main`'s own settle is 12-delivery-settle-buyer.spec.ts
 for (const lang of ['en', 'ur'] as const) {
   test(`[05 v1.0.114 BD-5; DP-5] (${lang}) bills above the buyer's amount: one in cash, one by JazzCash at the door, one came back: asked for the two, nothing is sent before, settled once`, async ({ browser, request }, info) => {
@@ -406,6 +420,7 @@ for (const lang of ['en', 'ur'] as const) {
       await act(page, b, 'there').click();
       await page.locator('[data-door-checked]').click();
       await count(page, '1840');
+      await sumInSight(page, 'typed');
       await atEveryWidth(page, info, '.dl-settle-dlg', `12r-buyer-settle-${lang}`);
       const before = { back: count_('DeliveryCameBack'), paid: cash_(), waived: count_('BuyerIdWaived'), settled: count_('RiderSettled') };
 
@@ -434,6 +449,7 @@ for (const lang of ['en', 'ur'] as const) {
       await expect(row(page, b).locator('[data-settle-buyer="added"]')).toBeVisible();
       await expect(page.locator('body')).not.toContainText(NTN);
       await expect(page.locator('[data-settle-typed]')).toHaveValue('1840');
+      await sumInSight(page, 'after the forms');
       await atEveryWidth(page, info, '.dl-settle-dlg', `12r-buyer-answered-${lang}`);
       expect(count_('DeliveryCameBack')).toBe(before.back);
       await done(page);

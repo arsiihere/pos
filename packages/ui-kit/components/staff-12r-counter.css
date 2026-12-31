@@ -43,16 +43,17 @@
 .pu .dl-extra small { display: block; font-size: 15px; font-weight: 600; color: var(--ink-muted); }
 .pu .dl-extra .money { font-size: 22px; font-weight: 800; }
 [dir="rtl"] .pu .dl-door small, .pu[dir="rtl"] .dl-door small, .pu [dir="rtl"] .dl-door small { line-height: 1.9; }
-/* the settle sheet's buttons stay in view under a long list, the main one wider (frames SettleDoor, DoorCheck, ExtraFor) */
-.pu .dlg.dl-settle-dlg :is(.dl-foot, .dlg__f) { position: sticky; bottom: -22px; z-index: 2; margin-bottom: -22px; padding: 12px 0 22px; background: var(--surface); }
-.pu .dlg.dl-settle-dlg .dlg__f { display: flex; gap: 12px; }
+/* the settle sheet's buttons stay in view under a long list, the main one wider (frames SettleDoor, DoorCheck, ExtraFor). QA R-101:
+   `.dl-door-dlg` = the settle with door payments and its sheets; `main`'s own (RiderSettle.tsx, the app off) keeps `main`'s look */
+.pu .dlg.dl-door-dlg :is(.dl-foot, .dlg__f) { position: sticky; bottom: -22px; z-index: 2; margin-bottom: -22px; padding: 12px 0 22px; background: var(--surface); }
+.pu .dlg.dl-door-dlg .dlg__f { display: flex; gap: 12px; }
 .pu .dl-foot { display: flex; flex-direction: column; gap: 10px; }
-.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn { flex: 1 1 0; min-height: 72px; font-size: 20px; white-space: normal; }
-.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn + .tk-btn { flex-grow: 2; }
-.pu .dlg.dl-settle-dlg .dlg__f > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
-.pu .scrim--sheet > .dlg.dl-settle-dlg :is(.dl-foot, .dlg__f) { bottom: -26px; margin-bottom: -26px; padding-bottom: 26px; }
-.pu .dlg.dl-settle-dlg .dl-foot .dlg__f { position: static; margin: 0; padding: 0; }
-.pu .scrim--sheet > .dlg.dl-settle-dlg .dl-foot .dlg__f { margin: 0; padding: 0; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn { flex: 1 1 0; min-height: 72px; font-size: 20px; white-space: normal; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn + .tk-btn { flex-grow: 2; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
+.pu .scrim--sheet > .dlg.dl-door-dlg :is(.dl-foot, .dlg__f) { bottom: -26px; margin-bottom: -26px; padding-bottom: 26px; }
+.pu .dlg.dl-door-dlg .dl-foot .dlg__f { position: static; margin: 0; padding: 0; }
+.pu .scrim--sheet > .dlg.dl-door-dlg .dl-foot .dlg__f { margin: 0; padding: 0; }
 
 /* 12r v0.10 §3.7a, DP-12 (frames DoorList, DoorReturnCard, DoorVerify) */
 .pu .dl-extra button.is-sel { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
@@ -91,10 +92,10 @@
 [dir="rtl"] .pu .dl-ret__q, .pu[dir="rtl"] .dl-ret__q, .pu [dir="rtl"] .dl-ret__q { line-height: 2; padding-bottom: 8px; }
 
 /* 12r QA R-48: the settle while notes are counted (use-held-place.ts): it keeps its place, and grows downwards only */
-.pu .dlg.dl-settle-dlg > * { flex: none; }
-.pu .dlg.dl-settle-dlg { overflow-anchor: none; } /* QA R-87: use-held-place.ts keeps the place, not the browser beside it */
-.pu .scrim:not(.scrim--sheet) > .dlg.dl-settle-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: min(var(--held-max, 100dvh), calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px)); }
-.pu .scrim--sheet > .dlg.dl-settle-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
+.pu .dlg.dl-door-dlg > * { flex: none; }
+.pu .dlg.dl-door-dlg { overflow-anchor: none; } /* QA R-87: use-held-place.ts keeps the place, not the browser beside it */
+.pu .scrim:not(.scrim--sheet) > .dlg.dl-door-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: min(var(--held-max, 100dvh), calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px)); }
+.pu .scrim--sheet > .dlg.dl-door-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
 
 /* 12r QA R-56: a cash return's answer waits at the bottom (DoorReturnWatch): every window ends above it */
 :root[data-said] .pu .scrim { padding-bottom: calc(var(--said-h) + 12px); }
