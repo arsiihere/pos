@@ -14,6 +14,7 @@ import { referenceKey } from '../../billing/number-counts.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { requireOnPhone } from '../rider-app.js';
 
 export const RecordDoorPaymentPayload = z
   .object({
@@ -95,6 +96,7 @@ export const RecordDoorPayment = defineCommand({
     const k = db.prepare(READ).get({ id: p.door_payment_id, order_id: p.order_id, trip_id: p.trip_id }) as Row | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
     if (k.trip_rider !== staff) throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders', reason: 'not_your_trip' });
+    requireOnPhone(db, p.trip_id); // ⚠️ 12r v0.12 SW-2 (QA R-89)
     if (k.id_taken === 1) throw new DomainError('DELIVERY_ID_ALREADY_EXISTS', { field: 'door_payment_id', id: p.door_payment_id });
     const keepProof = (id: string) => {
       if (p.reference === undefined && p.with_photo !== true) return;

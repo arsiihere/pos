@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RelayResult } from '../../src/rider-relay/client';
 import { createRelayWorker, type RelayWorker } from '../../src/rider-relay/worker';
 import { MIN, ok, OWAIS, BILAL, startDoor, ulid as newId, type DoorHub } from '../delivery/door-fixtures';
-import { pinIn } from '../helpers/rider-device';
+import { applyRiderApp, pinIn } from '../helpers/rider-device';
 import { PIN } from '../helpers/fixtures';
 import { hashOf, openDown, sealUp, setOnline, signIn, tapCall, tripsCall, type Up } from './phone';
 
@@ -274,6 +274,20 @@ describe('[12r RL-3; R24] what is opened', () => {
 });
 
 describe('[12r RL-2] what is run', () => {
+  it('[12r v0.12 SW-2, SW-4; QA R-89] the rider app off: a trip from before is still answered and its tap counts; one that left after it is not there, its tap is refused', async () => {
+    const p = await signIn(d.h.hub, OWAIS);
+    await applyRiderApp(d.h.hub, true);
+    const before = await d.out();
+    await applyRiderApp(d.h.hub, false);
+    const after = await d.out();
+    const tap = (b: { order_id: string; trip_id: string }) => sealUp(p, tapCall(d, p, 'mark-delivery-delivered', 'MarkDeliveryDelivered', { order_id: b.order_id, trip_id: b.trip_id, rider_said: 'cash' }));
+    const [trips, late, good] = (await through(sealUp(p, tripsCall(p), 'trips'), tap(after), tap(before))).map((x) => openDown(p, x));
+    expect((trips!.body.data as unknown as { trips: Array<{ trip_id: string }> }).trips.map((t) => t.trip_id)).toEqual([before.trip_id]);
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'RIDER_APP_OFF' } } });
+    expect(good!.status).toBe(200);
+    expect([d.key(before.order_id)['state'], d.key(after.order_id)['state']]).toEqual(['delivered', 'out']);
+  });
+
   it('the same message again → the same answer from memory, run once', async () => {
     const bag = await d.out();
     const p = await signIn(d.h.hub, OWAIS);

@@ -271,6 +271,13 @@ describe('[12r RS-4 - RS-6] taps that did not go', () => {
     expect(m.text()).toContain(EN.read_door_p);
   });
 
+  it('[12r v0.12 SW-2, QA R-89] refused because the rider app is off: it says so, and that the tap was not used', async () => {
+    await show(base([], { notices: [{ id: 7, kind: 'refused', tap: { token_label: 'D61', what: 'cash', amount_minor: 158_000 }, at: 0, code: 'RIDER_APP_OFF', state: null }] }));
+    expect(m.text()).toContain('D61: the counter must look at this');
+    expect(m.text()).toContain(EN.pin_app_off);
+    expect(m.text()).toContain('Your tap was not used.');
+  });
+
   // ⚠️ 12r QA R-13: a tap on an order the counter sent out again (with him or with another rider)
   it.each([
     ['en', 'D60: the counter sent it out again'],
