@@ -3,11 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Reply } from '../customers/fixtures';
 import { setRiderApp } from '../helpers/rider-device';
-import { CARD, JC, ok, startDoor, ulid, type DoorHub } from './door-fixtures';
+import { BILAL, CARD, JC, ok, OWAIS, startDoor, ulid, type DoorHub } from './door-fixtures';
 
 let d: DoorHub;
 beforeEach(async () => {
-  d = await startDoor();
+  d = await startDoor({ more_grants: ['remove-service-charge'] });
   await d.shift();
 });
 afterEach(() => d.stop());
@@ -92,6 +92,42 @@ describe('[12r SW-4] what was open when it went off', () => {
     const r = ok(await d.settle([x.order_id], due - 4_000));
     expect(r.result).toMatchObject({ short_minor: 0 });
     expect(settled(r)['extra_used']).toMatchObject([{ order_id: x.order_id, amount_minor: 4_000 }]);
+  });
+});
+
+describe("[12r SW-4, the lead's additions] one rider's open door payment, another rider's settle", () => {
+  it("rider A has an open door payment and a bag nobody answered; rider B's settle is main's; A's payment and bag stay open", async () => {
+    const [a, bag] = [await d.out(OWAIS), await d.out(OWAIS)];
+    const id = ulid();
+    ok(await d.tap(a, { id }));
+    ok(await d.back(bag, d.phone()));
+    const b = await d.out(BILAL);
+    ok(await d.done(b));
+    setRiderApp(false);
+    const cash = d.price(b.order_id, 'cash');
+    const r = ok(await d.settle([b.order_id], cash, {}, { rider: BILAL }));
+    expect(r.result).toMatchObject({ short_minor: 0, extra_minor: 0 });
+    expect(news(r)).toEqual([]);
+    expect(d.expected()).toBe(cash);
+    // nothing of A's went away with the switch
+    expect(doors()).toEqual([{ door_payment_id: id, state: 'live' }]);
+    expect(d.key(bag.order_id)).toMatchObject({ state: 'came_back', bag: 'waiting' });
+  });
+});
+
+describe("[12r SW-5] repairs main's spec asks for stay with the rider app off", () => {
+  it('[12 v1.7 CH-5, QA R-55; PAISA] RemoveServiceCharge is refused while the delivery is out, and while it is delivered and not settled', async () => {
+    const b = await d.out();
+    setRiderApp(false);
+    const remove = () => d.h.call(d.counter(), 'RemoveServiceCharge', { bill_ref: { order_id: b.order_id }, reason_code: 'customer_request' });
+    const events = () => d.db().prepare('SELECT COUNT(*) FROM events').pluck().get();
+    let before = events();
+    expect((await remove()).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN', details: { order_id: b.order_id, state: 'out' } });
+    expect(events()).toBe(before);
+    ok(await d.done(b));
+    before = events();
+    expect((await remove()).error).toMatchObject({ code: 'DELIVERY_BILL_FROZEN', details: { order_id: b.order_id, state: 'delivered' } });
+    expect(events()).toBe(before);
   });
 });
 
