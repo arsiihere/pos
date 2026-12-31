@@ -51,7 +51,7 @@ export function ClosedDays(p: ReportProps) {
     setBusy(false);
     followReport(r, p.toast, p.jobs); // ⚠️ 05 v1.0.71 QA13-13
   };
-  const diff = (df: number) => (df === 0 ? <Chip tone="ok">0</Chip> : <Chip tone={df < 0 ? 'danger' : 'warn'}>{df < 0 ? money(df) : piece(`+${money(df)}`)}</Chip>);
+  const diff = (df: number) => (df === 0 ? <Chip tone="ok">0</Chip> : <Chip tone={df < 0 ? 'danger' : 'warn'}>{piece(df < 0 ? money(df) : `+${money(df)}`)}</Chip>);
   const printed = (row: ClosedDayRow) =>
     row.print === 'printed' ? (
       <Chip tone="ok" icon="print">

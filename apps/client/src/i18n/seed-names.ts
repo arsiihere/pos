@@ -13,6 +13,9 @@ const URDU: Readonly<Record<string, string>> = {
   'Staff advance': 'عملے کو ایڈوانس',
   Other: 'دیگر',
   'Supplier payment': 'سپلائر کو ادائیگی',
+  // the reasons a new restaurant starts with (discount, free item)
+  'Regular customer': 'پرانا گاہک',
+  'Remake / quality': 'دوبارہ بنانا / کوالٹی',
 };
 export function seedName(name: string): string {
   if (name === 'Delivery charge') return t('delivery.item.default_name');

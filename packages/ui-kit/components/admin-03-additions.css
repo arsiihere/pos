@@ -28,3 +28,5 @@
 .pos-list__num.num--line:lang(ur) { direction: rtl; }
 /* QA P9-50: the "more" menu's lines and a number in its field are not cut in Urdu */
 [lang="ur"] .pos-menu-list__item, [lang="ur"] .pos-menu-list__item small { font-family: var(--font-urdu); line-height: 2; }
+/* QA P9-50: Live stock, a count and its unit read "5 kilo" in Urdu, not "kilo 5"; the digits themselves stay left to right */
+.pos-count.pos-ltr:lang(ur) { direction: rtl; }

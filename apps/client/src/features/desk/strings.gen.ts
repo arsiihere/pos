@@ -471,7 +471,7 @@ export const DESK_STRINGS = {
   "desk.keys.scan": ["scan a check bill or token slip", "چیک بل یا ٹوکن پرچی اسکین کریں"],
   "mgr.verify": ["To verify", "تصدیق باقی"],
   "mgr.verify_sub": ["Wallet / bank payments to match", "والیٹ / بینک ادائیگیاں ملانی ہیں"],
-  "paid.duplicate": ["Print again (DUPLICATE #{n})", "دوبارہ پرنٹ (\u2066DUPLICATE #{n}\u2069)"],
+  "paid.duplicate": ["Print again (DUPLICATE #{n})", "دوبارہ پرنٹ (\u2066DUPLICATE\u00a0#{n}\u2069)"],
   "disc.ask_short": ["Ask", "منظوری لیں"],
   "bill.tax_qr": ["Sales tax · QR / wallet {n}", "سیلز ٹیکس · کیو آر / والیٹ {n}"],
   "bill.total_qr": ["Total · QR / wallet", "کل · کیو آر / والیٹ"],

@@ -387,6 +387,16 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(v.text()).not.toContain('1,500');
   });
 
+  it('[QA P9-60] Urdu: "2 bills · 2,990" is one piece of its own in the left-to-right value box, so the count never stands at the amount', async () => {
+    setLanguage('ur');
+    try {
+      const v = await show(setup({ x: { ok: true, data: { report: report({ carried_bills: { count: 2, amount_minor: 299_000 } }), staff_names: NAMES } } }));
+      expect(v.text()).toMatch(/\u2068[^\u2069]*2[^\u2069]*بل · 2,990\u2069/);
+    } finally {
+      setLanguage('en');
+    }
+  });
+
   it('[05 v1.0.68 QA11-6, QA11-5 (R11-6, R11-5)] Brought / Carried forward = the carried bills\' count and money (never 0); Wallet not received says "marked by Imran"', async () => {
     const v = await show(
       setup({

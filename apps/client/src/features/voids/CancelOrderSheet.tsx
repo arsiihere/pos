@@ -10,6 +10,7 @@ import { definitiveRefusal, tableErrorKey } from '../staff/tables/errors';
 import type { RemoveItemsPayload, SeatingLine } from '../staff/orders/contracts';
 import { MONEY_DIR, money } from '../staff/orders/money';
 import type { LineOrder } from '../staff/orders/view/LineActions';
+import { ungroupParts } from '../staff/orders/view/parts';
 import { lineStage, stageText } from '../staff/orders/view/stage';
 import { voidItems, voidPreview } from './api';
 import type { VoidItemsPayload, VoidPreview } from './contracts';
@@ -75,7 +76,7 @@ export function CancelOrderSheet({ rounds: given, mode, onClose, onDone, onChang
   // meanwhile, never changes what this sheet shows or sends)
   const [rounds] = useState(() => given);
   /** each order's lines as this sheet knows them (removed lines leave) */
-  const [lines, setLines] = useState<ReadonlyMap<string, readonly SeatingLine[]>>(() => new Map(rounds.map((r) => [r.order.order_id, r.order.lines])));
+  const [lines, setLines] = useState<ReadonlyMap<string, readonly SeatingLine[]>>(() => new Map(rounds.map((r) => [r.order.order_id, ungroupParts(r.order.lines)])));
   /** each order's preview; absent = being read */
   const [previews, setPreviews] = useState<ReadonlyMap<string, VoidPreview[]>>(new Map());
   /** each order's last failed read (review #233 round 2: per order, so one failed read never hides another's rows) */

@@ -102,6 +102,10 @@ describe('[owner 2026-12-30] Urdu for every staff text', () => {
     expect(UR['kh.we_owe']).toContain('دینے ہیں');
   });
 
+  it('[QA P9-58] a debt the rider has paid back never reads as still due', () => {
+    expect(ur['billing.report.rider.repaid']).toBe('واجب رقم واپس ملی');
+  });
+
   it('every Urdu text keeps the {places} of the English one', () => {
     // these take other places, which their code fills too: Urdu says all before the rest, no weekday, and the item
     const own = ['pj.left_of', 'audit.date', 'inventory.entry.count_first'];
