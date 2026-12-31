@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { EventDraft } from '@pos/events';
 import { openDay } from '../../hub/test/orders/fixtures';
 import { takeawayTab } from './02b-support';
 import { bootDineHub, dineMenu, itemId, PEOPLE, type DineHub } from './02-dine-fixture';
@@ -33,7 +34,7 @@ test('[02b v1.0.75, 03b v1.0.54 TR-1; QA P9-57] two Token 1s of one date stay ap
   const old = await paidToken(request, sana, ['Chicken Handi']);
   const date = g.state().business_day!.business_date;
   g.hub.deps.writer.run((tx) =>
-    tx.append([{ stream_type: 'hub', stream_id: g.branch_id, event_type: 'BusinessDayClosed', schema_version: 1, payload: {}, occurred_at: g.hub.clock.branchNow(), actor_id: null, device_id: null }]),
+    tx.append([{ stream_type: 'hub', stream_id: g.branch_id, event_type: 'BusinessDayClosed', schema_version: 1, payload: {}, occurred_at: g.hub.clock.branchNow(), actor_id: null, device_id: 'hub-admin' } as EventDraft]),
   );
   g.minutes(1);
   openDay(g.hub, { menu: dineMenu() });
