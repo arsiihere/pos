@@ -257,9 +257,10 @@ export function DatePopover({
   return (
     <Popover label={t('audit.f.date')} wide onClose={onClose}>
       <div className="chips chips--pop">
-        {chips.map((x) => (
+        {/* by place: when the hub names the business day the first two change under an open panel, and the one with the focus must stay */}
+        {chips.map((x, i) => (
           <button
-            key={x.key}
+            key={i}
             type="button"
             className="chip"
             aria-pressed={p === x.key}
