@@ -2,12 +2,81 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: OPEN, FOR THE LEAD. Step D (`fix/engine-held-dishes` `50beebb66`): `SubmitOrder` is inside the limit, `CloseSplit` is not (86 ms, allowed 57), so T-20's hard run is still a FAIL; the owner accepts the bill's time for now. The rush without phones is running until about 06:10.**
+**State: OPEN, with the fixer. The rush without phones is measured (below). `main` `08ec46bb6` is merged into `fix/engine-held-dishes`; its checks run, then the kit is built for QA's one short round.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 06:20: the rush without phones, two hours
+
+**For the owner: on a full evening without QR an order takes the staff about 27 ms and a bill about 17 ms (the middle one); in the full second hour 95 of 100 orders are under 71 ms and 95 of 100 bills under 66 ms, the slowest 172 ms.**
+
+Staff only, 260 orders an hour, 173 of 512 takeaway, all 88 tables taken, the kitchen in real time; the hub before D and the hub with D at the same time on this server.
+
+| Second hour (1 700 to 1 840 dishes held) | before D | with D |
+|---|---|---|
+| `SubmitOrder` p50 / p95 / slowest | 30 / 54 / 125 ms (257) | 26 / 71 / 172 ms (259) |
+| `CloseSplit` p50 / p95 / slowest | 17 / 58 / 80 ms (174) | 17 / 66 / 115 ms (172) |
+| Other staff commands p50 / p95 | 14 / 48 ms | 13 / 48 ms |
+| Longest pause | 501 ms | 533 ms |
+| Hub, of one processor | 16.5 % | 16.9 % |
+
+- **D does not show on this evening** beyond a few ms at p50: there are 1.5 commits a second here, 13 in the hard run. The p95 differences stand on 13 orders in three minutes; I read them as noise.
+- The dishes held stay level from about minute 50, so the second hour is what an evening is.
+- **Minutes 9 to 30 have pauses of 1 to 3.3 seconds in both hubs.** The first ones came in the same second in both, while line A's backup used this disk. I take them for the server, not the hub, though I did not prove it for each one.
+- **Refused: 12 and 9 `SubmitOrder` with `TABLE_ALREADY_LOCKED`.** My script's fault: a table is its waiter's for 10 minutes, and the script sent another waiter for the second round. No other error.
+- My guesses in it: how long a party stays, the size of an order, the kitchen's places (420, far more than most kitchens have). About 280 dishes waited and 260 cooked at any time.
+
+**After the trial** (no repair now)
+- `nextDueAt` (`tick.ts`), asked twice a second, takes 0.1 to 0.45 s when many dishes wait behind a full kitchen: it packs a station again for each instant it looks at. It is in both hubs, so it is older than this branch, and it makes most of the second hour's pauses. LR-1 made one pass read the kitchen once; this is the many instants within the pass. It depends on how many dishes wait and cook, not on the served ones held. Nobody is stopped by it.
+- The load script's rush: let the same waiter take a table's second round.
+
+By three minutes, p50 / p95 in ms:
+
+| Minutes | Submit, before | Submit, with D | Bill, before | Bill, with D | Pause, before | Pause, with D | Held, before | Held, with D |
+|---|---|---|---|---|---|---|---|---|
+| 0-3 | 22 / 69 | 20 / 53 | 15 / 31 | 16 / 44 | 37 | 49 | 115 | 118 |
+| 3-6 | 21 / 26 | 20 / 30 | 16 / 19 | 15 / 19 | 32 | 33 | 224 | 233 |
+| 6-9 | 21 / 26 | 20 / 25 | 14 / 17 | 15 / 18 | 31 | 31 | 336 | 346 |
+| 9-12 | 34 / 2764 | 35 / 1769 | 16 / 49 | 20 / 33 | 2187 | 3301 | 451 | 462 |
+| 12-15 | 33 / 409 | 29 / 38 | 21 / 34 | 23 / 32 | 670 | 717 | 566 | 572 |
+| 15-18 | 30 / 42 | 26 / 31 | 19 / 31 | 17 / 18 | 109 | 89 | 683 | 679 |
+| 18-21 | 30 / 203 | 27 / 243 | 14 / 29 | 16 / 20 | 345 | 409 | 793 | 793 |
+| 21-24 | 30 / 51 | 27 / 164 | 18 / 23 | 15 / 28 | 1152 | 1195 | 902 | 905 |
+| 24-27 | 35 / 63 | 29 / 327 | 17 / 23 | 15 / 25 | 1755 | 1780 | 1014 | 1016 |
+| 27-30 | 30 / 97 | 28 / 71 | 15 / 18 | 16 / 17 | 1195 | 1081 | 1122 | 1132 |
+| 30-33 | 26 / 32 | 26 / 42 | 16 / 22 | 17 / 17 | 247 | 300 | 1229 | 1241 |
+| 33-36 | 29 / 71 | 24 / 40 | 16 / 16 | 15 / 26 | 276 | 261 | 1344 | 1354 |
+| 36-39 | 27 / 43 | 26 / 37 | 14 / 17 | 15 / 44 | 145 | 198 | 1457 | 1467 |
+| 39-42 | 29 / 34 | 26 / 37 | 15 / 43 | 17 / 32 | 224 | 236 | 1560 | 1582 |
+| 42-45 | 30 / 38 | 27 / 46 | 14 / 16 | 14 / 16 | 135 | 478 | 1636 | 1650 |
+| 45-48 | 31 / 40 | 27 / 61 | 16 / 59 | 15 / 16 | 165 | 173 | 1721 | 1758 |
+| 48-51 | 29 / 71 | 28 / 72 | 15 / 17 | 15 / 15 | 263 | 216 | 1791 | 1850 |
+| 51-54 | 31 / 49 | 28 / 161 | 15 / 16 | 15 / 21 | 174 | 280 | 1846 | 1852 |
+| 54-57 | 30 / 48 | 27 / 43 | 16 / 21 | 15 / 18 | 194 | 229 | 1856 | 1865 |
+| 57-60 | 31 / 38 | 28 / 84 | 16 / 21 | 16 / 39 | 420 | 248 | 1843 | 1842 |
+| 60-63 | 30 / 47 | 34 / 99 | 18 / 72 | 16 / 18 | 427 | 332 | 1788 | 1827 |
+| 63-66 | 32 / 115 | 26 / 38 | 17 / 44 | 16 / 32 | 338 | 222 | 1765 | 1796 |
+| 66-69 | 28 / 50 | 28 / 61 | 16 / 17 | 16 / 17 | 230 | 211 | 1700 | 1796 |
+| 69-72 | 26 / 40 | 26 / 32 | 17 / 80 | 18 / 57 | 161 | 199 | 1747 | 1768 |
+| 72-75 | 29 / 50 | 25 / 51 | 16 / 54 | 16 / 66 | 95 | 194 | 1741 | 1770 |
+| 75-78 | 28 / 48 | 26 / 32 | 16 / 18 | 17 / 22 | 278 | 184 | 1751 | 1771 |
+| 78-81 | 29 / 72 | 27 / 71 | 17 / 18 | 17 / 75 | 223 | 164 | 1761 | 1790 |
+| 81-84 | 29 / 48 | 27 / 172 | 19 / 65 | 18 / 74 | 210 | 434 | 1759 | 1787 |
+| 84-87 | 29 / 67 | 26 / 93 | 18 / 76 | 17 / 75 | 247 | 268 | 1738 | 1783 |
+| 87-90 | 32 / 125 | 25 / 82 | 17 / 69 | 17 / 76 | 213 | 107 | 1758 | 1778 |
+| 90-93 | 32 / 54 | 28 / 73 | 17 / 44 | 18 / 21 | 235 | 248 | 1784 | 1806 |
+| 93-96 | 30 / 84 | 26 / 76 | 20 / 71 | 20 / 84 | 501 | 429 | 1758 | 1804 |
+| 96-99 | 32 / 41 | 28 / 104 | 17 / 22 | 15 / 17 | 427 | 197 | 1759 | 1776 |
+| 99-102 | 32 / 82 | 43 / 85 | 18 / 42 | 17 / 18 | 243 | 474 | 1752 | 1763 |
+| 102-105 | 28 / 91 | 26 / 35 | 16 / 18 | 18 / 115 | 336 | 195 | 1701 | 1790 |
+| 105-108 | 29 / 38 | 26 / 80 | 19 / 34 | 18 / 19 | 150 | 361 | 1727 | 1813 |
+| 108-111 | 30 / 51 | 25 / 88 | 17 / 32 | 16 / 17 | 225 | 162 | 1751 | 1774 |
+| 111-114 | 32 / 56 | 26 / 29 | 17 / 73 | 16 / 78 | 230 | 198 | 1819 | 1838 |
+| 114-117 | 30 / 45 | 27 / 35 | 16 / 25 | 16 / 17 | 204 | 533 | 1768 | 1813 |
+| 117-120 | 30 / 65 | 26 / 32 | 18 / 22 | 18 / 21 | 220 | 222 | 1794 | 1811 |
 
 ## From the lead, 31 Dec 2026, 04:55: `fix/engine-held-dishes` at `50beebb66` is reviewed, good
 
