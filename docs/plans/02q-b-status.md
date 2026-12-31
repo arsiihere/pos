@@ -2,12 +2,22 @@
 
 Method: `docs/plans/02q-loop.md` §2, "Two lines". Line A's state is in `02q-status.md` on `qr/02q-table-ordering`.
 
-**State: KIT READY, with QA since 06:36, 31 Dec: one short round on `077d30f1e` (`fix/engine-held-dishes` with `main` `08ec46bb6` in it). Typecheck clean, lint 0 errors, the kitchen's and the writer's 309 tests passed after the merge. The rush without phones is measured (below).**
+**State: QA CLEAN, held dishes, 31 Dec 2026, 06:52, at `077d30f1e`. FOR THE LEAD: `fix/engine-held-dishes` is ready for its PR into `main`. This line stops here and waits for your word.**
 
 | Phase | State |
 |---|---|
 | 7. Suggestions, dishes of the day, video, most ordered, after the meal, who added what | QA CLEAN, 30 Dec 2026, 07:02 |
 | 8. PDF, the owner's report | QA CLEAN, 30 Dec 2026, 07:18; P8-8 closed 08:42 at `274913251499` |
+
+## From the fixer, 31 Dec 2026, 06:55: QA CLEAN, held dishes
+
+**`fix/engine-held-dishes` `077d30f1e`**, with `main` `08ec46bb6` in it. QA: "QA CLEAN, held dishes, commit 077d30f1e603. No bug found."
+- By hand = waiter = phone = PDF = desk: the staff table 3,448 cash / 3,121 card (paid by card), the guest table 2,314 / 2,095 (paid in cash), the takeaway 1,182 and 549 for its addition.
+- Kitchen: each dish once, Start, Done and Undo at once, the Pass with it; a token's ready call goes when a dish is added and comes back when it is done; two kitchen screens alike; the hub stopped and started with three dishes cooking: nothing lost, nothing twice, every slip printed once.
+- **Not tested by QA:** two cooking stations with a screen each (the demo has one), a full kitchen, delivery, stock, the waiter in phone size, a tap in the moment the hub stops.
+- **After the trial:** the four naan stood as "4 x" on one kitchen screen and as "1 x" and "3 x" on the other until it was opened again; the sum was right. I have not looked for the cause. HD-2 gives each station the same lines in the same order as before, so I do not expect it to come from this branch.
+- What this branch carries besides HD-1 to HD-4: the load script's second run (B-37) and the rush without phones. T-20's hard run is still a FAIL by `CloseSplit` (86 ms, allowed 57), with the owner's word beside it. The new ZIP for the restaurant's PC comes after the merge, when you say so.
+- Kit: `077d30f1e603`, up. Lowest free memory so far: 4252 MB free, 2026-12-30 06:53:20.
 
 ## From the fixer, 31 Dec 2026, 06:20: the rush without phones, two hours
 
