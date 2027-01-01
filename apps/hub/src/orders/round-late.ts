@@ -13,9 +13,11 @@ export const dishLatePct = (): number => branchConfig()?.engine_settings?.dish_l
 
 /** The engine's line as `dish-late.ts` reads it; `cooked` false at a "Ready at once" station. */
 export function lateDish(line: EngineLine): LateDish {
-  const cooked = branchConfig()?.stations?.find((s) => s.station_id === line.station_id)?.is_counter !== true;
+  const station = branchConfig()?.stations?.find((s) => s.station_id === line.station_id);
+  const cooked = station?.is_counter !== true;
+  const start = station?.completion_mode !== 'single_tap' && station?.completion_mode !== 'auto_done' && !line.from_stock;
   const stage = line.stage === 'added' || line.stage === 'cooking' || line.stage === 'done' ? line.stage : 'served';
-  return { stage, fired_at: line.fired_at, started_at: line.started_at, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked };
+  return { stage, fired_at: line.fired_at, started_at: line.started_at, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked, start, weigh: line.weight_pending === true };
 }
 
 /** The line's due and orange instants while it is on the fire (fired, not done, not waiting for its weight); else null. */
