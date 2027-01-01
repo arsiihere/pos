@@ -54,7 +54,8 @@ const column = (page: Page) =>
     const wait = knx.querySelector('.kwait');
     const shown = wait === null ? [] : [...wait.children].filter((e) => box(e).left < box(wait).right - 1);
     return {
-      hiddenNext: [...list.children].filter((e) => !inside(e, box(list))).map((e) => e.textContent),
+      // without its clock time: the minute may turn between two reads
+      hiddenNext: [...list.children].filter((e) => !inside(e, box(list))).map((e) => (e.textContent ?? '').replace(/\d+:\d\d/, '')),
       outside: [...knx.children].filter((e) => !inside(e, box(knx))).map((e) => e.className),
       cutWaits: wait === null ? [] : shown.filter((e) => !inside(e, box(wait))).map((e) => e.textContent),
       waits: shown.map((e) => e.textContent),

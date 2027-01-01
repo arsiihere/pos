@@ -40,9 +40,15 @@ function lateRoom(card: HTMLElement): { late?: { head: boolean; rows: number } }
   // a name on one line has the room inside its 48 px row; one that wraps grows by the late word's line
   // ("Not served yet · 30 min late" of a counter dish: two lines on a narrow card)
   const ur = card.closest('[lang="ur"]') !== null ? CARD_RESERVE.ur : 0;
+  // ⚠️ KR4-7: a waiting row's time ("7:15 PM") narrows its name and is gone when the dish is late, so the name is measured
+  // without it: else the room changed, and the cards below moved, the moment the time left
+  const times = open.flatMap((r) => [...r.querySelectorAll<HTMLElement>('.pl__mk[data-mark="next_round"], .pl__mk[data-mark="due_now"]')]);
+  for (const m of times) m.style.display = 'none';
+  const wraps = new Map(open.map((r) => [r, (r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34]));
+  for (const m of times) m.style.display = '';
   const rows = open.reduce((n, r) => {
     if (r.querySelector('.pl__say') !== null) return n;
-    const lines = ((r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34 ? 1 : 0) + (r.hasAttribute('data-counter') && card.offsetWidth < 340 ? 1 : 0);
+    const lines = (wraps.get(r) === true ? 1 : 0) + (r.hasAttribute('data-counter') && card.offsetWidth < 340 ? 1 : 0);
     return n + lines * CARD_RESERVE.say + ur;
   }, 0);
   return { late: { head: card.querySelector('[data-late-mark="order"]') !== null, rows } };
