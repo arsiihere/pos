@@ -34,6 +34,11 @@ export interface KdsRow {
    */
   parts?: readonly KdsRow[];
   /**
+   * ⚠️ 03b v1.0.55 KR4-13: set only on a view row: units cooking and units of the same dish still waiting for their place
+   * (not fired); the row's units are both, its `parts` (and so its Done) only the cooking ones.
+   */
+  split?: { cooking: number; waiting: number };
+  /**
    * ⚠️ 03b v1.0.13 §3.3 (STAB-6): the line's batch load (EngineLine.load_id: from the catch-up, the plan line or the
    * FireDispatched); null / absent off a batch station. Keys the row per round.
    */
@@ -45,7 +50,7 @@ export interface KdsRow {
   priority?: RowPriority | null;
   /**
    * ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25): the engine-planned ready time (the line's group T) from the
-   * catch-up's Now row or the plan line that fired; the timer is late only after it. Absent / null = an older hub.
+   * catch-up's Now row or the plan line that fired; ⚠️ v1.0.55 KR4-2: the timer no longer reads it. Absent / null = an older hub.
    */
   planned_ready_ms?: number | null;
 }

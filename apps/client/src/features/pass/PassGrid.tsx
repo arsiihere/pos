@@ -33,6 +33,15 @@ export interface PassGridProps {
   reserve?: boolean;
 }
 
+/** ⚠️ 03b v1.0.55 KR4-7: a dish turning late moves no card — the room its words may still need (layout.ts CARD_RESERVE). */
+function lateRoom(card: HTMLElement): { late?: { head: boolean; rows: number } } {
+  const open = [...card.querySelectorAll<HTMLElement>('.pl:not(.pl--muted)')];
+  if (open.length === 0) return {};
+  // a name on one line has the room inside its 48 px row; one that wraps grows by the late word's line
+  const rows = open.filter((r) => r.querySelector('.pl__say') === null && (r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34).length;
+  return { late: { head: card.querySelector('[data-late-mark="order"]') !== null, rows } };
+}
+
 export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, className, onCols, reserve = false }: PassGridProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -117,7 +126,7 @@ export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, clas
         // ⚠️ KR3-23: with `reserve`, the layout keeps the foot's and the status line's room under a card that does not
         // show them yet (its box is that much taller than the card), so they appear without moving anything
         const drawn = Math.ceil(inner.scrollHeight);
-        const h = reserve ? layoutHeight(drawn, { foot: inner.querySelector(':scope > .pc__f') !== null, strip: inner.querySelector(':scope > .pc__slot:not(:empty)') !== null }) : drawn;
+        const h = reserve ? layoutHeight(drawn, { foot: inner.querySelector(':scope > .pc__f') !== null, strip: inner.querySelector(':scope > .pc__slot:not(:empty)') !== null, ...lateRoom(inner) }) : drawn;
         if (h > 0 && measured.current.get(key) !== h) {
           measured.current.set(key, h);
           changed = true;

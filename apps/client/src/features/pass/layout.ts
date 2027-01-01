@@ -159,6 +159,21 @@ export function placeCards(
 }
 
 /**
+ * ⚠️ 03b v1.0.55 KR4-7: how many cards Tidy would give another column because the cards stand in fewer columns than there
+ * is room for (the screen was upright and turned back: every card keeps column 1); 0 = they use all the room. `keys` is the
+ * true order, the one Tidy lays out in. A card with no box yet (it comes with this draw) is not counted.
+ */
+export function spreadable(keys: readonly string[], boxes: ReadonlyMap<string, SlotBox>, spans: ReadonlyMap<string, number>, cols: number): number {
+  const known = keys.filter((k) => boxes.has(k));
+  const cards = new Map(known.map((k) => [k, { span: spans.get(k) ?? boxes.get(k)!.span, h: boxes.get(k)!.h }]));
+  const slots = known.map((key) => ({ key, gap: false }));
+  const used = (placed: readonly Placed[]) => new Set(placed.flatMap((p) => Array.from({ length: p.span }, (_, i) => p.col + i))).size;
+  const now = placeCards(slots, cards, boxes, cols).placed;
+  const tidy = placeCards(slots, cards, new Map(), cols).placed;
+  return used(now) >= used(tidy) ? 0 : now.filter((p, i) => p.col !== tidy[i]!.col).length;
+}
+
+/**
  * ⚠️ KR3-16 (5), KR3-23: whether a card's measured height (≠ its applied height) is applied to the layout now: when no
  * finger has touched the cards for the guard; otherwise at `waitUntil` (the guard's end), so nothing moves under a finger
  * — the tapped card's own change too (Ready to serve after its last Done), since applying it would push the cards under
@@ -185,11 +200,12 @@ export function overDrawn(key: string, applied: number, measured: number | undef
  * under it moves when they come: the foot (Ready to serve, 64 px) and the status line (the Ready's Undo, a message,
  * 44 px). A part already shown keeps no extra room (it is in the card's own height).
  */
-export const CARD_RESERVE = Object.freeze({ foot: 64, strip: 44 });
+export const CARD_RESERVE = Object.freeze({ foot: 64, strip: 44, /** ⚠️ 03b v1.0.55 KR4-2, KR4-7: the head's "Karahi 8 min late" on its second line */ late: 20, /** a late word under a dish name that already wraps */ say: 18 });
 
 /** ⚠️ KR3-23: a card's height in the layout: its drawn height + the room for the parts it does not show yet */
-export function layoutHeight(drawn: number, shows: { foot: boolean; strip: boolean }): number {
-  return drawn + (shows.foot ? 0 : CARD_RESERVE.foot) + (shows.strip ? 0 : CARD_RESERVE.strip);
+export function layoutHeight(drawn: number, shows: { foot: boolean; strip: boolean; /** ⚠️ KR4-7: absent = nothing can turn late any more */ late?: { head: boolean; rows: number } }): number {
+  const late = shows.late === undefined ? 0 : (shows.late.head ? 0 : CARD_RESERVE.late) + shows.late.rows * CARD_RESERVE.say;
+  return drawn + late + (shows.foot ? 0 : CARD_RESERVE.foot) + (shows.strip ? 0 : CARD_RESERVE.strip);
 }
 
 /** px of a card's parts before its first draw (pass-r3.css): the head, a station heading, a dish row, the foot, a message */

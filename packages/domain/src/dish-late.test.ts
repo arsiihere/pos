@@ -102,3 +102,17 @@ describe('KR4-2: the waiter counts from the dishes the hub sends, and says the v
     expect(lateFromDishes({ ...body, now_ms: 25 * MIN })).toEqual({ minutes: 5, name: 'Karahi' });
   });
 });
+
+describe('[03b v1.0.55 KR4-2, KR4-4] a dish with no Start to press, and one that waits for its weight', () => {
+  const M = 60_000;
+  const d = { stage: 'added' as const, fired_at: 0, started_at: null, prep_ms: 0, cook_ms: 20 * M, cooked: true };
+  it('no Start button: never "Press Start"; late by its own time all the same', () => {
+    expect(dishLate({ ...d, start: false }, 3 * M)).toBeNull();
+    expect(dishLate({ ...d, start: false }, 28 * M)).toEqual({ why: 'cooking', minutes: 8, alert: false });
+    expect(dishLate(d, 3 * M)?.why).toBe('press_start');
+  });
+  it('waiting for its weight: no due time, so no screen counts it', () => {
+    expect(dishDue({ ...d, weigh: true })).toBeNull();
+    expect(dishLate({ ...d, weigh: true }, 60 * M)).toBeNull();
+  });
+});

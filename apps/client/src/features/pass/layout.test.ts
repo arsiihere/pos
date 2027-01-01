@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrangeSlots, type Slot, type SlotBox } from '../kds/fixed-grid';
-import { CARD_RESERVE, cardSpan, dishColumns, estimateHeight, fitsGap, heightStep, layoutHeight, overDrawn, passColumns, placeCards, PASS_LAYOUT, type CardSize } from './layout';
+import { CARD_RESERVE, cardSpan, dishColumns, estimateHeight, fitsGap, heightStep, layoutHeight, overDrawn, passColumns, placeCards, PASS_LAYOUT, spreadable, type CardSize } from './layout';
 
 // ⚠️ 03b v1.0.46 KR3-16: the ONE Pass layout — columns, spans, dish columns, placement, gaps, Tidy, the finger rule.
 
@@ -178,5 +178,37 @@ describe('KR3-23 the room for the foot and the status line is kept under a card 
     expect(layoutHeight(cooking, { foot: false, strip: false })).toBe(withUndo);
     expect(layoutHeight(withFoot, { foot: true, strip: false })).toBe(withUndo);
     expect(layoutHeight(withUndo, { foot: true, strip: true })).toBe(withUndo);
+  });
+});
+
+describe('03b v1.0.55 KR4-7 Tidy when the cards stand in fewer columns than there is room for', () => {
+  const keys = ['a', 'b', 'c', 'd', 'e'];
+  const box = (col: number, span = 1): SlotBox => ({ col, span, h: 200, min: 0 });
+  const ones = new Map(keys.map((k) => [k, 1]));
+  it('all in column 1 of four: the cards that would change column', () => {
+    expect(spreadable(keys, new Map(keys.map((k) => [k, box(0)])), ones, 4)).toBe(3); // a stays, e comes back to column 1
+  });
+  it('upright (one column), one card, or spread already: nothing', () => {
+    expect(spreadable(keys, new Map(keys.map((k) => [k, box(0)])), ones, 1)).toBe(0);
+    expect(spreadable(['a'], new Map([['a', box(0)]]), ones, 4)).toBe(0);
+    expect(spreadable(keys, new Map(keys.map((k, i) => [k, box(i % 4)])), ones, 4)).toBe(0);
+  });
+  it('a wide card counts all its columns', () => {
+    const spans = new Map([['a', 3], ['b', 1]]);
+    expect(spreadable(['a', 'b'], new Map([['a', box(0, 3)], ['b', box(3)]]), spans, 4)).toBe(0);
+    expect(spreadable(['a', 'b'], new Map([['a', box(0, 1)], ['b', box(0)]]), spans, 4)).toBe(1);
+  });
+  it('a card that comes with this draw is not counted', () => {
+    expect(spreadable(['a', 'b'], new Map([['a', box(0)]]), ones, 4)).toBe(0);
+  });
+});
+
+describe('[03b v1.0.55 KR4-7] a dish turning late moves no card', () => {
+  it('the room of the late words is kept while they are not shown; nothing for a card that cannot turn late', () => {
+    const on = { foot: true, strip: true };
+    const before = layoutHeight(200, { ...on, late: { head: false, rows: 1 } });
+    expect(before).toBe(200 + CARD_RESERVE.late + CARD_RESERVE.say);
+    expect(layoutHeight(200 + CARD_RESERVE.late + CARD_RESERVE.say, { ...on, late: { head: true, rows: 0 } })).toBe(before);
+    expect(layoutHeight(200, on)).toBe(200);
   });
 });

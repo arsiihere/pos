@@ -63,7 +63,7 @@ test('[03b v1.0.52 LF-2] an allergy note is never under the buttons, however man
           height: Math.round(card.height),
           over: [...c.querySelectorAll('.kl__body > *')].filter((el) => el.getBoundingClientRect().bottom > acts.top + 0.5).map((el) => el.textContent),
           outside: acts.bottom > card.bottom + 0.5,
-          note: box('.kl__note') !== undefined,
+          note: box('.allergy') !== undefined, // ⚠️ v1.0.55 KR4-9: was .kl__note,
         };
       }),
     );

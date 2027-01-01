@@ -20,6 +20,7 @@ import { ScreenlessActions } from './actions/ScreenlessActions';
 import { guardEnd, guarded } from '../kds/actions/tap-rule';
 import { cardGroups, PassCard } from './cards/PassCard';
 import { PassIcon } from './cards/icons';
+import { allergyChips } from '../../components/AllergyNote';
 import { cardLate, dishLate, DISH_LATE_PCT_DEFAULT } from './cards/marks';
 import { motionOf, type CardMotion } from './motion';
 import { Loading, Offline } from './states/Offline';
@@ -27,7 +28,7 @@ import { PointArchived, watchPoint } from './states/PointArchived';
 import { PointRetired } from './states/PointRetired';
 import { ReadOnly } from './states/ReadOnly';
 import { PassGrid } from './PassGrid';
-import { cardSpan, dishColumns, estimateHeight, fitsGap } from './layout';
+import { cardSpan, dishColumns, estimateHeight, fitsGap, spreadable } from './layout';
 import { buzzSettingsOf, pageBuzz } from './buzz';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
@@ -196,8 +197,11 @@ export function PassScreen() {
   // 02b-tk C3-4: the filter chip and, while Takeaway is on, the takeaway promises
   // ⚠️ 03b v1.0.43 KQ25-1: kept on this device with the slot map (its scope)
   const [filter, setFilterState] = useState<PassFilter>(readPassFilter);
+  const listRef = useRef<HTMLDivElement>(null);
   const setFilter = (f: PassFilter) => {
     writePassFilter(f);
+    // ⚠️ 03b v1.0.55 KR4-8: its first cards are in sight (the old scroll place could be below the last of them)
+    if (listRef.current !== null) listRef.current.scrollTop = 0;
     setFilterState(f);
   };
   const apiRef = useRef(shell.api);
@@ -433,7 +437,8 @@ export function PassScreen() {
     },
   );
   // ⚠️ 03b v1.0.46 KR3-19: no takeover sections any more (the red strip + Start / Done on the cards)
-  const waiting = slots.pending();
+  // ⚠️ 03b v1.0.55 KR4-7: Tidy also when the cards stand in fewer columns than there is room for (upright and back)
+  const waiting = Math.max(slots.pending(), spreadable(shown.map((b) => b.key), slots.boxes(), new Map([...sizes].map(([k, z]) => [k, z.span])), cols));
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   // ⚠️ 03b v1.0.45 KR3-5 c (dine-in): the branch's ready window (engine_settings.ready_window_ms, the hub default when absent)
   const win = (shell.config?.snapshot?.()?.engine_settings as { ready_window_ms?: unknown } | undefined)?.ready_window_ms;
@@ -442,11 +447,13 @@ export function PassScreen() {
   // station plans every staff socket gets)
   const pct = (shell.config?.snapshot?.()?.engine_settings as { dish_late_pct?: unknown } | undefined)?.dish_late_pct;
   const latePct = typeof pct === 'number' ? pct : DISH_LATE_PCT_DEFAULT;
+  const chips = allergyChips(shell.config?.snapshot?.());
   const fireAt = new Map<string, number>();
   for (const plan of pass.takeovers.plans().values()) for (const l of plan.lines) fireAt.set(l.order_item_id, l.fire_ms);
   const dueOf = (id: string) => fireAt.get(id) ?? null;
   // ⚠️ 03b v1.0.45 KR3-8: which card animates now (late / ready / new; ≤ 3 at once; none on the first catch-up)
   const counterStations = new Set(view.stations.filter((x) => x.ready_at_once === true).map((x) => x.station_id));
+  const oneTap = new Set(view.stations.filter((x) => ['single_tap', 'auto_done'].includes(modeOf(shell, x.station_id) ?? '')).map((x) => x.station_id));
   const motions: ReadonlyMap<string, CardMotion> = motion.step(
     allBags.map((b) => {
       const st = bagState(b, nowMs).state;
@@ -457,14 +464,14 @@ export function PassScreen() {
       return {
         key: b.key,
         ready: st === 'ready' || st === 'sent',
-        late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs })?.kind ?? null,
+        late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs, latePct, counterStations })?.kind ?? null,
         // ⚠️ KR3-18 / KR3-20: the dishes the ONE rule calls late now (they flash and buzz when they become so)
         // ⚠️ 03b v1.0.48 KQ28-6: the card's counter rows (their arrival buzzes)
         counterRows: b.orders.flatMap((x) => x.lines.filter((l) => counterStations.has(l.station_id)).map((l) => l.order_item_id)),
         lateRows: b.orders.flatMap((x) =>
           x.lines.filter((l) => {
-            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id) })?.kind;
-            return k === 'cooking_long' || k === 'due_now';
+            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id), counter: counterStations.has(l.station_id), oneTap: oneTap.has(l.station_id) })?.kind;
+            return k === 'dish' || k === 'due_now';
           }).map((l) => l.order_item_id),
         ),
       };
@@ -571,7 +578,7 @@ export function PassScreen() {
           ))}
         </div>
       )}
-      <div className="pscroll">
+      <div className="pscroll" ref={listRef}>
         {shown.length === 0 ? (
           <div className="empty empty--pass">
             <Ring size={96} pct={100} tone="ok">
@@ -748,6 +755,8 @@ export function PassScreen() {
                 state,
                 promiseMs: promise,
                 readyWindowMs,
+                latePct,
+                counterStations,
               });
               // the Ready's Undo (30 s) in the status strip; ⚠️ 03b v1.0.30 KQ15-2: a part Ready reads "{n} of {all} ready"
               // ⚠️ 03b v1.0.42 KQ24-15: only a Ready with a dish of it still here (openReady)
@@ -809,8 +818,8 @@ export function PassScreen() {
                           n: String(late.minutes),
                         })}
                       >
-                        <PassIcon name="late" />
-                        <span className="num">{late.minutes}</span>
+                        <PassIcon name="plate" />
+                        <span>{fill(t('pass.r3.min'), { n: String(late.minutes) })}</span>
                       </span>
                     )}
                   </>
@@ -822,8 +831,8 @@ export function PassScreen() {
                       n: String(late.minutes),
                     })}
                   >
-                    <PassIcon name="late" />
-                    <span className="num">{late.minutes}</span>
+                    <PassIcon name="plate" />
+                    <span>{fill(t('pass.r3.min'), { n: String(late.minutes) })}</span>
                   </span>
                 ) : null;
               return (
@@ -848,6 +857,8 @@ export function PassScreen() {
                   span={span}
                   reprint={!archived}
                   latePct={latePct}
+                  allergyChips={chips}
+                  oneTap={oneTap}
                   dueOf={dueOf}
                   flashRows={flashRows}
                   picker={

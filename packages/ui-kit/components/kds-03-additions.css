@@ -495,3 +495,25 @@
 .pu[lang="ur"] :is(.pc__n, .kl__n):has(> small):not(:has(.plt)) { direction: rtl; }
 .pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small { unicode-bidi: isolate; margin-inline-start: 8px; }
 .pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small::before { content: "·"; margin-inline-end: 6px; }
+
+/* ⚠️ 03b v1.0.55 KR4-4 (owner 2027-01-01): Start not pressed for 2 minutes — the card's edge and its "Press Start" are
+   orange. The words stand in the strip kept under the buttons (KQ21-15), so they move nothing; a refusal there goes first */
+.kl.s-press { --kt-edge: var(--warn); --kt-edge-w: 3px; }
+.kl__slot > .kl__band--press { justify-content: center; background: var(--c-solid, var(--c)); color: #1E1003; font-weight: 850; }
+.kl__slot > .kl__msg ~ .kl__band--press { display: none; }
+/* ⚠️ 03b v1.0.55 KR4-6: why the dishes of Later wait. Under Later the list takes only the room the Next rows leave: it
+   gives way before them (the huge shrink), and a line that does not fit whole wraps out of the clipped box, never half a
+   line; "Later: n" above still counts every dish */
+.kwait { display: flex; flex-flow: column wrap; gap: 6px 24px; flex: 0 99999 auto; min-height: 0; overflow: hidden; font-size: 17px; font-weight: 650; line-height: 1.3; color: var(--ink-2); }
+.kwait > * { width: 100%; box-sizing: border-box; padding: 0 4px; overflow-wrap: anywhere; }
+/* an empty first row: without it the first line always stays in the box, cut when there is no room for even one */
+.knx .kwait::before { content: ''; width: 100%; height: 0; }
+.kwait__more { color: var(--muted); }
+.kgrid > .knx > .klater, .kgrid > .knx > .kmore, .kgrid > .knx > .ksec__h { flex: none; }
+.kfull .kwait { flex: none; flex-wrap: nowrap; gap: 10px; max-width: 100%; padding: 0 24px; box-sizing: border-box; font-size: 24px; color: var(--ink); }
+/* ⚠️ 03b v1.0.55 (KR4's upright size, 800 x 1280): two columns of cards beside a 340 px Next were 181 px wide and "Start" and
+   "Reprint" ran out of their buttons into each other. Upright: a narrower Next, and a card's buttons one above the other */
+@media (orientation: portrait) {
+  .kgrid--1280 { --knx-w: 260px; }
+  .kgrid--1280 .kcards--fixed > .kl > .kl__acts { grid-template-columns: minmax(0, 1fr); }
+}

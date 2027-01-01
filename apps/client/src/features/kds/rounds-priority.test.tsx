@@ -12,8 +12,8 @@ import { StationView } from './station/StationView';
 import { createKdsStore, type KdsView } from './store';
 
 // 03b v1.0.14 §3.3 (STAB-6, STAB-7; 03a v1.2.10 To 03b #9, #10): at a batch station a split line's parts in different
-// loads are different rows with a station-wide round tag; a priority line shows "Priority · n min late" (n only from
-// the engine view; a LinePrioritized frame shows "Priority" alone); rows on screen never move; a new Next row is
+// loads are different rows with a station-wide round tag; a priority line shows "Priority" (⚠️ 03b v1.0.55 KR4-2: the word
+// alone, was "Priority · n min late": a prediction is not minutes late); rows on screen never move; a new Next row is
 // appended at the bottom. Tests 93, 94, 95 (KDS part).
 
 const ST = 'ST-TANDOOR';
@@ -163,7 +163,7 @@ describe('[03b v1.0.14 §3.3, #93] KDS rows per batch round (STAB-6)', () => {
 describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
   const prio = (minutes_late: number) => ({ since_ms: MIN, minutes_late });
 
-  it('[#94] a station_plan line with minutes_late 6 → "Priority · 6 min late"; 0 → "Priority" alone; a grouped row with one priority part shows the chip', () => {
+  it('[#94; v1.0.55 KR4-2] a station_plan line with minutes_late 6 or 0 → "Priority" alone, no minutes; a grouped row with one priority part shows the chip', () => {
     const s = store();
     s.apply(
       catchUp(body([], [detail('A'), detail('B'), detail('G', { part_of: 'G' }), detail('G-p2', { part_of: 'G' })]), [
@@ -175,7 +175,7 @@ describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
     );
     m = mount();
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
-    expect(nextRows().map(chipOf)).toEqual([fill(t('kds.priority'), { n: '6' }), t('kds.priority_short'), fill(t('kds.priority'), { n: '2' })]);
+    expect(nextRows().map(chipOf)).toEqual([t('kds.priority_short'), t('kds.priority_short'), t('kds.priority_short')]);
   });
 
   it('[#94] Now: the chip from the catch-up; after Start the chip goes; a boosted line keeps its red mark and stands above it', () => {
@@ -184,7 +184,7 @@ describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
     m = mount();
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
     expect(nowCards().map((c) => c.getAttribute('data-id'))).toEqual(['X', 'P']);
-    expect(chipOf(nowCards()[1]!)).toBe(fill(t('kds.priority'), { n: '4' }));
+    expect(chipOf(nowCards()[1]!)).toBe(t('kds.priority_short'));
     expect(nowCards()[0]!.querySelector('.kmk.c-danger')).not.toBeNull();
     s.apply(ev('ItemStarted', { order_item_id: 'P', started_at: 2 * MIN, source: 'tap' }));
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
@@ -198,10 +198,10 @@ describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
     m = mount();
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
     expect(nextRows().map((r) => r.getAttribute('data-id'))).toEqual(['A', 'B', 'P']);
-    expect(chipOf(nextRows()[2]!)).toBe(fill(t('kds.priority'), { n: '6' }));
+    expect(chipOf(nextRows()[2]!)).toBe(t('kds.priority_short'));
   });
 
-  it('[#95; m-6] a LinePrioritized frame sets "Priority" with no minutes whatever its delay_ms; the next station_plan makes it "Priority · 6 min late"; an id not held is ignored', () => {
+  it('[#95; m-6] a LinePrioritized frame sets "Priority" with no minutes whatever its delay_ms; it stays "Priority" with the next station_plan (v1.0.55 KR4-2); an id not held is ignored', () => {
     const s = store();
     s.apply(catchUp(body([nowLine('F')], [detail('A')]), [planLine('A')]));
     s.apply(ev('LinePrioritized', { order_id: 'O1', group_id: 'O1:0', order_item_ids: ['A', 'F', 'NOPE'], delay_ms: 7 * MIN, at_ms: 2 * MIN }));
@@ -212,6 +212,50 @@ describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
     expect(s.snapshot().rows.map((r) => r.order_item_id)).toEqual(['F']);
     s.apply(planFrame([planLine('A', { priority: prio(6) })]));
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
-    expect(nextRows().map(chipOf)).toEqual([fill(t('kds.priority'), { n: '6' })]);
+    expect(nextRows().map(chipOf)).toEqual([t('kds.priority_short')]);
+  });
+});
+
+describe('[03b v1.0.55 KR4-13] part cooking, part waiting: one row', () => {
+  const P = ['N', 'N-p2', 'N-p3', 'N-p4', 'N-p5'];
+  const parts = (ids: string[], d: Partial<LineDetail> = {}) => ids.map((id) => detail(id, { part_of: 'N', ...d }));
+  const cooking = (id: string, over: Partial<NowLine> = {}) => nowLine(id, { stage: 'cooking', started_at: MIN, load_id: 'ST:L1', ...over }, { part_of: 'N', options: ['Extra butter'] });
+  const splitOf = (el: Element) => el.querySelector('[data-split]')?.textContent ?? null;
+  const counts = () => [m.container.querySelector('.knx .ksec__h .n')?.textContent, m.container.querySelector('.klater b')?.textContent];
+
+  it('"5 × Naan · 2 cooking, 3 waiting"; not again under Next or Later, whose counts follow; Done goes to the cooking parts only; other dishes stay in Next', async () => {
+    const s = store();
+    s.apply(
+      catchUp(body([cooking('N'), cooking('N-p2')], [...parts(P.slice(2), { options: ['Extra butter'] }), detail('R', { item_name: 'Roghni Naan' })]), [
+        planLine('N-p3', { load_id: 'ST:L2' }),
+        planLine('N-p4', { load_id: 'ST:L2' }),
+        planLine('N-p5', { load_id: 'ST:L3', frozen: false }),
+        planLine('R', { load_id: 'ST:L2' }),
+      ]),
+    );
+    const calls: Calls = [];
+    m = mount();
+    m.render(<Harness api={fakeApi(calls)} v={s.snapshot()} />);
+    expect(nowCards().map((c) => [itemText(c), splitOf(c), c.querySelector('.kl__opts')?.textContent])).toEqual([['5\u00a0×Naan', '2 cooking, 3 waiting', '5 x Extra butter']]);
+    expect(nextRows().map(itemText)).toEqual(['1\u00a0×Roghni Naan']);
+    expect(counts()).toEqual(['1', '0']);
+    expect(m.container.querySelector('.kwait')).toBeNull();
+    m.click(m.button('Done', nowCards()[0]));
+    await flush();
+    expect(calls.map(([name, p]) => [name, (p as { order_item_id: string }).order_item_id]).sort()).toEqual([['doneItem', 'N'], ['doneItem', 'N-p2']]);
+  });
+
+  it('a part that fired and needs its Start keeps its own row; a second cooking load too, the waiting ones are in the first; once the cooking is done the waiting are in Next again', () => {
+    const s = store();
+    s.apply(catchUp(body([cooking('N'), cooking('N-p2', { load_id: 'ST:L2' }), nowLine('N-p3', { load_id: 'ST:L3' }, { part_of: 'N' })], parts(P.slice(3))), [planLine('N-p4', { load_id: 'ST:L4' }), planLine('N-p5', { load_id: 'ST:L4' })]));
+    m = mount();
+    m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
+    expect(nowCards().map((c) => [itemText(c), splitOf(c)])).toEqual([['3\u00a0×Naan', '1 cooking, 2 waiting'], ['1\u00a0×Naan', null], ['1\u00a0×Naan', null]]);
+    expect(nextRows()).toHaveLength(0);
+    s.apply(ev('ItemDone', { order_item_id: 'N', done_at: 2 * MIN }));
+    s.apply(ev('ItemDone', { order_item_id: 'N-p2', done_at: 2 * MIN }));
+    m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
+    expect(nowCards().map(splitOf)).toEqual([null, null, null]);
+    expect(nextRows().map(itemText)).toEqual(['2\u00a0×Naan']);
   });
 });

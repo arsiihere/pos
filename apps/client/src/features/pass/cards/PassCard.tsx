@@ -1,6 +1,9 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import { isAllergyNote } from '@pos/domain';
+import { AllergyNote } from '../../../components/AllergyNote';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { itemLateText } from '../../../i18n/item-late';
 import { deliveryLabel, tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
 import { lineTags, onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
@@ -77,8 +80,12 @@ export interface PassCardProps {
   motion?: 'late' | 'ready' | 'new' | null;
   /** ⚠️ 03b v1.0.46 KR3-16 (3): the columns this card spans (pass/layout.ts cardSpan); > 1 = its dishes in that many columns */
   span?: number;
-  /** ⚠️ KR3-18: the branch's `dish_late_pct` (absent = 150) */
+  /** ⚠️ KR3-18: the branch's `dish_late_pct` (absent = 125) */
   latePct?: number;
+  /** ⚠️ v1.0.55 KR4-4: the stations with no Start to press */
+  oneTap?: ReadonlySet<string>;
+  /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
+  allergyChips?: readonly string[];
   /** ⚠️ KR3-18: a line not fired → its fire time from the station plan (null = not known) */
   dueOf?: (order_item_id: string) => number | null;
   /** ⚠️ KR3-20: the rows flashing now (a row that just became late) */
@@ -181,6 +188,8 @@ export function PassCard({
   motion = null,
   span = 1,
   latePct,
+  oneTap,
+  allergyChips = [],
   dueOf,
   flashRows,
   picker = null,
@@ -278,9 +287,10 @@ export function PassCard({
           </span>
           <span className="pc__t pc__ms">
             {late?.kind === 'order' ? (
-              <span className="pc__lt c-warn" data-late-mark="order" aria-label={fill(t('pass.r3.order_late'), { n: String(late.minutes) })}>
+              // ⚠️ 03b v1.0.55 KR4-2: "Karahi 8 min late", the latest dish, its name whole
+              <span className="pc__lt pc__lt--what c-warn" data-late-mark="order" data-minutes={late.minutes}>
                 <PassIcon name="late" />
-                <span className="num">{late.minutes}</span>
+                <span>{itemLateText(late.name, late.minutes)}</span>
               </span>
             ) : readyAt !== null && st === 'sent' ? (
               <span className="pc__m pc__rdat c-ok" data-ready-at="" {...(readyTitle !== null ? { title: readyTitle } : {})}>
@@ -336,7 +346,7 @@ export function PassCard({
           </button>
         ))}
       </div>
-      {note !== null && (
+      {note !== null && !isAllergyNote(note, allergyChips) && (
         <div className="pc__on">
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 4h10l4 4v12H5z" />
@@ -345,6 +355,11 @@ export function PassCard({
             <path d="M8.5 16h5" />
           </svg>
           <span>{note}</span>
+        </div>
+      )}
+      {note !== null && isAllergyNote(note, allergyChips) && (
+        <div className="pc__al">
+          <AllergyNote note={note} />
         </div>
       )}
       {/* ⚠️ 03b v1.0.46 KR3-16 (2), (3): every row shows (no inner scroll); a wide card stands its station groups in
@@ -378,6 +393,8 @@ export function PassCard({
                 nowMs: now,
                 ...(latePct === undefined ? {} : { latePct }),
                 dueAt: due,
+                parts: r.parts,
+                oneTap: oneTap?.has(r.line.station_id) === true,
               });
               const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
               return (
@@ -386,9 +403,12 @@ export function PassCard({
                   line={r.line}
                   view={view}
                   utcOffsetMs={utcOffsetMs}
+                  nowMs={now}
+                  allergyChips={allergyChips}
                   flash={flashRows?.has(r.line.order_item_id) === true}
                   {...(acts && lineActions !== undefined ? { action: lineActions(r.line, r.parts, view.end) } : {})}
                   {...(r.of === undefined ? {} : { of: r.of })}
+                  {...(r.split === undefined ? {} : { split: r.split })}
                 />
               );
             }),
