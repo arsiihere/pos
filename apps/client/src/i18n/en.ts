@@ -6406,6 +6406,7 @@ export const en = {
   'pass.r4.item_late': '{item} {n} min late',
   'pass.r4.press_start': 'Press Start',
   'pass.r4.not_served': 'Not served yet',
+  'pass.r4.split': '{cooking} cooking, {waiting} waiting',
   'pass.r4.stands': 'Ready for {n} min',
   'pass.r4.made_again': 'Made again',
   'pass.r4.made_again_ready': 'ready {time}',

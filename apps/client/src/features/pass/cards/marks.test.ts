@@ -1,6 +1,7 @@
 import { UNDO_DONE_MS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
+import { groupLines } from './parts';
 import { cardLate, deliveryPaidMark, dishName, passStarts, refundedRow, rowView, type RowCtx } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
@@ -232,5 +233,23 @@ describe('[03b v1.0.55 KR4-2, KR4-4, KR4-10] what a row says', () => {
     expect(at(5)).toEqual({ kind: 'stands', minutes: 5, orange: true });
     expect(at(9, { handed_over: true })).toEqual({ kind: 'none' });
     expect(rowView(line('A', 'done'), ctx()).end).toEqual({ kind: 'none' });
+  });
+});
+
+describe('[03b v1.0.55 KR4-13] a part cooking and a part waiting for its place are one row', () => {
+  const part = (id: string, stage: PointLine['stage'], over: Partial<PointLine> = {}) => line(id, stage, { part_of: 'D', item_name: 'Naan', ...over });
+  const waits = { fired_at: null };
+  it('"×5 · 2 cooking, 3 waiting"; its tap works on the cooking part only', () => {
+    const rows = groupLines([part('D', 'cooking'), part('D2', 'cooking'), part('D3', 'added', waits), part('D4', 'added', waits), part('D5', 'added', waits)]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.line.units).toBe(5);
+    expect(rows[0]!.split).toEqual({ cooking: 2, waiting: 3 });
+    expect(rows[0]!.parts.map((p) => p.order_item_id)).toEqual(['D', 'D2']);
+  });
+  it('a part that fired and needs its Start keeps its own row; all waiting = one plain row; a done part keeps its row', () => {
+    expect(groupLines([part('D', 'cooking'), part('D2', 'added', { fired_at: 5 })]).map((r) => [r.line.units, r.split])).toEqual([[1, undefined], [1, undefined]]);
+    expect(groupLines([part('D', 'added', waits), part('D2', 'added', waits)]).map((r) => [r.line.units, r.split])).toEqual([[2, undefined]]);
+    const mixed = groupLines([part('D', 'done'), part('D2', 'cooking'), part('D3', 'added', waits)]);
+    expect(mixed.map((r) => [r.line.stage, r.line.units, r.split])).toEqual([['done', 1, undefined], ['cooking', 2, { cooking: 1, waiting: 1 }]]);
   });
 });

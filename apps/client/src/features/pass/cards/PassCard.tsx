@@ -403,6 +403,7 @@ export function PassCard({
                   flash={flashRows?.has(r.line.order_item_id) === true}
                   {...(acts && lineActions !== undefined ? { action: lineActions(r.line, r.parts, view.end) } : {})}
                   {...(r.of === undefined ? {} : { of: r.of })}
+                  {...(r.split === undefined ? {} : { split: r.split })}
                 />
               );
             }),

@@ -17,3 +17,4 @@
 .pu .pc.pc--r3 > .pc__al { padding: 0 10px 6px; }
 /* the late card's edge stays whole beside its orange rows */
 .pu .pc.pc--r3.pc--lateb .pl.pl--r3.pl--late { margin-inline: 3px; padding-inline: 9px 3px; }
+.pu .pc .pl.pl--r3 .pl__split { display: block; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--r3-muted); }

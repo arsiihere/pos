@@ -3469,6 +3469,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r4.item_late': '{item} {n} منٹ لیٹ',
   'pass.r4.press_start': 'شروع دبائیں',
   'pass.r4.not_served': 'ابھی نہیں دیا',
+  'pass.r4.split': '{cooking} پک رہے ہیں، {waiting} انتظار میں',
   'pass.r4.stands': '{n} منٹ سے تیار',
   'pass.r4.made_again': 'دوبارہ بن رہا ہے',
   'pass.r4.made_again_ready': '{time} پر تیار',

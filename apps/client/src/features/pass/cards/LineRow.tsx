@@ -87,6 +87,8 @@ export interface LineRowProps {
   action?: ReactNode;
   /** ⚠️ 03b v1.0.23 KQ1-1: a split line part done — "n of m" after the quantity */
   of?: { done: number; all: number };
+  /** ⚠️ 03b v1.0.55 KR4-13: "2 cooking, 3 waiting" */
+  split?: { cooking: number; waiting: number };
   utcOffsetMs?: number;
   /** ⚠️ 03b v1.0.46 KR3-20: the row just became late — its one flash (motion.ts) */
   flash?: boolean;
@@ -96,7 +98,7 @@ export interface LineRowProps {
   allergyChips?: readonly string[];
 }
 
-export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
+export function LineRow({ line, view, action, of, split, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const allergy = isAllergyNote(line.kitchen_note, allergyChips);
   const extra: ReactNode[] = [...(line.wanted_g === undefined ? [] : [fill(t('kds.about'), { w: `${line.wanted_g / 1000} ${t('quantity.kg')}` })]), ...line.options.map(piece), ...(line.kitchen_note === null || allergy ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
@@ -124,6 +126,11 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false
         {of !== undefined && (
           <span className="pl__of num" data-of="">
             {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
+          </span>
+        )}
+        {split !== undefined && (
+          <span className="pl__split" data-split="">
+            {fill(t('pass.r4.split'), { cooking: String(split.cooking), waiting: String(split.waiting) })}
           </span>
         )}
         {view.say !== null && <LateSay say={view.say} />}
