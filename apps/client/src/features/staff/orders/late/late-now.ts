@@ -1,6 +1,5 @@
 import { lateFromDishes, type LateDishAt } from '@pos/domain';
-import { t } from '../../../../i18n';
-import { fill } from '../../../../i18n/en';
+import { itemLateText } from '../../../../i18n/item-late';
 import { shareWords } from '../../../../i18n/line-qty';
 
 // ⚠️ 03b v1.0.55 KR4-2: how late the food of a table, a round or a token is, counted live from what the hub sent
@@ -34,5 +33,4 @@ export function lateNowOf(sent: readonly LateSent[], now_ms: number): LateNow | 
 }
 
 /** "Karahi 8 min late", or "8 min late" when no dish is named: the Pass's words. */
-export const lateText = (late: Pick<LateNow, 'minutes' | 'name'>): string =>
-  late.name === null ? fill(t('pass.r4.late'), { n: String(late.minutes) }) : fill(t('pass.r4.item_late'), { item: shareWords(late.name), n: String(late.minutes) });
+export const lateText = (late: Pick<LateNow, 'minutes' | 'name'>): string => itemLateText(late.name === null ? null : shareWords(late.name), late.minutes);

@@ -1,4 +1,5 @@
 import { shareWords } from '../../i18n/line-qty';
+import { itemLateText } from '../../i18n/item-late';
 import { piece } from '../../i18n';
 import { lateMinutes, ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
@@ -453,7 +454,7 @@ export function lateDishText(d: Pick<AlertDetails, 'item' | 'minutes_late' | 'la
   if (d?.item === undefined || d.late_since_ms === undefined) return null;
   const station = d.station_name ?? '';
   return [
-    d.minutes_late === undefined || d.minutes_late === 0 ? shareWords(d.item) : fill(t('pass.r4.item_late'), { item: shareWords(d.item), n: String(d.minutes_late) }),
+    d.minutes_late === undefined || d.minutes_late === 0 ? shareWords(d.item) : itemLateText(shareWords(d.item), d.minutes_late),
     station === '' ? null : /\bstation$/i.test(station) ? station : fill(t('alerts.late_station'), { station }),
     d.late_more === undefined ? null : fill(t('alerts.late_more'), { n: String(d.late_more) }),
   ].filter((x) => x !== null).join(' · ');
