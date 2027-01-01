@@ -226,7 +226,7 @@ describe('buildSnapshotBody: schema 3', () => {
       comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal'], // ⚠️ 01a v2.19 CR-1 (QA28-3): the owner app's reasons (0032's default, index-aligned)
       inventory_variance_pct_bp: 300, // [08d cl1] A-1 / S16: 0029's defaults, an int on the wire
       inventory_variance_value_minor: 50_000,
-      dish_late_pct: 150, // 03b v1.0.46 KR3-18 (01a A-4): 0031's defaults
+      dish_late_pct: 125, // 03b v1.0.46 KR3-18 (01a A-4): 0031's defaults; ⚠️ 03b v1.0.55 KR4-3: was 150
       pass_vibrate: true, // KR3-20
       pass_sound: false, // KR3-20
       inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default
