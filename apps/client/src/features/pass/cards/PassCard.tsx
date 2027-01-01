@@ -1,8 +1,9 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { isAllergyNote } from '@pos/domain';
 import { AllergyNote } from '../../../components/AllergyNote';
-import { piece, t } from '../../../i18n';
+import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { itemLateText } from '../../../i18n/item-late';
 import { deliveryLabel, tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
 import { lineTags, onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
@@ -289,7 +290,7 @@ export function PassCard({
               // ⚠️ 03b v1.0.55 KR4-2: "Karahi 8 min late", the latest dish, its name whole
               <span className="pc__lt pc__lt--what c-warn" data-late-mark="order" data-minutes={late.minutes}>
                 <PassIcon name="late" />
-                <span>{late.name === null ? fill(t('pass.r4.late'), { n: String(late.minutes) }) : fill(t('pass.r4.item_late'), { item: piece(late.name), n: String(late.minutes) })}</span>
+                <span>{itemLateText(late.name, late.minutes)}</span>
               </span>
             ) : readyAt !== null && st === 'sent' ? (
               <span className="pc__m pc__rdat c-ok" data-ready-at="" {...(readyTitle !== null ? { title: readyTitle } : {})}>

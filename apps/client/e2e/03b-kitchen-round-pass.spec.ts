@@ -10,7 +10,7 @@ import * as ui from './helpers/dine-ui';
 // SHOTS=<folder> also keeps the pictures; SHOTS_ONLY=1 takes them without the checks (the "before" of a change).
 
 test.setTimeout(180_000);
-const VIEW: Record<string, { width: number; height: number }> = { kiosk: { width: 1920, height: 1080 }, 'tablet-landscape': { width: 1280, height: 800 } };
+const VIEW: Record<string, { width: number; height: number }> = { kiosk: { width: 1920, height: 1080 }, 'tablet-landscape': { width: 1280, height: 800 }, 'tablet-portrait': { width: 800, height: 1280 } };
 test.beforeEach(() => test.skip(VIEW[test.info().project.name] === undefined, 'the Pass and kitchen screens: kiosk and tablet'));
 
 let g: DineHub;
@@ -63,9 +63,29 @@ test('[03b v1.0.55 KR4-1, KR4-2, KR4-9] a late karahi beside a ready seekh: the 
   await expect(kk.page.locator('.kcards > article.kl').first()).toBeVisible({ timeout: 20_000 });
   await kk.page.waitForTimeout(1_000);
   await kk.page.screenshot({ path: shot('9-kitchen-note') });
+  const kitchen = Number(/\+(\d+)/.exec(await kk.page.locator('.kcards > article.kl').first().innerText())?.[1]);
   await kk.context.close();
   if (!LOOK_ONLY) {
+    // KR4-2: one number. The clock of the hub stands still between the two looks, but for the seconds of the test
+    const row = card.locator('.pl', { hasText: 'Chicken Karahi' }).locator('[data-late-mark="dish"]');
+    const onPass = Number(await row.getAttribute('data-minutes'));
+    expect(kitchen, 'the kitchen screen and the Pass say one number').toBeGreaterThanOrEqual(onPass - 1);
+    expect(kitchen).toBeLessThanOrEqual(onPass);
+    await expect(card.locator('.pc__lt--what')).toContainText(/\d+ min late/);
+    await expect(card.locator('.allergy bdi')).toHaveText('Nut allergy, no cashew paste');
+    // nothing of the card's words is cut
+    const cut = await card.evaluate((c) => [...c.querySelectorAll<HTMLElement>('.pc__ms, .pc__lt--what, .pl__under, .pl__say, .allergy')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1).map((e) => e.className));
+    expect(cut).toEqual([]);
     await expect(card, 'KR4-1: late though the seekh is ready').toHaveAttribute('data-late', 'order');
+    // Urdu: the same card, nothing cut
+    const u = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: vp, lang: 'ur' });
+    await ui.signIn(u.page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+    const uc = u.page.locator(`article.pc[data-order="${id}"]`);
+    await expect(uc).toHaveAttribute('data-late', 'order', { timeout: 20_000 });
+    await u.page.waitForTimeout(1_000);
+    await uc.screenshot({ path: shot('1-pass-card-ur') });
+    expect(await uc.evaluate((c) => [...c.querySelectorAll<HTMLElement>('.pc__ms, .pc__lt--what, .pl__under, .pl__say, .allergy')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className))).toEqual([]);
+    await u.context.close();
   }
   await s.context.close();
 });
