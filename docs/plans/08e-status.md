@@ -172,6 +172,47 @@ Build 21, 2026-12-31: P9-75, P9-76, P9-78, P9-79 (1), P9-80 and P9-81; the pages
 - Cash desk at 1280 with two suppliers to pay on top: "To pay" shows no whole bill until one scrolls.
 - The rest is under "Later" at the end of this file.
 
+Kitchen round, QA's list on build 29 (`840649cf5`), 2027-01-01. From the kitchen report, not repaired in the round:
+
+- Food handed over for the wrong table cannot be taken back, neither in the app nor by the hub.
+- Engine, owner decides (causes a): Done pressed late, the next dish comes at its old time although the place is still taken.
+- Engine, owner decides (causes b): batch tandoor stands empty while a lone bread waits in a load with a timed bread.
+- Batch tandoor: 31 roti go in as 1 and then 30; different breads go in one load after another (14 min, slot 5).
+- Start never pressed: new dishes still come, 4 dishes on 2 places after 15 min (KR4-4 keeps it so).
+- 5 seekh of one order on 3 places: the first 3 stand ready 10 min until the last 2 are done.
+- Three orders of the same karahi on one place are cooked one after another, never together.
+- Pass with 40 orders: 8 whole cards at 1280 and also at 1920, 4 upright; late orders do not come to the top.
+- Pass held upright shows no clock.
+- Pass, "Who takes it?" on a card in the second row: the names lie under the lower edge at 1280.
+- Kitchen screen at 1280: only 4 of 8 cards in sight; several alerts cover "Next".
+- Ready time on a dine-in card is the dish's own plan, not the time told to the guest.
+- After a reload, Pass and waiter tablet must sign in again.
+
+Seen in the kitchen round and left:
+
+- Pass upright (800): the "All 16" button covers "Pass / Gulberg".
+- Store tablet at 1280: the Pass's header runs off the screen; clock, inbox and user menu are not seen.
+- One card with two dishes started apart: the ring counts the first, "Done already?" the second.
+- A station's alert goes only to its first paired screen; with an old paired screen left over, the screen in use shows no alert (its cards are red).
+- Dish started late: the bread of the same order on another station does not wait for it (engine plan).
+- Alert "5 x Naan not started" although 4 of them were cooking.
+- Floor tile and delivery board keep the old promised time when a dish is started late. (On build 28 QA saw the tile take the new time at Start; the delivery board is open.)
+- A counter drink promised for 3:54 counts as late from 3:51.
+- A table's age read 8 min live and 15 min after a reload.
+- Pass takes a station's new setting only after a reload.
+- Waiter's sheet: the green "Serve, n at the Pass" only scrolls to rows already in view, so the tap looks dead.
+- Pass: one dish of a card served, the card gets lower and the cards under it move up (KR3-16 (5), by spec).
+- Pass: a table's card that comes back with a dish made again is taller than before and pushes the card under it down (KR3-16 (5), by spec).
+- Kitchen screen: with many alerts the "waiting for the Karahi" line under "Later" has no room and is not shown.
+- Pass: an older card can stand below the fold while a newer one has the visible place; the first card on an empty Pass may stand in place 3.
+- Pass, upright: empty gaps between cards.
+- Pass: the orange late row covers the card's lower edge.
+- Pass: "Ready by2:43 PM" without a space, and cut with the Takeaway filter on; "Seekh kebab (4 pcs)" squeezed; the message band cuts long text.
+- Waiter's floor map in Urdu: a button in two lines touches the line above it.
+- A row not yet sent shows a clock sign beside a time of day.
+- Close the day: the wallet rows run together.
+- Not tested: an order from a guest's phone (QR ordering is off in the kit).
+
 Build 18, the small round before the trial, 2026-12-31: P9-43 and P9-56 (the lead's), P9-44, P9-45, P9-48, P9-54, P9-55, P9-57, P9-59, P9-62, the rest of P9-50 and P9-51, each of the fixer's with a test that failed first. Cloud migration 0048. Checks: typecheck; lint; the related tests 15,533; browser: the tablet 241 of 241 with one worker, the golden day 51 of 51. The counter's files ran with two workers first: 317 passed, 42 failed; those again with one worker: all but `02b-tk-late` (both languages). That file fails as often on the lane before this round (5 of 6 runs on `9186a6f20`, 6 of 6 now, on this server): it moves the page's clock forward and the page takes the hub's time again. No test loosened; one expected name in `05-golden-day` follows 05 v1.0.114 TR-1 (a carried token says its date). In one run the golden day's slip toast (R10-9) was not seen; the runs before and after it passed. No CI ran.
 
 Build 17, 2026-12-31: P9-63 only, a layout rule of the kit's `bundle.css`, with a failing browser test first. Checks: typecheck; lint; the client's admin, forms and component tests 262; browser `02b-tk-d7`, tablet and kiosk, 12. No CI ran.
