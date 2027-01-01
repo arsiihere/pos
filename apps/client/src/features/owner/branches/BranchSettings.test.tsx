@@ -71,7 +71,7 @@ const STORED = {
   order_approval_over_minor: null, // 15 v0.3 O-10: two choices and a box of its own
   receive_prefilled: false, // 15 v0.3 O-18a: two choices of their own
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4, 01b v1.19 B-3): the Pass's dish-late percent, buzz and sound
-  dish_late_pct: 150,
+  dish_late_pct: 125, // ⚠️ 03b v1.0.55 KR4-3: was 150
   pass_vibrate: true,
   pass_sound: false,
   version: 'v1',
@@ -166,7 +166,7 @@ describe('[01b §8] branch settings', () => {
     expect(value('cascade_step_ms')).toBe('1');
     expect(value('table_lock_ttl_ms')).toBe('10');
     expect(value('order_abandon_ms')).toBe('240');
-    expect(value('dish_late_pct')).toBe('150');
+    expect(value('dish_late_pct')).toBe('125');
     expect(group.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -199,7 +199,7 @@ describe('[01b §8] branch settings', () => {
   it('[01a v2.17 A-4] the Pass settings: dish late percent, buzz and sound show the stored values and send only a change', async () => {
     const calls = await render();
     const sw = (key: string) => m.container.querySelector<HTMLButtonElement>(`[data-field="${key}"] [role="switch"]`)!;
-    expect(field('dish_late_pct')!.value).toBe('150');
+    expect(field('dish_late_pct')!.value).toBe('125');
     expect(sw('pass_vibrate').getAttribute('aria-checked')).toBe('true');
     expect(sw('pass_sound').getAttribute('aria-checked')).toBe('false');
     setValue(field('dish_late_pct'), '100');

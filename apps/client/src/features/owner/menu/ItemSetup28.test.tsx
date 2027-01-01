@@ -93,21 +93,38 @@ describe('[01a v2.20 ST-1] the cooking time is asked only when the item is cooke
     const { api, calls } = fakeApi();
     await renderNew(api);
     click(readySwitch());
-    setValue(stationSelect(), 'S3');
     expect(field('cook_minutes')).toBeNull();
     expect(q('[data-no-cook]')?.textContent).toContain(t('item.no_cook.ready'));
+    setValue(stationSelect(), 'S3'); // ⚠️ 03b v1.0.55 KR4-3: on a station it is a dish on the Pass: "Ready in", may stay empty
+    expect(field('cook_minutes')?.closest('.pos-field')?.textContent).toContain(t('item.ready_in'));
     await submit();
     expect(posted(calls)).toMatchObject({ is_ready_item: true, cook_time_ms: 60_000, routes: [expect.objectContaining({ station_id: 'S3' })] });
   });
 
-  it('every chosen station "Ready at once" (not a ready item): no box; a stock time keeps the cooking time above it', async () => {
+  // ⚠️ 03b v1.0.55 KR4-3: was no box at all
+  it('[03b v1.0.55 KR4-3] every chosen station "Ready at once": the box asks "Ready in", the time until it is served; empty = 1 minute', async () => {
     const { api, calls } = fakeApi();
     await renderNew(api);
     setValue(stationSelect(), 'S3');
-    expect(field('cook_minutes')).toBeNull();
-    expect(q('[data-no-cook]')?.textContent).toContain(t('item.no_cook.counter'));
+    expect(q('[data-no-cook]')).toBeNull();
+    const box = field('cook_minutes')!.closest('.pos-field')!;
+    expect(box.textContent).toContain(t('item.ready_in'));
+    expect(box.textContent).not.toContain(t('owner.item.cook_minutes'));
     await submit();
     expect(posted(calls)?.['cook_time_ms']).toBe(60_000);
+  });
+
+  it('[03b v1.0.55 KR4-3] the typed "Ready in" is sent; out of range is refused in its own words', async () => {
+    const { api, calls } = fakeApi();
+    await renderNew(api);
+    setValue(stationSelect(), 'S3');
+    setValue(field('cook_minutes'), '0');
+    await submit();
+    expect(posted(calls)).toBeUndefined();
+    expect(container.textContent).toContain(t('item.need_ready_in'));
+    setValue(field('cook_minutes'), '4');
+    await submit();
+    expect(posted(calls)?.['cook_time_ms']).toBe(240_000);
   });
 
   it('a batch station: the recipe sets the time', async () => {

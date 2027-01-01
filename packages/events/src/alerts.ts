@@ -118,8 +118,18 @@ export const AlertDetailsBaseV6 = AlertDetailsBaseV5.extend({
 });
 // ⚠️ Changed by 12 v1.5 (row DR-13, 01d v1.3.45): + entries (≤ 2 `{ reason code, at }`, newest first) for 12's
 // blacklisted_cod and blacklist_request cards; AlertRaised v11. Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV6.extend({
+// ⚠️ Changed by 03b v1.0.55 (row KR4-5): frozen as V7, so AlertRaised v11 and v12 keep the shape they were stored with
+// (F D46).
+export const AlertDetailsBaseV7 = AlertDetailsBaseV6.extend({
   entries: z.array(z.object({ reason: z.string().min(1).max(40), at: int })).max(2).optional(),
+});
+// ⚠️ Changed by 03b v1.0.55 (rows KR4-3, KR4-5): a late dish on a notice. `late_since_ms` = the instant its minutes count
+// from (its due time), so a card counts live and says the Pass's number; `late_more` = how many other dishes are late
+// too; `late_why` = a dish cooking long, or one with nothing to cook that is not served yet. AlertRaised v13.
+export const AlertDetailsBase = AlertDetailsBaseV7.extend({
+  late_since_ms: int.optional(),
+  late_more: int.min(1).optional(),
+  late_why: z.enum(['cooking', 'not_served']).optional(),
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 
@@ -174,6 +184,9 @@ export const AlertViewSchema = z.object({
   // lock label key (its stored display's, e.g. a drop's `alert.cash_drop.lock`), so the result names what it answers
   // ("Cash to safe · Rejected by Imran"); absent elsewhere
   request_label_key: z.string().nullable().optional(),
+  // ⚠️ 03b v1.0.55 KR4-3 (additive, lock-safe: an instant and a word, never the item): on a late dish's notice
+  // (`line_cooking_long`), since when its minutes count and why; the kitchen's and the Pass's screens get the lock view only
+  late: z.object({ since_ms: int, why: z.enum(['cooking', 'not_served']) }).optional(),
   answers: z.array(RequestDecisionSchema).nullable().optional(),
   needs_pin: z.enum(['always', 'never']).nullable().optional(),
   silent: z.boolean().optional(),

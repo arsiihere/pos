@@ -12,7 +12,7 @@ import { stationHasPrinter } from '../print/api.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from './catch-up.js';
-import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, heldOverDay, tableMovedOrderIds } from './kds-catch-up.js';
+import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, heldOverDay, plannedLineIds, tableMovedOrderIds } from './kds-catch-up.js';
 import { wsHubFor } from './server.js';
 
 // 03b §6.15, §6.16 (task b21): the `point_view` catch-up part (staff sockets on a device with a point, §3.4) and the
@@ -21,7 +21,7 @@ import { wsHubFor } from './server.js';
 //   (added / cooking / done) whose point (pointOfLine, §3.1) is this point — oldest first, lines in the order's line
 //   order with stage and handed_over, the open Ready (`pass_orders.ready_at`, `ready_by`) — and one `kds_station` body
 //   per station of the point under takeover. 4 statements whatever the takeovers: buildLineDetails 2 (the orders'
-//   lines and the takeover stations' Now / Next together), pass rows 1 (Ready rows ∪ handed lines), settings + lanes of
+//   lines and the takeover stations' Now / planned lines together), pass rows 1 (Ready rows ∪ handed lines), settings + lanes of
 //   the point's stations 1.
 // - Frame: after every commit, per Pass socket, the details of the lines its point shows (the point's live lines and
 //   the Now / planned lines of its takeover stations) that this socket has not been given yet (catch-up, an earlier
@@ -267,7 +267,9 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   // one read for the card stations and the takeover stations together
   const settings = settingsOf(db, [...new Set([...stationIds, ...takeovers])]);
   const views = new Map(takeovers.map((id) => [id, stationView(state, id, now)]));
-  const takeoverLineIds = [...views.values()].flatMap((v) => [...v.now, ...v.next].map((l) => l.order_item_id));
+  // ⚠️ 03b v1.0.55 KR4-6: every planned line, as the station's own body (was Now and Next)
+  const planned = new Map([...views].map(([id, v]) => [id, plannedLineIds(state, id, v)]));
+  const takeoverLineIds = [...[...views.values()].flatMap((v) => v.now.map((l) => l.order_item_id)), ...[...planned.values()].flat()];
   const details = buildLineDetails(db, state, [...new Set([...lineIds, ...takeoverLineIds])]);
 
   const orderIds = [...new Set(lineIds.map((id) => state.lines[id]!.order_id))];
@@ -337,8 +339,8 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
             ? []
             : [{ ...d, stage: l.stage, fired_at: l.fired_at, started_at: l.started_at, mark: l.mark, done_undone: doneUndone(state, l.order_item_id), load_id: l.load_id, priority: l.priority ?? null, planned_ready_ms: l.planned_ready_ms }]; // ⚠️ 03b v1.0.18 (BUG-25)
         }),
-        details: view.next.flatMap((l) => {
-          const d = details.get(l.order_item_id);
+        details: planned.get(station_id)!.flatMap((id) => {
+          const d = details.get(id);
           return d === undefined ? [] : [d];
         }),
       };

@@ -42,7 +42,7 @@ const DEFAULTS = {
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
   // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01b row B-3, 01a row A-4): the Pass's late factor, buzz and sound, 0031's defaults.
-  dish_late_pct: 150,
+  dish_late_pct: 125, // ⚠️ 03b v1.0.55 KR4-3: was 150
   pass_vibrate: true,
   pass_sound: false,
   inventory_count_at_close: 'warn', // 08 v1.4.7 E4-1 (01a A-5): 0038's default

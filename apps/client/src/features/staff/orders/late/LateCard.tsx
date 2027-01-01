@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { newUlid } from '../../../../app/ulid';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
+import { lateDishText } from '../../../alerts/labels';
 import { Ico, Ring } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import type { SeatingOrder } from '../contracts';
@@ -78,7 +79,9 @@ export function LateCard({ model, ident, orders, receiverOf, onAnswered, onChang
     onAnswered(mine);
     onChanged();
   };
-  const title = model.minutes === null ? fill(t('late.title_unknown'), { table: ident }) : fill(t('late.title'), { table: ident, n: String(model.minutes) });
+  // ⚠️ 03b v1.0.55 KR4-5: "F4 — Karahi 8 min late · Karahi station", the same words as the banner
+  const dish = lateDishText(model.dish);
+  const title = dish !== null ? fill(t('late.title_dish'), { table: ident, dish }) : model.minutes === null ? fill(t('late.title_unknown'), { table: ident }) : fill(t('late.title'), { table: ident, n: String(model.minutes) });
   return (
     <div className="lc" data-alerts={ids.join()}>
       <div className="lc__h">

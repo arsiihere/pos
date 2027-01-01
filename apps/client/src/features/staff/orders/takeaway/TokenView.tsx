@@ -13,9 +13,12 @@ import { useShell } from '../../shell/hooks';
 import { ContactSheet } from '../actions/ContactSheet';
 import type { OpenOrder, OrderViewBody, SeatingLine } from '../contracts';
 import { useLiveRefetch } from '../lists/OpenOrders';
+import { lateNowOf, lateText } from '../late/late-now';
 import { MONEY_DIR, money } from '../money';
 import { groupParts, type GroupedLine } from '../view/parts';
 import { isServed, isWeightPending, servable } from '../view/stage';
+import { MadeAgainNote, useIsAllergy } from '../view/LineNotes';
+import { AllergyNote } from '../../../../components/AllergyNote';
 import { compOffered, showOrderError, type LineOrder } from '../view/LineActions';
 import { CompSheet } from '../actions/CompSheet';
 import { CompWaiting } from '../actions/CompWaiting';
@@ -215,9 +218,10 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   const allReady = allLiveReady(lines);
   // ⚠️ 02b-TK L-CLIENT-2 item 2 (03b v1.0.16 §3.4 R3-M-9, D8; frame TokenLate): past the R8 window and every live line
   // still ready (this drawer's own read: a line back to the kitchen ends it, D8) → "Ready {n} min ago — not collected"
+  const isAllergy = useIsAllergy(); // ⚠️ 03b v1.0.55 KR4-9
   const pair = latePairOf(planRows);
   const lateToken = pair === null ? token : { ...token, ...pair };
-  const nowMs = useHubNow(lateToken.late_from != null || promiseAt(orders, token) !== null);
+  const nowMs = useHubNow(lateToken.late_from != null || promiseAt(orders, token) !== null || (orders ?? []).some((o) => (o.late_dishes?.length ?? 0) > 0));
   const lateMin = allReady ? notCollectedMinOf(lateToken, nowMs) : null;
   // some ready, not all: Give ready items now in place of Hand over all (owner ruling 2026-11-24 #1)
   const giveReady = readyLines.length > 0 && !allReady;
@@ -343,7 +347,9 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   // `in_flight` (any order of the token) and the shown Ready by; an older hub (field absent) → something still cooking
   const withFlight = (orders ?? []).filter((o) => o.in_flight !== undefined);
   const tokenInFlight = withFlight.length > 0 ? withFlight.some((o) => o.in_flight === true) : !allReady && live.length > 0;
-  const readyLate = waiterLate({ in_flight: tokenInFlight, promise_ms: promiseNow, now_ms: nowMs }) !== null;
+  // ⚠️ 03b v1.0.55 KR4-2: each dish by its own time, over the token's orders; the chip names the latest one
+  const lateDish = lateNowOf((orders ?? []).filter((o) => token.order_ids.includes(o.order_id)), nowMs);
+  const readyLate = lateDish !== undefined ? lateDish !== null : waiterLate({ in_flight: tokenInFlight, promise_ms: promiseNow, now_ms: nowMs }) !== null;
   const cookingOrders = token.order_ids.filter((id) => liveLines((orders ?? []).filter((o) => o.order_id === id).flatMap((o) => groupParts(o.lines))).some((l) => !readyNow(l)));
   const hurryable = !offerHere && may('boost-order') && shell.online && !allReady && cookingOrders.length > 0;
   const hurry = async () => {
@@ -472,7 +478,7 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
             <div className={readyLate ? 'tk-fact tk-fact--late' : 'tk-fact'} data-late-ready={readyLate ? '' : undefined}>
               <small>
                 {t('v.ready_at')}
-                {readyLate && <span className="tk-chip tk-chip--danger">{t('v.late_chip')}</span>}
+                {readyLate && <span className="tk-chip tk-chip--danger">{lateDish == null ? t('v.late_chip') : lateText(lateDish)}</span>}
               </small>
               {/* ⚠️ 05 v1.0.88 QA24-14: counter items only → "Ready now" (the tile's, the receipt's and the slip's words) */}
               <b dir="ltr">{promise === null && token.ready_now !== true ? '—' : <ReadyTime promise={promise} planned={planned} utcOffsetMs={offset} stack now={token.ready_now === true} />}</b>
@@ -529,7 +535,9 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
                       <bdi>{l.name}</bdi>
                     </b>
                     {sub !== null && <small>{sub}</small>}
-                    {l.kitchen_note !== null && (
+                    {l.made_again != null && <MadeAgainNote made={l.made_again} ready={l.stage === 'done'} nowMs={nowMs} utcOffsetMs={offset} />}
+                    {l.kitchen_note !== null && isAllergy(l.kitchen_note) && <AllergyNote note={l.kitchen_note} />}
+                    {l.kitchen_note !== null && !isAllergy(l.kitchen_note) && (
                       <small>
                         <bdi>{l.kitchen_note}</bdi>
                       </small>

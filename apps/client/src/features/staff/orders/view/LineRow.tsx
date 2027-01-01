@@ -7,6 +7,7 @@ import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
 import { useRevealInSheet } from '../../shell/reveal';
+import { LineNote, MadeAgainNote } from './LineNotes';
 import { isServedToGuest, isWeightPending, lineBadges, lineChip, optionsText, stageText, type HeldRound, type LinePlace } from './stage';
 import { qtyText } from '../../../../i18n/line-qty';
 
@@ -29,6 +30,8 @@ export interface LineRowProps {
   held?: HeldRound;
   /** ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the line's place (handed over / counter / at the Pass): the chip reads it first */
   place?: LinePlace;
+  /** ⚠️ 03b v1.0.55 KR4-11: the hub clock now, for how long a guest waits for a dish made again */
+  nowMs?: number | undefined;
 }
 
 const hasStage = (line: SeatingLine | LineView): line is SeatingLine => 'stage' in line;
@@ -38,7 +41,7 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   return lineQtyText({ sale_unit: unit, quantity, units: 1 }, { kg: t('quantity.kg'), l: t('line.unit_l') })!;
 }
 
-export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null, place = null }: LineRowProps) {
+export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null, place = null, nowMs }: LineRowProps) {
   const child = line.line_kind === 'option_child' || line.line_kind === 'deal_part';
   const struck = line.live_units === 0;
   const units = struck ? line.units : line.live_units;
@@ -83,10 +86,9 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
         )}
         {options !== null && <span dir="auto">{options}</span>}
         {note !== null && (
-          <span data-note="">
-            “<bdi>{note}</bdi>”
-          </span>
+          <LineNote note={note} />
         )}
+        {hasStage(line) && line.made_again != null && <MadeAgainNote made={line.made_again} ready={line.stage === 'done'} nowMs={nowMs} utcOffsetMs={utcOffsetMs} />}
         {/* ⚠️ 05 v1.0.94 D7G-1: the weight is the quantity cell now (was a sub-line under "1×") */}
         {mode === 'served' && line.line_kind !== 'deal_part' && (
           // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a refunded dish reads "Refunded", never "Served"

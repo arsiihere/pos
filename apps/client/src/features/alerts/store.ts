@@ -58,6 +58,8 @@ export interface IncomingRow {
   /** ⚠️ 05 v1.0.76 QA17 NIT 28 (01d inbox row, additive): when it closed */
   closed_at?: number | null | undefined;
   request_label_key?: string | null | undefined;
+  /** ⚠️ 03b v1.0.55 KR4-3: a late dish's notice, since when its minutes count and why (lock-safe) */
+  late?: AlertView['late'];
   /** v1.3 §3.13.1: the place the alert is about (lock-safe); null or absent → today's tap */
   target?: AlertLinkTarget | null | undefined;
   seen_by_me?: boolean | undefined;
@@ -197,6 +199,8 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
       request_label_key: row.request_label_key ?? old?.request_label_key ?? null,
       closed_at: row.closed_at ?? old?.closed_at ?? null,
     };
+    const late = row.late ?? old?.late;
+    if (late !== undefined) next.late = late;
     const card = row.card ?? old?.card;
     if (card !== undefined) next.card = card;
     const money = row.money ?? old?.money;

@@ -578,9 +578,7 @@ export const en = {
   // ⚠️ 01a v2.20 ST-1 – ST-3 (QA28): no cooking time for an item not cooked by its own time; sold nowhere; New batch recipe
   'item.no_cook': 'No cooking time needed: {why}.',
   'item.no_cook.ready': 'it’s a ready item',
-  'item.no_cook.counter': 'Ready at once at every branch',
   'item.no_cook.batch': 'the batch recipe sets it',
-  'item.no_cook.mixed': 'ready at once or set by the batch recipe',
   'item.sold_nowhere': 'Not on sale yet: choose a station at a branch, then staff can sell it.',
   'item.sold_nowhere_short': 'Not on sale at any branch',
   'item.choose_station': 'Choose a station',
@@ -605,6 +603,11 @@ export const en = {
   'item.save': 'Save item',
   'item.price_was': 'Was Rs {old}. Open orders keep the old price.',
   'item.cook_n': 'Cooks {n} min',
+  // ⚠️ 03b v1.0.55 KR4-3: an item at a "Ready at once" station
+  'item.ready_in': 'Ready in (min)',
+  'item.ready_in_help': 'How long until it should be served. Empty means 1 minute.',
+  'item.ready_in_n': 'Ready in {n} min',
+  'item.need_ready_in': 'Enter a time from 1 minute to 4 hours.',
   'item.reach_branches': 'Each branch gets the new price within a minute.',
   'item.save_price': 'Save price',
   'item.group_help': 'Half and Full show side by side when ordering.',
@@ -2177,6 +2180,8 @@ export const en = {
   'alerts.waiting_for_none': 'waiting for a manager to sign in',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
+  'alerts.late_station': '{station} station',
+  'alerts.late_more': '+ {n} more',
   'alerts.open_inbox': 'Open inbox',
   // 05a §8 (M-11): a deep link to a screen this device does not have
   'alerts.open_elsewhere': 'Open this on a device with {screen}',
@@ -3754,6 +3759,7 @@ export const en = {
   'stage.badge.weight_pending': 'Weight pending',
   'stage.badge.billed': 'Billed',
   'late.title': '{table} — about {n} min late',
+  'late.title_dish': '{table} — {dish}',
   'late.wait': 'Wait',
   'late.send_ready': "Send what's ready",
   'served.title': 'Mark served',
@@ -3861,6 +3867,11 @@ export const en = {
   'alert.station_not_started.lock': 'Lines not started',
   'alert.line_cooking_long.card': '{table} · {item} · {station} · cooking long',
   'alert.line_cooking_long.lock': '{table} · Cooking long',
+  // ⚠️ 03b v1.0.55 KR4-3: the notice of a late dish says its minutes; one with nothing to cook is "not served yet"
+  'alert.line_late.card': '{table} · {item} {minutes} min late · {station}',
+  'alert.line_late.lock': '{table} · {minutes} min late',
+  'alert.line_not_served.card': '{table} · {item} not served yet · {minutes} min late · {station}',
+  'alert.line_not_served.lock': '{table} · Not served yet · {minutes} min late',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
   'alert.zone_stock_out.card': 'A zone item ran out',

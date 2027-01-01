@@ -1,5 +1,6 @@
 import { createContext } from 'react';
-import type { BranchConfig } from '@pos/events';
+import { lateMinutes } from '@pos/domain';
+import type { AlertDetails, BranchConfig } from '@pos/events';
 import type { SeatingLine, SeatingOrder } from '../contracts';
 
 // 02b v1.0.11 §8 Late cards (O18; owner ruling Q-10, hub H5; §10 #35): which late cards a seating's orders part shows.
@@ -16,8 +17,11 @@ export interface LateAlertRow {
   kind: string;
   state: 'open' | 'closed';
   lock: { table_code?: string | null };
-  card?: { details?: { minutes_late?: number; lines?: Array<{ name: string; quantity: number; state: string }> } | null } | undefined;
+  card?: { details?: ({ lines?: Array<{ name: string; quantity: number; state: string }> } & LateDish) | null } | undefined;
 }
+
+/** ⚠️ 03b v1.0.55 KR4-5: the dish "Running late" is about, as the card carries it. */
+export type LateDish = Pick<AlertDetails, 'item' | 'minutes_late' | 'late_since_ms' | 'station_name' | 'late_more'>;
 
 /**
  * The page's alert rows for the late cards. The staff shell (lane A wiring, as IR-5's `alertRows` for the map)
@@ -31,8 +35,8 @@ export interface SlipRef {
 }
 
 export type LateCardModel =
-  | { mode: 'grouped'; key: string; alert_ids: string[]; order_ids: string[]; minutes: number | null }
-  | { mode: 'alone'; key: string; alert_id: string; minutes: number | null; lines: Array<{ name: string; quantity: number; state: string }> };
+  | { mode: 'grouped'; key: string; alert_ids: string[]; order_ids: string[]; minutes: number | null; dish: LateDish | null }
+  | { mode: 'alone'; key: string; alert_id: string; minutes: number | null; dish: LateDish | null; lines: Array<{ name: string; quantity: number; state: string }> };
 
 const minutesOf = (rows: readonly LateAlertRow[], ids: readonly string[]): number | null => {
   let best: number | null = null;
@@ -42,6 +46,18 @@ const minutesOf = (rows: readonly LateAlertRow[], ids: readonly string[]): numbe
   }
   return best;
 };
+
+/** ⚠️ 03b v1.0.55 KR4-5: the latest dish the cards name, its minutes as they are now; null when none names one. */
+function dishOf(rows: readonly LateAlertRow[], ids: readonly string[], now_ms: number | undefined): LateDish | null {
+  let best: LateDish | null = null;
+  for (const r of rows) {
+    const d = ids.includes(r.alert_id) ? r.card?.details : undefined;
+    if (d?.item === undefined || d.late_since_ms === undefined) continue;
+    const minutes_late = now_ms === undefined ? d.minutes_late : Math.max(1, lateMinutes(now_ms, d.late_since_ms));
+    if (best === null || (minutes_late ?? 0) > (best.minutes_late ?? 0)) best = { ...d, minutes_late };
+  }
+  return best;
+}
 
 /** The table codes a 01d lock shows ("F4", "F4 + F5"). */
 const codesOf = (code: string): string[] => code.split('+').map((c) => c.trim()).filter((c) => c !== '');
@@ -58,6 +74,8 @@ export function lateCards(o: {
   tableNames: readonly string[];
   /** alerts this device already answered or released (gone from the card before the frame says so) */
   done: ReadonlySet<string>;
+  /** ⚠️ 03b v1.0.55 KR4-5: the hub's clock now, so the minutes count on */
+  now_ms?: number | undefined;
 }): LateCardModel[] {
   const mine = new Map(o.orders.map((x) => [x.order_id, x.placed_at]));
   const closed = new Set(o.rows.filter((r) => r.state === 'closed').map((r) => r.alert_id));
@@ -79,7 +97,7 @@ export function lateCards(o: {
       for (const id of slip.order_ids) if (mine.has(id)) order_ids.add(id);
     }
     if (alert_ids.length === 0) return [];
-    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: [...order_ids], minutes: minutesOf(o.rows, alert_ids) }];
+    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: [...order_ids], minutes: minutesOf(o.rows, alert_ids), dish: dishOf(o.rows, alert_ids, o.now_ms) }];
   }
   const names = new Set(o.tableNames);
   return o.rows
@@ -88,7 +106,7 @@ export function lateCards(o: {
       const code = r.lock.table_code ?? null;
       return code !== null && codesOf(code).some((c) => names.has(c));
     })
-    .map((r) => ({ mode: 'alone' as const, key: r.alert_id, alert_id: r.alert_id, minutes: r.card?.details?.minutes_late ?? null, lines: r.card?.details?.lines ?? [] }));
+    .map((r) => ({ mode: 'alone' as const, key: r.alert_id, alert_id: r.alert_id, minutes: r.card?.details?.minutes_late ?? null, dish: dishOf([r], [r.alert_id], o.now_ms), lines: r.card?.details?.lines ?? [] }));
 }
 
 /** 02b §3.8 / 03a D12: the goes-with partners of a line among the others (config `goes_with`, item or category). */

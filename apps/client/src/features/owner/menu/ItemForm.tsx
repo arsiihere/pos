@@ -600,17 +600,12 @@ export function ItemForm({
     const s = stationOf(b, (routes[b] ?? NO_ROUTE).station_id);
     return s === undefined ? [] : [s];
   });
-  const noCookWhy: MessageKey | null = readyItem
-    ? 'item.no_cook.ready'
-    : chosenStations.length === 0 || !chosenStations.every((s) => s.is_counter === true || s.station_type === 'batch')
-      ? null
-      : chosenStations.every((s) => s.station_type === 'batch')
-        ? 'item.no_cook.batch'
-        : chosenStations.every((s) => s.station_type !== 'batch')
-          ? 'item.no_cook.counter'
-          : 'item.no_cook.mixed';
+  // ⚠️ 03b v1.0.55 KR4-3: an item nobody cooks that still goes to a station (a drink at a "Ready at once" one) is a dish on
+  // the Pass and can be late, so its time is asked too, as "Ready in"; empty keeps the old value of 1 minute.
+  const readyIn = chosenStations.some((s) => s.station_type !== 'batch') && (readyItem || chosenStations.every((s) => s.is_counter === true || s.station_type === 'batch'));
+  const noCookWhy: MessageKey | null = readyIn ? null : readyItem ? 'item.no_cook.ready' : chosenStations.length > 0 && chosenStations.every((s) => s.station_type === 'batch') ? 'item.no_cook.batch' : null;
   const cookMs =
-    noCookWhy !== null
+    noCookWhy !== null || (readyIn && cook.trim() === '')
       ? Math.min(MAX_COOK_MS, Math.max(item?.cook_time_ms ?? 60_000, stockTimeMs === null ? 0 : stockTimeMs + 60_000))
       : untouched(cook, item?.cook_time_ms)
         ? (item?.cook_time_ms ?? null)
@@ -652,7 +647,7 @@ export function ItemForm({
     if (servesOf(serves) === undefined) found.push({ id: 'item-serves', section: 'item.section.customers', text: t('item.need_serves') });
     if (!priceValue.ok) found.push({ id: 'item-price', section: 'item.section.price', text: t('item.need_price') });
     if (noCookWhy === null && (cookMs === null || cookMs < 60_000 || cookMs > MAX_COOK_MS))
-      found.push({ id: 'item-cook_minutes', section: 'item.section.kitchen', text: t('item.need_cook') });
+      found.push({ id: 'item-cook_minutes', section: 'item.section.kitchen', text: t(readyIn ? 'item.need_ready_in' : 'item.need_cook') });
     if (prepMs === null) found.push({ id: 'item-prep_minutes', section: 'item.section.kitchen', text: t('item.need_prep') });
     if (stockTime.trim() !== '' && (stockTimeMs === null || (cookMs !== null && stockTimeMs >= cookMs))) {
       found.push({
@@ -1059,7 +1054,7 @@ export function ItemForm({
               <li className="pos-list__row">
                 <span className="pos-list__name">
                   <strong>{t('item.section.kitchen')}</strong>
-                  <span>{noCookWhy !== null ? fill(t('item.no_cook'), { why: t(noCookWhy) }) : fill(t('item.cook_n'), { n: formatMinutes(cookMs ?? 0) })}</span>
+                  <span>{noCookWhy !== null ? fill(t('item.no_cook'), { why: t(noCookWhy) }) : fill(t(readyIn ? 'item.ready_in_n' : 'item.cook_n'), { n: formatMinutes(cookMs ?? 0) })}</span>
                 </span>
                 <button
                   type="button"
@@ -1709,7 +1704,8 @@ export function ItemForm({
                 {noCookWhy === null ? (
                   <TextField
                     name="cook_minutes"
-                    label={t('owner.item.cook_minutes')}
+                    label={t(readyIn ? 'item.ready_in' : 'owner.item.cook_minutes')}
+                    {...(readyIn ? { help: t('item.ready_in_help') } : {})}
                     value={cook}
                     onChange={setCook}
                     numeric

@@ -10,7 +10,8 @@ import { ShellContext } from '../staff/shell/hooks';
 import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
 import { amountText, FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf, type RowLike } from './ui';
-import { handoverDetailsText, titleText } from './labels';
+import { lateNow } from './kitchen-line';
+import { handoverDetailsText, lateDishText, titleText } from './labels';
 import { GiveBackMethod } from './request-facts';
 import { counterReady03b, escalatedWho03b } from './labels-03b';
 import { oneNoApprover } from './one-state';
@@ -60,6 +61,9 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
   const order_id = row.target?.type === 'order' ? row.target.order_id : null;
   const token = order_id === null || book === null ? null : (book.get(order_id)?.token ?? null);
   const d = row.card?.details ?? null;
+  const label = token === null ? null : tokenLabel(token);
+  const late = lateDishText(d); // ⚠️ 03b v1.0.55 KR4-5: the dish, its minutes and its station
+  if (late !== null) return { label, det: late };
   const parts: string[] = [];
   if (d?.minutes_late != null && d.minutes_late > 0) parts.push(fill(t('alerts.slip_late'), { n: String(d.minutes_late) }));
   // ⚠️ 02b v1.0.34 QR4-7 (owner 2026-11-29 QA-R4, UX-8): grouped by name, the count first — "4× Naan"
@@ -68,7 +72,7 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
     for (const l of d.lines) byName.set(l.name, (byName.get(l.name) ?? 0) + l.quantity);
     parts.push([...byName].map(([name, n]) => piece(`${n}× ${name}`)).join(' · '));
   }
-  return { label: token === null ? null : tokenLabel(token), det: parts.length === 0 ? null : parts.join(' · ') };
+  return { label, det: parts.length === 0 ? null : parts.join(' · ') };
 }
 
 /**
@@ -393,7 +397,7 @@ export function Banners({
   const more = listed.length - drawnRows + slipsHidden;
 
   const rowNode = (b: StackRow, waiting: number | null = null): ReactNode => {
-    const row = lockOnly ? { ...b, card: undefined } : b;
+    const row = lateNow(lockOnly ? { ...b, card: undefined } : b, nowMs);
     if (row.kind === CALL_KIND) return <CallCard key={b.alert_id} row={row} onOpen={() => onOpen(b)} />;
     const tone = toneOf(row);
     const slip = lockOnly ? null : slipFacts(row, book);
