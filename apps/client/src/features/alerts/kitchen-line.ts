@@ -1,5 +1,5 @@
-import type { Identifier, LineDetail } from '@pos/domain';
-import type { AlertCard, AlertLinkTarget, AlertLock } from '@pos/events';
+import { lateMinutes, type Identifier, type LineDetail } from '@pos/domain';
+import type { AlertCard, AlertLinkTarget, AlertLock, AlertView } from '@pos/events';
 import { deliveryLabel, tokenLabel, withShortDate } from '../../i18n/token-label';
 
 // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7, lead 11 Dec): a kitchen notice (03a EF-2 `line_not_started` / `line_cooking_long`)
@@ -54,6 +54,19 @@ interface KitchenRow {
   lock: AlertLock;
   card?: AlertCard | undefined;
   target?: AlertLinkTarget | null | undefined;
+  /** ⚠️ 03b v1.0.55 KR4-3: since when the dish is late, on the lock view too */
+  late?: AlertView['late'];
+  raised_at?: number | undefined;
+}
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-3, KR4-5: a late dish's notice with its minutes as they are now, counted from the same due time as the
+ * tile, the sheet and the Pass. Any other row stays as it is.
+ */
+export function lateNow<T extends KitchenRow>(row: T, now_ms: number): T {
+  const d = row.card?.details;
+  if (row.card !== undefined && d?.late_since_ms !== undefined) return { ...row, card: { ...row.card, details: { ...d, minutes_late: Math.max(1, lateMinutes(now_ms, d.late_since_ms)) } } };
+  return row.late === undefined ? row : { ...row, raised_at: now_ms };
 }
 
 /** The card a kitchen notice reads on this screen: the hub's when sent, else built from a registered screen's line. */
@@ -76,6 +89,7 @@ export function kitchenCard(row: KitchenRow): AlertCard | null {
       details: {
         identifier: code,
         lines: [{ name: first.item_name, quantity, state: facts.stage }],
+        ...(row.late === undefined || row.raised_at === undefined ? {} : { minutes_late: Math.max(1, lateMinutes(row.raised_at, row.late.since_ms)), late_since_ms: row.late.since_ms, late_why: row.late.why }),
         ...(facts.station_name === null || facts.station_name === '' ? {} : { station_name: facts.station_name }),
       },
     };

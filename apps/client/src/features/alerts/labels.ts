@@ -1,10 +1,10 @@
 import { shareWords } from '../../i18n/line-qty';
 import { piece } from '../../i18n';
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { lateMinutes, ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, SUPPLIER_PAYMENT_CATEGORY, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
 import { compReasonText } from '../staff/orders/actions/comp-reasons';
-import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
+import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, AlertView, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { language, t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
@@ -42,6 +42,9 @@ interface Labelled {
   /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
   by_name?: string | null | undefined;
   request_label_key?: string | null | undefined;
+  /** ⚠️ 03b v1.0.55 KR4-3: a late dish's notice, on the lock view too; its minutes at `raised_at` (`lateNow` = as now) */
+  late?: AlertView['late'];
+  raised_at?: number | undefined;
   answers?: readonly string[] | null | undefined;
   /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
   money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined; /** ⚠️ 14 v0.3 P-24 */ supplier?: { name: string; owed_minor: number; bills: Array<{ kind: 'delivery' | 'bill' | 'opening'; date: string; amount_minor: number }> } | undefined } | undefined;
@@ -223,7 +226,18 @@ export const GIVE_BACK_LOCK = 'alert.remove_give_back.lock';
 export function isGiveBack(a: Pick<Labelled, 'kind' | 'lock'>): boolean {
   return a.kind === 'remove_payment' && a.lock.kind_label_key === GIVE_BACK_LOCK;
 }
-const displayKey = (a: Labelled, display: AlertLock): string => (isGiveBack(a) && display !== a.lock ? 'alert.remove_give_back.card' : display.kind_label_key);
+/** ⚠️ 03b v1.0.55 KR4-3: a late dish says its minutes, one with nothing to cook "not served yet"; a card raised before
+ *  v1.0.55 (no minutes) keeps "cooking long". */
+function lateKey(a: Labelled, display: AlertLock): string | null {
+  if (a.kind !== 'line_cooking_long') return null;
+  const card = display !== a.lock ? a.card?.details : undefined;
+  const why = card?.minutes_late !== undefined ? card.late_why : card === undefined ? a.late?.why : undefined;
+  return why === undefined ? null : `alert.line_${why === 'cooking' ? 'late' : 'not_served'}.${card === undefined ? 'lock' : 'card'}`;
+}
+const displayKey = (a: Labelled, display: AlertLock): string => (isGiveBack(a) && display !== a.lock ? 'alert.remove_give_back.card' : (lateKey(a, display) ?? display.kind_label_key));
+/** The lock view's minutes of a late dish (the card has them in its details). */
+const withLate = (a: Labelled, values: Record<string, string | null>): Record<string, string | null> =>
+  a.late === undefined || a.raised_at === undefined || values['minutes'] !== null ? values : { ...values, minutes: String(Math.max(1, lateMinutes(a.raised_at, a.late.since_ms))) };
 
 function textOf(row: Labelled, level: 'card' | 'lock'): string {
   // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
@@ -249,7 +263,7 @@ function textOf(row: Labelled, level: 'card' | 'lock'): string {
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
-  return withKindName(a.kind, template.split(' · '), fillLine(template, params(display)));
+  return withKindName(a.kind, template.split(' · '), fillLine(template, withLate(a, params(display))));
 }
 
 /**
@@ -314,7 +328,7 @@ export function titleText(row: Labelled): string {
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
   // ⚠️ 05 v1.0.48 QB-11 (R2-30): the card's table chip already names a seating bill — its identifier (the hub sends the
   // table code, 05 DG-14) is not repeated in the title ("T12 · Remove service charge · T12")
-  const values = params(display);
+  const values = withLate(a, params(display));
   const chip = tableLabel(display.table_code);
   if (chip !== null && (values['identifier'] === chip || values['identifier'] === display.table_code)) values['identifier'] = null;
   const kept = template.split(' · ').filter((part) => !/\{(table|requester|point)\}/.test(part));
@@ -431,9 +445,25 @@ export function discountOfTotalText(details: Pick<AlertDetails, 'amount' | 'tota
   return fill(t('alert.details.discount_of_subtotal'), { ...vars, percent: percentText(details.percent_bp) });
 }
 
+/**
+ * ⚠️ 03b v1.0.55 KR4-5: "Running late" names its dish: "Karahi 8 min late · Karahi station · + 2 more". The same words on
+ * the banner, the inbox and the late card; null on a card without a named dish (raised before v1.0.55).
+ */
+export function lateDishText(d: Pick<AlertDetails, 'item' | 'minutes_late' | 'late_since_ms' | 'station_name' | 'late_more'> | null | undefined): string | null {
+  if (d?.item === undefined || d.late_since_ms === undefined) return null;
+  const station = d.station_name ?? '';
+  return [
+    d.minutes_late === undefined || d.minutes_late === 0 ? shareWords(d.item) : fill(t('pass.r4.item_late'), { item: shareWords(d.item), n: String(d.minutes_late) }),
+    station === '' ? null : /\bstation$/i.test(station) ? station : fill(t('alerts.late_station'), { station }),
+    d.late_more === undefined ? null : fill(t('alerts.late_more'), { n: String(d.late_more) }),
+  ].filter((x) => x !== null).join(' · ');
+}
+
 /** §3.12 card only: "Chicken Karahi — Full ×1 · Rs 2,200 · “Customer changed mind”". */
 export function detailsText(details: AlertDetails | null | undefined, card?: { kind_label_key: string } | null): string | null {
   if (details === null || details === undefined) return null;
+  const late = lateDishText(details); // ⚠️ 03b v1.0.55 KR4-5
+  if (late !== null) return late;
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));

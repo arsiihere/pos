@@ -1,3 +1,4 @@
+import { dishDue, dishLateAt, lateMinutes } from '@pos/domain';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import { AlertDetailsBase, type AlertTarget, type PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -10,6 +11,7 @@ import { readOnlyDb } from './read-only-tx.js';
 import { slipReaders } from './slip-readers.js';
 import { screenStations } from '../kds/device-roles.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { dishLatePct, lateDish } from '../orders/round-late.js';
 import { readSlipFacts } from './kinds.js';
 
 // ⚠️ 03a v1.2.20 EF-2 (owner rulings 10 Dec 2026: record the truth, never fill data with an assumption, make problems
@@ -24,8 +26,10 @@ import { readSlipFacts } from './kinds.js';
 //   NOT_STARTED_AFTER_MS) → ONE manager notice per station grouping its lines, "Tandoor: 3 lines not started · 6 min"
 //   (the oldest line's minutes since its fire, at the raise). A line joining the group raises it again (the old card
 //   closes `obsolete`); it closes `done` once none is left.
-// - `line_cooking_long`: a started line on any station cooking longer than twice its own cook time (past its cook time by
-//   more than its cook time) → "<table> · <item> cooking long" to the station's KDS and Pass point, as above.
+// - `line_cooking_long`: ⚠️ Changed by 03b v1.0.55 KR4-3 (was: past twice its cook time): a started line on any station past
+//   the alert of its own time (+ 50 %, at least 3 minutes, never before the branch's orange) → "<table> · <item> n min late
+//   · <station>", or "… not served yet · n min late …" for a dish with nothing to cook, to the same people as above. Its
+//   minutes count live from `late_since_ms`, the Pass's number.
 // Each closes `done` once its condition no longer holds (started, done, served, removed, voided, out of the engine); a
 // day close expires the rest (expires_at_day_close). One tick, `line_not_started`, registered right after fires_alerts
 // (boot-steps.ts), in a transaction of its own:
@@ -53,7 +57,8 @@ export const KitchenLineValues = z.object({
 });
 export type KitchenLineValues = z.infer<typeof KitchenLineValues>;
 // ⚠️ 03a v1.2.21 NS-1 (QA19-8): + station_name — "Token 1 · 3 × Garlic Naan · Tandoor · not started"
-export const KitchenLineDetails = AlertDetailsBase.pick({ identifier: true, lines: true, station_name: true });
+// ⚠️ 03b v1.0.55 KR4-3: + the late dish's minutes, since when they count, and why (line_cooking_long only)
+export const KitchenLineDetails = AlertDetailsBase.pick({ identifier: true, lines: true, station_name: true, minutes_late: true, late_since_ms: true, late_why: true });
 export type KitchenLineDetails = z.infer<typeof KitchenLineDetails>;
 
 export const StationNotStartedValues = z.object({
@@ -152,10 +157,20 @@ function waitingStart(state: EngineState, line: EngineLine, now: number): boolea
   return (cfg?.completion_mode ?? 'two_tap') === 'two_tap' && (cfg?.point_id ?? null) !== null && isOrderInEngine(state, line.order_id, now);
 }
 
-/** A started line cooking longer than twice its own cook time, on a station with a point, in the engine at now. */
+/** A started dish late enough for the alert by its own time (`@pos/domain` dishLateAt), a "Ready at once" one too, on a
+ *  station with a point, in the engine at now. */
 function cookingLong(state: EngineState, line: EngineLine, now: number): boolean {
-  if (line.stage !== 'cooking' || line.started_at === null || !(line.cook_ms > 0) || now <= line.started_at + 2 * line.cook_ms) return false;
+  if (line.stage !== 'cooking') return false;
+  const at = dishLateAt(lateDish(line), dishLatePct());
+  if (at === null || now < at.alert) return false;
   return (stationCfg(state, line.station_id)?.point_id ?? null) !== null && isOrderInEngine(state, line.order_id, now);
+}
+
+/** ⚠️ 03b v1.0.55 KR4-3: the minutes of a cart line's pieces: the one due first. */
+function lateOf(state: EngineState, ids: readonly string[], now: number): Pick<KitchenLineDetails, 'minutes_late' | 'late_since_ms' | 'late_why'> {
+  const dishes = ids.map((id) => lateDish(state.lines[id]!));
+  const due = Math.min(...dishes.map((d) => dishDue(d)!));
+  return { minutes_late: lateMinutes(now, due), late_since_ms: due, late_why: dishes[0]!.cooked ? 'cooking' : 'not_served' };
 }
 
 interface Wanted {
@@ -352,6 +367,7 @@ export const notStartedTick: TickDef = {
         ...(identifier === null ? {} : { identifier }),
         lines: [{ name: read!.facts.get(w.id)?.name || w.id, quantity, state: line.stage }],
         station_name: (cfg.name ?? line.station_id).slice(0, 40),
+        ...(w.kind === LINE_COOKING_LONG_KIND ? lateOf(state, w.ids, now) : {}),
       };
       const kind = w.kind === LINE_NOT_STARTED_KIND ? LINE_NOT_STARTED : LINE_COOKING_LONG;
       if (!kind.values_schema.safeParse(values).success || !kind.details_schema!.safeParse(details).success) {

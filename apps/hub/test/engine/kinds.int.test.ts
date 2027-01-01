@@ -2,6 +2,7 @@
 // details), station_overload (§3.10), engine_line_dropped (AD-8); 01d v1.1.2 D-1 / D-2 (widened details, AlertRaised
 // v2); tests #65, #67, #72, #77 hub.
 import { performance } from 'node:perf_hooks';
+import { dishDue, lateMinutes } from '@pos/domain';
 import { getAlertIntents, type EngineState } from '@pos/engine';
 import type { BranchConfig, EngineConfig, EventDraft, PosEvent } from '@pos/events';
 import { aBranchConfig, aBusinessDayOpened, anEngineConfigApplied } from '@pos/events/testing';
@@ -12,6 +13,7 @@ import { unregisterTick } from '../../src/alerts/tick';
 import { lockOnlyView, signedInView, type ViewRow } from '../../src/alerts/ws-frames';
 import type { CommandCtx } from '../../src/commands/registry';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
+import { lateDish } from '../../src/orders/round-late';
 import { bindFiresAlertsTick, firesAlertsTick } from '../../src/engine-host/fires-alerts-tick';
 import { hostFlags, resetHostFlags } from '../../src/engine-host/host-flags';
 import { ENGINE_ALERT_KINDS, readLineFacts, SLIP_WARNING, SlipWarningDetails, slipDetails } from '../../src/engine-host/kinds';
@@ -338,16 +340,28 @@ describe('03a task 23: the engine alert kinds', () => {
     const minutes = Math.ceil((warned.estimated_land_ms - warned.promise_ms) / MIN);
     expect(engine().config!.settings.slip_threshold_ms).toBe(120_000);
     expect(minutes).toBe(3);
+    // ⚠️ 03b v1.0.55 KR4-5: both dishes are past their own time by now: the card is about the latest one, and counts from
+    // its due time (the Pass's number)
+    const dueOf = (id: string): number => dishDue(lateDish(engine().lines[id]!))!;
     expect(row!.details).toEqual({
-      minutes_late: minutes,
+      item: 'Mutton Karahi',
+      station_name: 'S1',
+      late_since_ms: dueOf('L1'),
+      late_more: 1,
+      minutes_late: lateMinutes(due, dueOf('L1')),
       lines: [
         { name: 'Mutton Karahi', quantity: 1, state: 'added' },
         { name: 'Naan', quantity: 3, state: 'added' },
       ],
     });
+    // no dish late by its own time yet → the slowest open dish, and the minutes of the promise
+    const early = Math.min(dueOf('L1'), dueOf('L2'));
+    expect(slipDetails(engine(), { order_ids: ['O1'], estimate: warned.estimated_land_ms, promise: warned.promise_ms }, readLineFacts(hub.deps.db, engine(), ['O1']), early)).toMatchObject({
+      item: 'Mutton Karahi', late_since_ms: warned.promise_ms, minutes_late: minutes,
+    });
     const raised = stored('AlertRaised').filter((e) => (e.payload as { kind: string }).kind === ENGINE_ALERT_KINDS.slip);
     expect(raised).toHaveLength(1);
-    expect(raised[0]!.schema_version).toBe(12); // 01d v1.2.5 D-3 (04): AlertRaised v4; ⚠️ Changed by 05 (row D-1, G-16): v5; 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12
+    expect(raised[0]!.schema_version).toBe(13); // 01d v1.2.5 D-3 (04): AlertRaised v4; ⚠️ Changed by 05 (row D-1, G-16): v5; 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9; ⚠️ 13 v1.0 row D-1: v10; ⚠️ 12 v1.5 row DR-13 (01d v1.3.45): v11; ⚠️ 05 v1.0.103 FB-13: v12; ⚠️ 03b v1.0.55 KR4-5: v13
     expect((raised[0]!.payload as { details: unknown }).details).toEqual(row!.details);
     expect((raised[0]!.payload as { request: unknown }).request).toMatchObject({ right_mode: 'named', receiver_staff_id: WAITER, needs_pin: 'never', answers: ['accept', 'decline'] });
   });

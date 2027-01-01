@@ -237,6 +237,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     placedAt: (id) => caught?.orders.find((o) => o.order_id === id)?.placed_at ?? null,
     tableNames: names,
     done: new Set([...answered, ...gone]),
+    now_ms: shell.clock.nowMs(),
   });
 
   // a grouped card whose orders have nothing left to send or hurry is resolved (the hub closes it with them)

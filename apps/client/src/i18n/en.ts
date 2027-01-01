@@ -2177,6 +2177,8 @@ export const en = {
   'alerts.waiting_for_none': 'waiting for a manager to sign in',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
+  'alerts.late_station': '{station} station',
+  'alerts.late_more': '+ {n} more',
   'alerts.open_inbox': 'Open inbox',
   // 05a §8 (M-11): a deep link to a screen this device does not have
   'alerts.open_elsewhere': 'Open this on a device with {screen}',
@@ -3754,6 +3756,7 @@ export const en = {
   'stage.badge.weight_pending': 'Weight pending',
   'stage.badge.billed': 'Billed',
   'late.title': '{table} — about {n} min late',
+  'late.title_dish': '{table} — {dish}',
   'late.wait': 'Wait',
   'late.send_ready': "Send what's ready",
   'served.title': 'Mark served',
@@ -3861,6 +3864,11 @@ export const en = {
   'alert.station_not_started.lock': 'Lines not started',
   'alert.line_cooking_long.card': '{table} · {item} · {station} · cooking long',
   'alert.line_cooking_long.lock': '{table} · Cooking long',
+  // ⚠️ 03b v1.0.55 KR4-3: the notice of a late dish says its minutes; one with nothing to cook is "not served yet"
+  'alert.line_late.card': '{table} · {item} {minutes} min late · {station}',
+  'alert.line_late.lock': '{table} · {minutes} min late',
+  'alert.line_not_served.card': '{table} · {item} not served yet · {minutes} min late · {station}',
+  'alert.line_not_served.lock': '{table} · Not served yet · {minutes} min late',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
   'alert.zone_stock_out.card': 'A zone item ran out',

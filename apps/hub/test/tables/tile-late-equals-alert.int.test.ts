@@ -9,9 +9,10 @@ import { performance } from 'node:perf_hooks';
 import { lateFromDishes, orderLate } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startTickLoop, unregisterTick } from '../../src/alerts/tick';
+import { startTickLoop, TICK_MS, unregisterTick } from '../../src/alerts/tick';
 import { currentDirectory } from '../../src/auth/guards';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
+import { ENGINE_ALERT_KINDS, readLineFacts, slipDetails } from '../../src/engine-host/kinds';
 import { resetHostFlags } from '../../src/engine-host/host-flags';
 import { resetSlipReaders } from '../../src/engine-host/slip-readers';
 import { lateDish } from '../../src/orders/round-late';
@@ -52,6 +53,10 @@ describe('[03a v1.2.18 LN-6] tile = sheet = alert: late only when now > P', () =
   });
 
   const engine = (): EngineState => hub.deps.state.get() as EngineState;
+  const pass = async (at: number): Promise<void> => {
+    hub.clock.set(at);
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+  };
   const tile = (state: EngineState = engine()): MapTile => {
     const body = tableMapBody(hub.deps.db, { staffId: 'S_WAIT', deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state, now: hub.clock.branchNow() } });
     for (const f of body.floors) for (const z of f.zones) for (const t of z.tables) if (t.table_id === FX.table) return t;
@@ -70,6 +75,10 @@ describe('[03a v1.2.18 LN-6] tile = sheet = alert: late only when now > P', () =
     return orderLate({ dishes: s.orders[order_id]!.line_ids.map((id) => lateDish(s.lines[id]!)), promise_ms: readyAt(order_id), now_ms: hub.clock.branchNow() })?.minutes ?? null;
   };
   const same = (order_id: string, minutes: number | null): void => expect([tile().late_min, sheet(), passLate(order_id)]).toEqual([minutes, minutes, minutes]);
+  const cards = (): Array<{ state: string; raised_at: number; minutes_late: number; item?: string; station_name?: string; late_since_ms?: number; late_more?: number }> =>
+    (hub.deps.db.prepare('SELECT state, raised_at, details_json FROM alerts WHERE kind = ? ORDER BY raised_seq').all(ENGINE_ALERT_KINDS.slip) as Array<{ state: string; raised_at: number; details_json: string }>).map(
+      (r) => ({ state: r.state, raised_at: r.raised_at, ...(JSON.parse(r.details_json) as { minutes_late: number }) }),
+    );
   const readyAt = (order_id: string): number => (hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').get(order_id) as { ready_at_ms: number }).ready_at_ms;
 
   it('a dish that waits to be fired: late from P + 1 ms; once fired only by its own time; tile = sheet = Pass at every instant, and the dish is named', async () => {
@@ -121,5 +130,26 @@ describe('[03a v1.2.18 LN-6] tile = sheet = alert: late only when now > P', () =
     expect(hub.clock.branchNow()).toBeLessThan(by.get('K1')!.orange_ms);
     same(order_id, 2);
     expect(sheetLate()!.name).toBe('Naan');
+  });
+
+  it('[03b v1.0.55 KR4-5] "Running late" names the latest dish, its station and the same minutes as the tile, live from late_since_ms; + the other late dishes', async () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'K1', item_id: FX.piece }, { order_item_id: 'N1', item_id: FX.naan }] });
+    hub.clock.set(readyAt(order_id) - 12 * MIN);
+    fireLines(hub, FX.station, ['K1', 'N1']);
+    await pass(hub.clock.branchNow() + TICK_MS);
+    // the promise passed, the naan is late by its own time, the karahi not yet: the card is about the naan
+    const due = engine().next_alert_due_at!;
+    await pass(due);
+    const naan = tile().late_dishes.find((d) => d.order_item_id === 'N1')!;
+    const [card] = cards();
+    expect(card).toMatchObject({ state: 'open', item: 'Naan', station_name: 'Karahi', late_since_ms: naan.due_ms, minutes_late: tile().late_min });
+    expect(card).not.toHaveProperty('late_more');
+    same(order_id, card!.minutes_late);
+    // both late: the latest one is named, the other counted
+    hub.clock.set(tile().late_dishes.find((d) => d.order_item_id === 'K1')!.orange_ms);
+    const slip = { order_ids: [order_id], estimate: hub.clock.branchNow(), promise: readyAt(order_id) };
+    const facts = readLineFacts(hub.deps.db, engine(), [order_id]);
+    expect(slipDetails(engine(), slip, facts)).toMatchObject({ item: 'Naan', late_since_ms: naan.due_ms, late_more: 1, minutes_late: tile().late_min });
   });
 });

@@ -9,11 +9,11 @@ import { inFlight, linesReady, roundPromise } from './round-promise.js';
 // kitchen's alerts all start here, so they say the Pass's number.
 
 /** The branch's "late from" percent (`dish_late_pct`). */
-export const dishLatePct = (): number => branchConfig()?.engine_settings.dish_late_pct ?? DISH_LATE.orange_pct;
+export const dishLatePct = (): number => branchConfig()?.engine_settings?.dish_late_pct ?? DISH_LATE.orange_pct;
 
 /** The engine's line as `dish-late.ts` reads it; `cooked` false at a "Ready at once" station. */
 export function lateDish(line: EngineLine): LateDish {
-  const cooked = branchConfig()?.stations.find((s) => s.station_id === line.station_id)?.is_counter !== true;
+  const cooked = branchConfig()?.stations?.find((s) => s.station_id === line.station_id)?.is_counter !== true;
   const stage = line.stage === 'added' || line.stage === 'cooking' || line.stage === 'done' ? line.stage : 'served';
   return { stage, fired_at: line.fired_at, started_at: line.started_at, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked };
 }

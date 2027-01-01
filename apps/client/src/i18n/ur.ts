@@ -2583,6 +2583,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.station_not_started.lock': 'آئٹم شروع نہیں ہوئے',
   'alert.line_cooking_long.card': '{table} · {item} · {station} · دیر سے پک رہا ہے',
   'alert.line_cooking_long.lock': '{table} · دیر سے پک رہا ہے',
+  // ⚠️ 03b v1.0.55 KR4-3
+  'alert.line_late.card': '{table} · {item} {minutes} منٹ لیٹ · {station}',
+  'alert.line_late.lock': '{table} · {minutes} منٹ لیٹ',
+  'alert.line_not_served.card': '{table} · {item} ابھی نہیں دیا · {minutes} منٹ لیٹ · {station}',
+  'alert.line_not_served.lock': '{table} · ابھی نہیں دیا · {minutes} منٹ لیٹ',
   'alert.zone_stock_low.card': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_low.lock': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_out.card': 'زون کا ایک آئٹم ختم ہو گیا',
@@ -3809,6 +3814,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // send toasts, alerts, the takeaway rail, Test alert, Devices); Urdu to confirm. Menu names stay data. ----
   'pin.label': 'PIN',
   'pin.digits': '{n} ہندسے',
+  'alerts.late_station': '{station} اسٹیشن',
+  'alerts.late_more': '+ {n} اور',
   'alerts.slip_late': 'تقریباً {n} منٹ دیر',
   'pin.delete': 'مٹائیں',
   'pin.submit': 'داخل کریں',
@@ -5658,6 +5665,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',
   'menu.here_kitchen': 'یہاں 0 · کچن',
   'compit.cart_info': '{item} {table} کے نئے راؤنڈ میں ہے۔ بھیجنے کے بعد اسے مفت کرنے کا پوچھا جائے گا۔',
+  'late.title_dish': '{table} — {dish}',
   'late.title': '{table} — تقریباً ⁨{n}⁩ منٹ دیر',
   'late.wait': 'رکیں',
   'late.send_ready': 'جو تیار ہے بھیجیں',

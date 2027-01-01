@@ -108,7 +108,7 @@ const OPEN_SQL = `
     WHERE d.device_id = @device_id
   )
   SELECT dev.device_type, dev.bound_staff_id, dev.bound_session_id, dev.bound_since,
-         a.alert_id, a.kind, a.family, a.step, a.display_json, a.values_json, a.raised_at,
+         a.alert_id, a.kind, a.family, a.step, a.display_json, a.values_json, a.details_json, a.raised_at,
          a.alert_id IN (SELECT r.alert_id FROM alert_recipients r WHERE r.device_id = dev.device_id) AS to_device,
          (EXISTS (SELECT 1 FROM request_seen s WHERE s.alert_id = a.alert_id AND s.staff_id = dev.bound_staff_id)
           OR EXISTS (SELECT 1 FROM alert_receipts r WHERE r.alert_id = a.alert_id AND r.staff_id = dev.bound_staff_id
