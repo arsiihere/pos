@@ -3,6 +3,8 @@
 .allergy.allergy { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; box-sizing: border-box; margin-block: 4px; padding: 7px 10px; border-radius: 10px; background: #6a1b9a; color: #fff; font-size: 18px; line-height: 1.3; font-weight: 700; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .allergy.allergy > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .allergy.allergy > span { min-width: 0; }
+/* the words keep the note's own white and size: the waiter's sheet styles every span and a struck dish's name in a line (.ol__n span, .ol.struck .ol__n b) */
+.allergy.allergy.allergy :is(span, b, bdi) { color: inherit; font-size: inherit; line-height: inherit; }
 .allergy.allergy b { font-weight: 900; letter-spacing: 0.02em; }
 /* KR4-2 … KR4-4: the late dish says it under its name; the card's head names it, whole, on as many lines as it needs */
 .pu .pc .pl.pl--r3 .pl__say { display: block; font-size: 14px; line-height: 18px; font-weight: 800; color: var(--r3-orange); }

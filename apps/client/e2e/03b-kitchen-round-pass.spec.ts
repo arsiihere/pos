@@ -82,6 +82,9 @@ test('[03b v1.0.55 KR4-1, KR4-2, KR4-9] a late karahi beside a ready seekh: the 
     const head = async () => ((await card.locator('.pc__lt--what').innerText()).replace(/\s+/g, ' ').trim());
     await expect.poll(async () => (await said.innerText()).replace(/\s+/g, ' ').trim() === (await head()), { timeout: 20_000 }).toBe(true);
     await expect(ui.sheet(w.page).locator('.allergy bdi').first()).toHaveText('Nut allergy, no cashew paste');
+    // its words are white and as large as on the other screens (the sheet's own small grey text rule reached into the note)
+    const words = await ui.sheet(w.page).locator('.allergy').first().locator('span, b, bdi').evaluateAll((els) => els.map((e) => `${getComputedStyle(e).color} ${getComputedStyle(e).fontSize}`));
+    expect([...new Set(words)], 'KR4-9 on the waiter\'s sheet').toEqual(['rgb(255, 255, 255) 18px']);
     await w.page.screenshot({ path: shot('2-waiter') });
     await w.context.close();
     await expect(card.locator('.pc__lt--what')).toContainText(/\d+ min late/);
