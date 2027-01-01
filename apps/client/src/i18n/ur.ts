@@ -3468,15 +3468,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r4.item_late': '{item} {n} منٹ لیٹ',
   'pass.r4.press_start': 'شروع دبائیں',
   'pass.r4.not_served': 'ابھی نہیں دیا',
+  'pass.r4.split': '{cooking} پک رہے ہیں، {waiting} انتظار میں',
   'pass.r4.stands': '{n} منٹ سے تیار',
   'pass.r4.made_again': 'دوبارہ بن رہا ہے',
   'pass.r4.made_again_ready': '{time} پر تیار',
   'pass.r4.guest_waits': 'مہمان {n} منٹ سے انتظار میں',
   'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.due_now': "اب وقت ہے · شروع کریں", // ⚠️ 03b v1.0.46 KR3-18
-  'pass.r3.dish_late': "{n} منٹ سے پک رہا ہے — معمول سے زیادہ", // ⚠️ 03b v1.0.46 KR3-18
   'pass.r3.who_table': "میز تک کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.who_counter': "کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
@@ -3485,7 +3484,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r3.undo': "واپس", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.paid': "ادا شدہ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.unpaid': "ادائیگی باقی", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.order_late': "آرڈر لیٹ: وقت سے {n} منٹ زیادہ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.waiting_pass': "پاس پر انتظار: {n} منٹ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.ready_at': "تیار {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.min': "{n} منٹ", // ⚠️ 03b v1.0.45 KR3

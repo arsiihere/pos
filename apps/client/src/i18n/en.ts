@@ -6409,15 +6409,14 @@ export const en = {
   'pass.r4.item_late': '{item} {n} min late',
   'pass.r4.press_start': 'Press Start',
   'pass.r4.not_served': 'Not served yet',
+  'pass.r4.split': '{cooking} cooking, {waiting} waiting',
   'pass.r4.stands': 'Ready for {n} min',
   'pass.r4.made_again': 'Made again',
   'pass.r4.made_again_ready': 'ready {time}',
   'pass.r4.guest_waits': 'guest waits {n} min',
   'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.due_now': "Due now · start it", // ⚠️ 03b v1.0.46 KR3-18
-  'pass.r3.dish_late': "Cooking {n} min — longer than usual", // ⚠️ 03b v1.0.46 KR3-18
   'pass.r3.who_table': "Who takes it to the table?", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.who_counter': "Who takes it?", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
@@ -6426,7 +6425,6 @@ export const en = {
   'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.order_late': "Order late: {n} min past ready-by", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.waiting_pass': "Waiting at the pass: {n} min", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.ready_at': "Ready {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.min': "{n} min", // ⚠️ 03b v1.0.45 KR3

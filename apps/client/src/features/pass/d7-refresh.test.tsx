@@ -9,7 +9,7 @@ import { LineRow } from './cards/LineRow';
 import type { RowView } from './cards/marks';
 
 /** ⚠️ 03b v1.0.45 KR3-1: the row draws the view the one rule gave (here a waiting row with nothing at its end) */
-const V: RowView = { icon: 'ring', tone: 'mute', muted: false, struck: false, end: { kind: 'none' }, late: null };
+const V: RowView = { icon: 'ring', tone: 'mute', muted: false, struck: false, end: { kind: 'none' }, late: null, say: null };
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
@@ -173,5 +173,33 @@ describe('[03b v1.0.16 §6.16 (R3-M-1)] the Pass screen on a refresh', () => {
     await flush();
     expect(m.container.querySelector('[data-retired]')).toBeNull();
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1); // ⚠️ 03b v1.0.40 KQ23-15: the retired cards' slots wait for the tidy
+  });
+});
+
+describe('[03b v1.0.55 KR4] a Pass row says why it is late, an allergy, and "Made again"', () => {
+  const show = (l: PointLine, over: Partial<RowView> = {}, nowMs = 60 * 60_000) => {
+    m = mount();
+    m.render(<LineRow line={l} view={{ ...V, ...over }} nowMs={nowMs} />);
+    return m.container.querySelector('.pl')!;
+  };
+  it('KR4-2 … KR4-4: "8 min late"; "Press Start"; "Not served yet · 3 min late"', () => {
+    expect(show(line('A'), { say: { why: 'cooking', minutes: 8, alert: false } }).querySelector('.pl__say')?.textContent).toBe('8 min late');
+    m.unmount();
+    const press = show(line('A'), { say: { why: 'press_start', minutes: null, alert: false } });
+    expect(press.querySelector('.pl__say')?.textContent).toBe('Press Start');
+    expect(press.querySelector('.pi--late')).toBeNull();
+    m.unmount();
+    expect(show(line('A'), { say: { why: 'not_served', minutes: 3, alert: true } }).querySelector('.pl__say')?.textContent).toBe('Not served yet · 3 min late');
+  });
+  it('KR4-9: an allergy note is the allergy note, not a small quote; another note stays small', () => {
+    const el = show(line('A', { kitchen_note: 'Nut allergy' }));
+    expect(el.querySelector('.allergy bdi')?.textContent).toBe('Nut allergy');
+    expect(el.textContent?.match(/Nut allergy/g)).toHaveLength(1);
+    m.unmount();
+    expect(show(line('A', { kitchen_note: 'Less oil' })).querySelector('.allergy')).toBeNull();
+  });
+  it('KR4-11: made again, its new ready time and how long the guest waits', () => {
+    const el = show(line('A', { made_again: { since_ms: 48 * 60_000, ready_ms: 65 * 60_000 } } as Partial<PointLine>));
+    expect(el.querySelector('[data-made-again]')?.textContent).toMatch(/^Made again · ready 1:05.* · guest waits 12 min$/);
   });
 });

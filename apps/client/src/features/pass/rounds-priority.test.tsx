@@ -59,8 +59,8 @@ afterEach(() => m?.unmount());
 const rows = () => [...m.container.querySelectorAll<HTMLElement>('.pc .pl')];
 const itemText = (el: Element) => el.querySelector('.pl__t')?.textContent;
 const roundOf = (el: Element) => el.querySelector('[data-round]')?.textContent ?? null;
-// ⚠️ 03b v1.0.45 KR3-2: the priority chip is the orange ⏱ (+ minutes) at the row's end; its words are its accessible name
-const chipOf = (el: Element) => el.querySelector('[data-mark="priority"]')?.getAttribute('aria-label') ?? null;
+// ⚠️ 03b v1.0.55 KR4-2: the word alone at the row's end: a forecast is not minutes late
+const chipOf = (el: Element) => el.querySelector('[data-mark="priority"]')?.textContent ?? null;
 
 describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (STAB-6, STAB-7)', () => {
   // ⚠️ 03b v1.0.45 KR3-1: the round tags leave the Pass row (the KDS keeps them); the rows per load stay
@@ -101,7 +101,7 @@ describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (ST
     ]);
   });
 
-  it('[#96] a priority line shows the chip on its row ("Priority" alone at 0); a grouped row takes the largest n', () => {
+  it('[#96] a priority line, and a grouped row with one, says "Priority", without minutes', () => {
     const o = order('O1', [
       line('A', 'added', { priority: { since_ms: MIN, minutes_late: 6 } }, { item_name: 'Karahi' }),
       line('B', 'added', { priority: { since_ms: MIN, minutes_late: 0 } }, { item_name: 'Daal' }),
@@ -110,8 +110,7 @@ describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (ST
     ]);
     m = mount();
     m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up />);
-    expect(rows().map(chipOf)).toEqual([fill(t('pass.r3.priority'), { n: '6' }), t('kds.priority_short'), fill(t('pass.r3.priority'), { n: '2' })]);
-    expect(rows().map((r) => r.querySelector('[data-mark="priority"] .num')?.textContent ?? null)).toEqual(['6', null, '2']);
+    expect(rows().map(chipOf)).toEqual([t('kds.priority_short'), t('kds.priority_short'), t('kds.priority_short')]);
   });
 
   it('[#95 (Pass); m-6] a LinePrioritized frame sets "Priority" with no minutes on a held line; an id not held is ignored; Start drops it; the card order is unchanged', () => {

@@ -1,7 +1,8 @@
 import { UNDO_DONE_MS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
-import { cardLate, deliveryPaidMark, dishName, passStarts, plannedDone, readyByOf, refundedRow, rowView, type RowCtx } from './marks';
+import { groupLines } from './parts';
+import { cardLate, deliveryPaidMark, dishName, passStarts, refundedRow, rowView, type RowCtx } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
 
@@ -28,7 +29,7 @@ function line(id: string, stage: PointLine['stage'], over: Partial<PointLine> = 
     placed_by_name: null,
     stage,
     handed_over: false,
-    fired_at: 0,
+    fired_at: 1_000_000,
     ...over,
   };
 }
@@ -86,34 +87,40 @@ describe('[03b v1.0.45 KR3-2] icons instead of words', () => {
   });
 
   it('refunded = the red ⊘ with the name struck through', () => {
-    expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' }, late: null });
+    expect(refundedRow()).toEqual({ icon: 'refunded', tone: 'danger', muted: true, struck: true, end: { kind: 'none' }, late: null, say: null });
   });
 
-  it('a priority line late by n minutes = ⏱ n (STAB-7); beside the pills too', () => {
-    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx({ canRun: false })).end).toEqual({ kind: 'priority', minutes: 4 });
-    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'start', prio: { minutes: 4 } });
-    expect(rowView(line('A', 'cooking', { priority: { minutes_late: 0 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'done', prio: { minutes: null } });
+  it('⚠️ v1.0.55 KR4-2: a priority line says Priority, never minutes (a forecast is not minutes late); beside the pills too', () => {
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx({ canRun: false })).end).toEqual({ kind: 'priority' });
+    expect(rowView(line('A', 'added', { priority: { minutes_late: 4 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'start', prio: true });
+    expect(rowView(line('A', 'cooking', { priority: { minutes_late: 0 } } as Partial<PointLine>), ctx()).end).toEqual({ kind: 'done', prio: true });
   });
 });
 
 describe('[03b v1.0.45 KR3-5] cardLate: the one late rule', () => {
   const base = { promiseMs: null, readyWindowMs: MIN } as const;
 
-  it('b · cooking past the ready-by (the latest planned done) → order late, minutes rounded up; on time → none', () => {
-    const o = order([line('A', 'cooking', { started_at: 0, cook_ms: 10 * MIN }), line('B', 'done')]);
-    expect(plannedDone(o.lines[0]!)).toBe(10 * MIN);
-    expect(readyByOf([o], null)).toBe(10 * MIN);
-    expect(cardLate([o], { ...base, nowMs: 10 * MIN, state: 'cooking' })).toBeNull();
-    expect(cardLate([o], { ...base, nowMs: 10 * MIN + 1, state: 'cooking' })).toEqual({ kind: 'order', minutes: 1 });
-    expect(cardLate([o], { ...base, nowMs: 16 * MIN + 30_000, state: 'cooking' })).toEqual({ kind: 'order', minutes: 7 });
+  // ⚠️ v1.0.55 KR4-2 / KR4-3: the card's number is its latest dish's, each by its own time (+ 25 %, at least 2 min)
+  it('b · a dish late by its own time → order late with that dish\'s name and minutes; on time → none', () => {
+    const o = order([line('Karahi', 'cooking', { started_at: 0, cook_ms: 20 * MIN }), line('B', 'done')]);
+    expect(cardLate([o], { ...base, nowMs: 25 * MIN - 1, state: 'cooking' })).toBeNull();
+    expect(cardLate([o], { ...base, nowMs: 28 * MIN, state: 'cooking' })).toEqual({ kind: 'order', minutes: 8, name: 'Karahi' });
+    const two = order([line('Karahi', 'cooking', { started_at: 0, cook_ms: 20 * MIN }), line('Tikka', 'cooking', { started_at: 0, cook_ms: 14 * MIN })]);
+    expect(cardLate([two], { ...base, nowMs: 28 * MIN, state: 'cooking' })).toEqual({ kind: 'order', minutes: 14, name: 'Tikka' });
   });
 
-  it('b · the takeaway promise wins over the plan; a line not fired yet = no ready-by (never late by b)', () => {
-    const o = order([line('A', 'cooking', { started_at: 0, cook_ms: 30 * MIN })]);
-    expect(cardLate([o], { ...base, promiseMs: 5 * MIN, nowMs: 6 * MIN, state: 'cooking' })).toEqual({ kind: 'order', minutes: 1 });
+  it('⚠️ v1.0.55 KR4-1: also late while its other dishes stand ready (HOLD); held it was never late', () => {
+    const o = order([line('Karahi', 'cooking', { started_at: 0, cook_ms: 20 * MIN }), line('Seekh', 'done')]);
+    expect(cardLate([o], { ...base, nowMs: 28 * MIN, state: 'hold' })).toEqual({ kind: 'order', minutes: 8, name: 'Karahi' });
+  });
+
+  it('b · a promise passed counts only while a dish waits to be fired; a later pickup is not late before it', () => {
+    const cooking = order([line('A', 'cooking', { started_at: 0, cook_ms: 30 * MIN })]);
+    expect(cardLate([cooking], { ...base, promiseMs: 5 * MIN, nowMs: 6 * MIN, state: 'cooking' })).toBeNull();
     const unfired = order([line('A', 'added', { fired_at: null })]);
-    expect(readyByOf([unfired], null)).toBeNull();
     expect(cardLate([unfired], { ...base, nowMs: 99 * MIN, state: 'cooking' })).toBeNull();
+    expect(cardLate([unfired], { ...base, promiseMs: 5 * MIN, nowMs: 6 * MIN, state: 'cooking' })).toEqual({ kind: 'order', minutes: 1, name: null });
+    expect(cardLate([{ ...unfired, pickup_at_ms: 60 * MIN }], { ...base, promiseMs: 5 * MIN, nowMs: 6 * MIN, state: 'cooking' })).toBeNull();
   });
 
   it('c · dine-in marked ready and not handed over past the ready window → waiting; before it → none', () => {
@@ -132,9 +139,8 @@ describe('[03b v1.0.45 KR3-5] cardLate: the one late rule', () => {
     expect(cardLate([tk('A', 0), tk('B', 8 * MIN)], { ...base, nowMs: 9 * MIN, state: 'ready' })).toBeNull();
   });
 
-  it('no state / HOLD / everything handed over → never late', () => {
+  it('no state / everything handed over → never late', () => {
     const o = order([line('A', 'cooking', { started_at: 0 })]);
-    expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'hold' })).toBeNull();
     expect(cardLate([o], { ...base, nowMs: 99 * MIN, state: 'none' })).toBeNull();
     expect(cardLate([order([line('A', 'done', { handed_over: true })])], { ...base, nowMs: 99 * MIN, state: 'sent' })).toBeNull();
   });
@@ -159,10 +165,11 @@ describe('[03b v1.0.48 KQ28-1, KQ28-6] a ready-at-once row', () => {
     const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 10_000, cook_ms: MIN }), ctx({ station: counter }));
     expect([v.icon, v.end]).toEqual(['ring', { kind: 'done', ready: true }]);
   });
-  it('late like a dish: past cook_ms × 1.5 the row is orange with ⏱ minutes beside Ready', () => {
-    const v = rowView(line('K1', 'cooking', { started_at: 1_000_000 - 3 * MIN, cook_ms: MIN }), ctx({ station: counter }));
-    expect(v.late).toEqual({ kind: 'cooking_long', minutes: 3 });
-    expect(v.end).toEqual({ kind: 'done', ready: true, late: { minutes: 3 } });
+  it('⚠️ v1.0.55 KR4-3: a 1 minute drink is orange at 3 minutes and says "not served yet", never cooking', () => {
+    const v = (at: number) => rowView(line('K1', 'cooking', { started_at: 1_000_000 - at, cook_ms: MIN }), ctx({ station: counter }));
+    expect(v(3 * MIN - 1).say).toBeNull();
+    expect(v(3 * MIN).say).toEqual({ why: 'not_served', minutes: 2, alert: false });
+    expect(v(3 * MIN).end).toEqual({ kind: 'done', ready: true });
   });
   it('done by this tablet: Undo m:ss, then a tick with nothing at its end', () => {
     expect(rowView(line('K1', 'done'), ctx({ station: counter, ownDoneAt: 999_000 })).end.kind).toBe('undo');
@@ -201,5 +208,48 @@ describe('[12 v1.5 DR-8, 03b v1.0.50 DR-8] a delivery bag: PAID, NOT PAID or CAS
     expect(deliveryPaidMark(o({ cod: true }))).toBe('cash_at_door');
     expect(deliveryPaidMark(o({ cod: true, paid: true }))).toBe('paid');
     expect(deliveryPaidMark(o({}))).toBe('not_paid');
+  });
+});
+
+describe('[03b v1.0.55 KR4-2, KR4-4, KR4-10] what a row says', () => {
+  const T = 1_000_000;
+  it('a dish cooking past its own time: its minutes late, not its minutes on the fire', () => {
+    const v = rowView(line('A', 'cooking', { started_at: T - 28 * MIN, cook_ms: 20 * MIN }), ctx());
+    expect([v.say, v.late?.kind]).toEqual([{ why: 'cooking', minutes: 8, alert: false }, 'dish']);
+  });
+  it('a merged row says its latest part', () => {
+    const a = line('A', 'cooking', { started_at: T - 26 * MIN, cook_ms: 20 * MIN });
+    const b = line('B', 'cooking', { started_at: T - 31 * MIN, cook_ms: 20 * MIN });
+    expect(rowView(a, ctx({ parts: [a, b] })).say).toMatchObject({ minutes: 11, alert: true });
+  });
+  it('Start not pressed for two minutes: Press Start', () => {
+    expect(rowView(line('A', 'added', { fired_at: T - 2 * MIN + 1 }), ctx()).say).toBeNull();
+    expect(rowView(line('A', 'added', { fired_at: T - 2 * MIN }), ctx()).say).toEqual({ why: 'press_start', minutes: null, alert: false });
+  });
+  it('a ready dish not sent: the minutes it stands, orange from five; never on an older hub or once handed over', () => {
+    const at = (min: number, over: Partial<PointLine> = {}) => rowView(line('A', 'done', { done_at: T - min * MIN, ...over }), ctx()).end;
+    expect(at(0)).toEqual({ kind: 'stands', minutes: 0, orange: false });
+    expect(at(4)).toEqual({ kind: 'stands', minutes: 4, orange: false });
+    expect(at(5)).toEqual({ kind: 'stands', minutes: 5, orange: true });
+    expect(at(9, { handed_over: true })).toEqual({ kind: 'none' });
+    expect(rowView(line('A', 'done'), ctx()).end).toEqual({ kind: 'none' });
+  });
+});
+
+describe('[03b v1.0.55 KR4-13] a part cooking and a part waiting for its place are one row', () => {
+  const part = (id: string, stage: PointLine['stage'], over: Partial<PointLine> = {}) => line(id, stage, { part_of: 'D', item_name: 'Naan', ...over });
+  const waits = { fired_at: null };
+  it('"×5 · 2 cooking, 3 waiting"; its tap works on the cooking part only', () => {
+    const rows = groupLines([part('D', 'cooking'), part('D2', 'cooking'), part('D3', 'added', waits), part('D4', 'added', waits), part('D5', 'added', waits)]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.line.units).toBe(5);
+    expect(rows[0]!.split).toEqual({ cooking: 2, waiting: 3 });
+    expect(rows[0]!.parts.map((p) => p.order_item_id)).toEqual(['D', 'D2']);
+  });
+  it('a part that fired and needs its Start keeps its own row; all waiting = one plain row; a done part keeps its row', () => {
+    expect(groupLines([part('D', 'cooking'), part('D2', 'added', { fired_at: 5 })]).map((r) => [r.line.units, r.split])).toEqual([[1, undefined], [1, undefined]]);
+    expect(groupLines([part('D', 'added', waits), part('D2', 'added', waits)]).map((r) => [r.line.units, r.split])).toEqual([[2, undefined]]);
+    const mixed = groupLines([part('D', 'done'), part('D2', 'cooking'), part('D3', 'added', waits)]);
+    expect(mixed.map((r) => [r.line.stage, r.line.units, r.split])).toEqual([['done', 1, undefined], ['cooking', 2, { cooking: 1, waiting: 1 }]]);
   });
 });

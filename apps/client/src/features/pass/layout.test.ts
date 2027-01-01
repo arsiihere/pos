@@ -180,3 +180,13 @@ describe('KR3-23 the room for the foot and the status line is kept under a card 
     expect(layoutHeight(withUndo, { foot: true, strip: true })).toBe(withUndo);
   });
 });
+
+describe('[03b v1.0.55 KR4-7] a dish turning late moves no card', () => {
+  it('the room of the late words is kept while they are not shown; nothing for a card that cannot turn late', () => {
+    const on = { foot: true, strip: true };
+    const before = layoutHeight(200, { ...on, late: { head: false, rows: 1 } });
+    expect(before).toBe(200 + CARD_RESERVE.late + CARD_RESERVE.say);
+    expect(layoutHeight(200 + CARD_RESERVE.late + CARD_RESERVE.say, { ...on, late: { head: true, rows: 0 } })).toBe(before);
+    expect(layoutHeight(200, on)).toBe(200);
+  });
+});

@@ -18,6 +18,7 @@
 | KR4-10 | **A ready dish not yet sent shows how many minutes it stands**, with its own sign (a plate), orange from 5 minutes. It counts from its Done | Pass `marks.ts`, `LineRow`; line `done_at` (additive) | `marks.test.ts` |
 | KR4-11 | **A dish sent back is marked "Made again"** with its new ready time, and how long the guest waits (since it was sent back), the same on the Pass and the waiter's sheet | line `made_again { since_ms, ready_ms }` (additive), one hub function for both | hub int test, client tests |
 | KR4-12 | **The waiter's message after a hand-over shows whole, in two lines**, English and Urdu | staff toast / banner | browser |
+| KR4-13 | **A dish of which a part cooks and a part still waits for its place stays one row: "Naan ×5 · 2 cooking, 3 waiting"** (owner's tandoor case). Its Done is for the part that cooks; the waiting part joins as it fires. On the kitchen screen the waiting part is then not listed a second time under Next. A part that has fired and needs its Start keeps its own row (it needs a tap). Only what is shown: no change in the planning | Pass `parts.ts` `groupLines`; kitchen `station/parts.ts` | `parts.test.ts` of both, browser |
 
 **Not in this round** (owner): taking back a wrong hand-over, a strip "Late: F2, G4", kitchen alerts as one thin line. The causes of a late Done, an empty batch tandoor and the taps of a slot tandoor are only reported (`docs/reviews/kitchen-round-causes.md`).
 

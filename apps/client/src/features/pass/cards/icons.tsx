@@ -20,9 +20,18 @@ export type PassIconName =
   | 'bag'
   | 'car'
   | 'hand'
-  | 'shield';
+  | 'shield'
+  /** ⚠️ 03b v1.0.55 KR4-10: a ready dish standing at the Pass (a covered plate) */
+  | 'plate';
 
 const PATHS: Record<PassIconName, ReactNode> = {
+  plate: (
+    <>
+      <path d="M3 18.5h18" />
+      <path d="M5 15.5a7 7 0 0 1 14 0z" />
+      <path d="M12 8.5V6" />
+    </>
+  ),
   ring: <circle cx="12" cy="12" r="7.5" />,
   flame: <path d="M12 21c-4 0-6.5-2.6-6.5-6.2 0-3.6 2.8-5.6 4-8.8 2.2 1.4 2.8 3.6 2.6 5.4 1.2-.4 2-1.6 2.2-3 2 1.8 2.2 4.2 2.2 6.4C16.5 18.4 15 21 12 21z" />,
   tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,

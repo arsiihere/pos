@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+import { AREAS, d, deliveryFile, ids, Person } from './12-delivery-shared';
+import * as ui from './helpers/dine-ui';
+// Kitchen round, cause c: the taps on the kitchen screen for one order of 30 and one of 90 breads, station "slot", 40 places.
+// A tap = a press on a button of the screen; a command = what the screen sends to the hub for it.
+deliveryFile('kiosk');
+for (const n of [30, 90])
+  test(`taps for one order of ${n}`, async ({ browser, request }) => {
+    const m = new Person('manager', d.managerKiosk).open();
+    const cap = await m.command(request, 'SetStationCapacity', { station_id: 'S1', capacity_override: 40, reason: 'manager' });
+    expect(cap.status, JSON.stringify(cap.body)).toBe(200);
+    const by = new Person('cashier', d.counter).open();
+    const order_id = ids.next();
+    const r = await by.command(request, 'SubmitOrder', { order_id, order_type: 'delivery', delivery: { phone: `0300777${n}00`, customer_name: `Breads ${n}`, pay_plan: 'cod', area_id: AREAS.lake.area_id, address_text: 'House 1' }, lines: [{ order_item_id: `KR_${order_id.slice(-10)}`, item_id: 'I_NAAN', quantity: n }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const s = await ui.screenOn(browser, d.baseURL, d.kds, { path: '/kds/', viewport: { width: 1920, height: 1080 } });
+    const left = () => Object.values((d.hub.deps.state.get() as { lines: Record<string, { order_id: string; stage: string; fired_at: number | null }> }).lines).filter((l) => l.order_id === order_id && l.stage !== 'done');
+    const sent = { start: 0, done: 0 }, taps = { start: 0, done: 0, again: 0 };
+    s.page.on('request', (q) => { if (q.url().endsWith('/start-item')) sent.start += 1; if (q.url().endsWith('/done-item')) sent.done += 1; });
+    const log: string[] = [];
+    try {
+      await expect(s.page.locator('div.kds')).toBeVisible();
+      for (let i = 0; i < 400 && left().length > 0; i += 1) {
+        const open = s.page.locator('article.kl:not(.s-done)');
+        const start = open.locator('.btn--start:enabled'), again = open.locator('.btn--confirm:enabled'), done = open.locator('.btn--done:enabled:not(.btn--confirm)');
+        const kind = (await start.count()) > 0 ? 'start' : (await again.count()) > 0 ? 'again' : (await done.count()) > 0 && left().every((l) => l.stage === 'cooking' || l.fired_at === null) ? 'done' : null;
+        if (kind === null) { d.hub.clock.advance(15_000); await s.page.waitForTimeout(400); continue; }
+        if (kind === 'done') { d.hub.clock.advance(12 * 60_000); await s.page.waitForTimeout(300); } // the whole cook is over
+        const b = (kind === 'start' ? start : kind === 'again' ? again : done).first();
+        const row = ((await b.locator('xpath=ancestor::article').locator('.q').textContent()) ?? '').trim();
+        const before = sent.start + sent.done;
+        await b.click({ timeout: 5000 }).catch(() => undefined);
+        taps[kind] += 1;
+        await expect.poll(async () => { const a = sent.start + sent.done; await s.page.waitForTimeout(700); return a === sent.start + sent.done; }, { timeout: 60_000 }).toBe(true);
+        log.push(`${kind} on "${row}" -> ${sent.start + sent.done - before} commands`);
+      }
+      console.log(`ORDER OF ${n}: taps Start ${taps.start}, Done ${taps.done}, "tap again" ${taps.again}; commands Start ${sent.start}, Done ${sent.done}; left ${left().length}\n   ${log.join('\n   ')}`);
+      await s.page.screenshot({ path: `/dev/shm/kr/taps-${n}.png` });
+    } finally {
+      await s.context.close();
+    }
+  });
