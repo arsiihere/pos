@@ -35,7 +35,21 @@ export function linesReady(state: Readonly<EngineState>, line_ids: readonly stri
  */
 export function roundPromise(state: Readonly<EngineState>, o: { order_id: string; held: boolean; ready_at_ms: number | null }, now: number): number | null {
   if (o.held || !isOrderInEngine(state as EngineState, o.order_id, now)) return null;
+  const again = onlyMadeAgain(state, o.order_id);
+  if (again !== null) return linesReady(state, again);
   return o.ready_at_ms ?? sentHeldReady(state, o.order_id) ?? state.orders[o.order_id]!.promise_ms;
+}
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-11 (QA KR-11): the round's food still to cook when all of it was sent back and is made again; else null.
+ * The round's promise was for its first dishes, which are out: the new ones have their own ready time (the Pass's).
+ */
+function onlyMadeAgain(state: Readonly<EngineState>, order_id: string): string[] | null {
+  const open = state.orders[order_id]!.line_ids.filter((id) => {
+    const l = state.lines[id];
+    return l !== undefined && l.order_id === order_id && (l.stage === 'added' || l.stage === 'cooking');
+  });
+  return open.length > 0 && open.every((id) => state.lines[id]!.return_of !== null) ? open : null;
 }
 
 /** 03a v1.2.16 EQ1-1 / EQ1-8: the slip's in-flight set (packages/engine/src/slip.ts `inFlight`). A counter line is in flight from its fire to its Ready tap (⚠️ 03a v1.2.24 LN-10; was done at its fire, EQ1-7 / LN-5). */
