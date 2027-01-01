@@ -127,6 +127,23 @@ describe('[03b §3.3] line row', () => {
     expect(card.querySelector('.kl__band')?.textContent).toBe('Press Start');
   });
 
+  it('[03b v1.0.55 KR4-9] an allergy note (kitchen or order; the word or a branch chip) is the allergy note; any other note stays as it is', () => {
+    let card = show({ row: row('A', {}, { kitchen_note: 'Nut allergy', order_note: 'birthday' }) });
+    expect([...card.querySelectorAll('.kl__body [data-allergy]')].map((x) => x.textContent)).toEqual(['ALLERGY Nut allergy']);
+    expect(card.querySelector('.kl__note')).toBeNull();
+    expect(card.querySelector('.kl__on')?.textContent).toBe('Order: birthday');
+    m.unmount();
+    card = show({ row: row('B', {}, { kitchen_note: 'less spicy', order_note: 'مونگ پھلی سے الرجی' }) });
+    expect(card.querySelector('.kl__note')?.textContent).toBe('“less spicy”');
+    expect(card.querySelector('[data-allergy]')?.textContent).toBe('ALLERGY Order: مونگ پھلی سے الرجی');
+    expect(card.querySelector('.kl__on')).toBeNull();
+    m.unmount();
+    const chip = row('C', {}, { kitchen_note: 'no peanuts, please' });
+    expect(show({ row: chip }).querySelector('[data-allergy]')).toBeNull();
+    m.unmount();
+    expect(show({ row: chip, allergyChips: ['No peanuts'] }).querySelector('[data-allergy]')).not.toBeNull();
+  });
+
   it('[03b §3.3] the ring: waiting, cooking, late (word, not colour alone), done; a placeholder for a row without details', () => {
     let card = show({ row: row('A', { stage: 'added', fired_at: 0, started_at: null }), nowMs: 70_000 });
     expect(card.querySelector('.ring')?.getAttribute('aria-label')).toBe('waiting 1:10');

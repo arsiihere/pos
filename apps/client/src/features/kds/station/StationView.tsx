@@ -58,9 +58,11 @@ export interface StationViewProps {
   batch?: boolean;
   /** ⚠️ 03b v1.0.55 KR4-3: how this branch and station count "late" */
   rule?: LateRule;
+  /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
+  allergyChips?: readonly string[];
 }
 
-export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch, rule }: StationViewProps) {
+export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch, rule, allergyChips }: StationViewProps) {
   const narrow = useCompact();
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
@@ -134,6 +136,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
                 highlight={partsOf(row).some((p) => highlight?.has(p.order_item_id) === true)}
                 {...(row.load_id != null && row.stage !== 'done' && rounds.has(row.load_id) ? { round: rounds.get(row.load_id)! } : {})}
                 {...(rule === undefined ? {} : { rule })}
+                {...(allergyChips === undefined ? {} : { allergyChips })}
                 {...(actionsFor === undefined ? {} : { actions: actionsFor(row) })}
                 {...(messageFor === undefined ? {} : { message: messageFor(row) })}
               />

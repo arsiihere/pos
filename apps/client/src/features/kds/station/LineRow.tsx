@@ -1,4 +1,6 @@
+import { isAllergyNote } from '@pos/domain';
 import { useState, type ReactNode } from 'react';
+import { AllergyNote } from '../../../components/AllergyNote';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { timeText } from '../../alerts/labels';
@@ -35,11 +37,13 @@ export interface LineRowProps {
   round?: string;
   /** ⚠️ 03b v1.0.55 KR4-3: how this branch and station count "late" */
   rule?: LateRule;
+  /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
+  allergyChips?: readonly string[];
 }
 
 const TICK_ICON = 'M7 9V3.5h10V9';
 
-export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPrinter, actions, message, highlight, round, rule }: LineRowProps) {
+export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPrinter, actions, message, highlight, round, rule, allergyChips }: LineRowProps) {
   // ⚠️ 03b v1.0.34 KQ19-23 (QA19-23): the note keeps the row's print tags at the tap and shows only while they are the
   // same — the reprinted ticket's ack ("Printed", or one more print of a printed line) clears it
   const [toast, setToast] = useState<{ text: string; tone: 'mute' | 'danger'; tags: string } | null>(null);
@@ -140,7 +144,9 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
             ))}
           </ul>
         )}
-        {d.kitchen_note !== null && (
+        {/* ⚠️ 03b v1.0.55 KR4-9: an allergy is the one allergy note of every screen; any other note as before */}
+        {d.kitchen_note !== null && isAllergyNote(d.kitchen_note, allergyChips) && <AllergyNote note={d.kitchen_note} />}
+        {d.kitchen_note !== null && !isAllergyNote(d.kitchen_note, allergyChips) && (
           <div className="kl__note">
             {/* ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note as an isolated run, the quotes outside */}
             <span>
@@ -148,7 +154,8 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
             </span>
           </div>
         )}
-        {d.order_note !== null && (
+        {d.order_note !== null && isAllergyNote(d.order_note, allergyChips) && <AllergyNote note={fill(t('kds.order_note'), { note: d.order_note })} />}
+        {d.order_note !== null && !isAllergyNote(d.order_note, allergyChips) && (
           <div className="kl__on">
             <span>{fill(t('kds.order_note'), { note: d.order_note })}</span>
           </div>

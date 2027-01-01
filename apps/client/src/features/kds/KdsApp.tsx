@@ -597,6 +597,7 @@ function Live({
             up={up}
             batch={cfg.station?.station_type === 'batch'}
             rule={rule}
+            {...(cfg.allergy_chips === undefined ? {} : { allergyChips: cfg.allergy_chips })}
             banner={
               <>
                 {/* ⚠️ 03b v1.0.29 KQ14-1, v1.0.40 KQ23-5: lines a return closed — "don't cook" / "set aside" until OK */}
