@@ -50,8 +50,8 @@ function lateOf(row: KdsRow, d: LineDetail, now: number, rule: LateRule): DishLa
   let out: DishLateNow | null = null;
   for (const p of partsOf(row)) {
     if (p.stage !== 'added' && p.stage !== 'cooking') continue;
-    const { prep_ms, cook_ms } = p === row ? d : (p.detail ?? d);
-    const l = dishLate({ stage: p.stage, fired_at: p.fired_at, started_at: p.started_at, prep_ms, cook_ms, cooked: rule.cooked !== false }, now, rule.orange_pct);
+    const { prep_ms, cook_ms, from_stock, weight_pending } = p === row ? d : (p.detail ?? d);
+    const l = dishLate({ stage: p.stage, fired_at: p.fired_at, started_at: p.started_at, prep_ms, cook_ms, cooked: rule.cooked !== false, start: rule.start !== false && !from_stock, weigh: weight_pending === true }, now, rule.orange_pct);
     if (l !== null && (out === null || (l.minutes ?? -1) > (out.minutes ?? -1))) out = l;
   }
   return out;
@@ -61,8 +61,8 @@ export function timerOf(row: KdsRow, d: LineDetail, now: number, rule: LateRule 
   if (row.stage === 'done') return { kind: 'done' };
   const late = lateOf(row, d, now, rule);
   // KR4-4: "Press Start" only where the card has a Start to press (actions.ts buttonFor) and it does not say "Weigh first"
-  const press = late?.why === 'press_start' && rule.start !== false && !d.from_stock && d.weight_pending !== true;
-  if (late !== null && late.minutes !== null) return { kind: 'late', why: late.why === 'press_start' && !press ? 'cooking' : late.why, minutes: late.minutes };
+  const press = late?.why === 'press_start';
+  if (late !== null && late.minutes !== null) return { kind: 'late', why: late.why, minutes: late.minutes };
   const pct = (elapsed: number, of: number) => (of > 0 ? Math.min(100, (elapsed / of) * 100) : 0);
   if (row.stage === 'cooking') {
     const elapsed = Math.max(0, now - (row.started_at ?? row.fired_at ?? now));

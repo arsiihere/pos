@@ -81,6 +81,8 @@ export interface PassCardProps {
   span?: number;
   /** ⚠️ KR3-18: the branch's `dish_late_pct` (absent = 125) */
   latePct?: number;
+  /** ⚠️ v1.0.55 KR4-4: the stations with no Start to press */
+  oneTap?: ReadonlySet<string>;
   /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
   allergyChips?: readonly string[];
   /** ⚠️ KR3-18: a line not fired → its fire time from the station plan (null = not known) */
@@ -185,6 +187,7 @@ export function PassCard({
   motion = null,
   span = 1,
   latePct,
+  oneTap,
   allergyChips = [],
   dueOf,
   flashRows,
@@ -390,6 +393,7 @@ export function PassCard({
                 ...(latePct === undefined ? {} : { latePct }),
                 dueAt: due,
                 parts: r.parts,
+                oneTap: oneTap?.has(r.line.station_id) === true,
               });
               const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
               return (

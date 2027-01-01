@@ -57,6 +57,8 @@ export interface RowCtx {
   latePct?: number;
   /** ⚠️ KR4-2: the parts of a merged row (the row says its latest part); absent = the line alone */
   parts?: readonly PointLine[];
+  /** ⚠️ KR4-4: the line's station has no Start to press (one tap) */
+  oneTap?: boolean;
   /** ⚠️ KR3-18: a line not fired: its fire time from the station plan (`station_plan.lines[].fire_ms`), or null / absent */
   dueAt?: number | null;
 }
@@ -76,9 +78,11 @@ export const DISH_LATE_PCT_DEFAULT: number = DISH_LATE.orange_pct;
 /** ⚠️ KR4-10: a ready dish not sent is orange from this many minutes */
 export const STANDS_ORANGE_MIN = 5;
 
+type LateLine = Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'> & Partial<Pick<PointLine, 'from_stock' | 'weight_pending'>>;
+
 /** ⚠️ KR4-2: the line as `@pos/domain` counts it (the one place of a dish's minutes). */
-export function lateDishOf(line: Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'>, counter = false): LateDish {
-  return { stage: line.handed_over ? 'served' : line.stage, fired_at: line.fired_at ?? null, started_at: line.started_at ?? null, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked: !counter };
+export function lateDishOf(line: LateLine, counter = false, oneTap = false): LateDish {
+  return { stage: line.handed_over ? 'served' : line.stage, fired_at: line.fired_at ?? null, started_at: line.started_at ?? null, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked: !counter, start: !oneTap && line.from_stock !== true, weigh: line.weight_pending === true };
 }
 
 /**
@@ -89,11 +93,11 @@ export type DishLate = { kind: 'dish'; now: DishLateNow } | { kind: 'due_now'; a
 
 /** ⚠️ KR3-18: THE late state of a row — read by the row (`rowView`) and the motion / buzz, nothing else. */
 export function dishLate(
-  line: Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'>,
-  ctx: { nowMs: number; latePct?: number | undefined; dueAt?: number | null | undefined; counter?: boolean },
+  line: LateLine,
+  ctx: { nowMs: number; latePct?: number | undefined; dueAt?: number | null | undefined; counter?: boolean; /** KR4-4: its station has no Start (one tap) */ oneTap?: boolean | undefined },
 ): DishLate {
   if (line.handed_over) return null;
-  const now = lateNow(lateDishOf(line, ctx.counter), ctx.nowMs, ctx.latePct);
+  const now = lateNow(lateDishOf(line, ctx.counter, ctx.oneTap), ctx.nowMs, ctx.latePct);
   if (now !== null) return { kind: 'dish', now };
   if (line.stage === 'added' && line.fired_at === null && ctx.dueAt != null) {
     return ctx.nowMs >= ctx.dueAt ? { kind: 'due_now', at: ctx.dueAt } : { kind: 'next', at: ctx.dueAt };
@@ -109,7 +113,7 @@ export function rowView(line: PointLine, ctx: RowCtx): RowView {
   const icon: RowIcon = done ? 'tick' : cooks ? 'flame' : 'ring';
   const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : cooks ? 'amber' : 'mute';
   const late = (ctx.parts ?? [line])
-    .map((p) => dishLate(p, { nowMs: ctx.nowMs, latePct: ctx.latePct, dueAt: ctx.dueAt, counter: ctx.station?.ready_at_once === true }))
+    .map((p) => dishLate(p, { nowMs: ctx.nowMs, latePct: ctx.latePct, dueAt: ctx.dueAt, counter: ctx.station?.ready_at_once === true, oneTap: ctx.oneTap }))
     .reduce((a, b) => (b?.kind === 'dish' && (a?.kind !== 'dish' || (b.now.minutes ?? -1) > (a.now.minutes ?? -1)) ? b : (a ?? b)), null as DishLate);
   return { icon, tone, muted: done, struck: false, late, say: late?.kind === 'dish' ? late.now : null, end: rowEnd(line, ctx, late) };
 }

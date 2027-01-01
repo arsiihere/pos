@@ -26,6 +26,10 @@ export interface LateDish {
   cook_ms: number;
   /** false = nothing to cook (a "Ready at once" station): "not served yet", never "cooking" */
   cooked: boolean;
+  /** false = the screens give it no Start button (one-tap station, ready-made): never "Press Start" */
+  start?: boolean;
+  /** it waits for its weight ("Weigh first"): nothing runs yet, no due time */
+  weigh?: boolean;
 }
 
 export interface DishLateNow {
@@ -37,7 +41,7 @@ export interface DishLateNow {
 
 /** When the dish is due by its own time; null while it waits to be fired, when done, or with no time of its own. */
 export function dishDue(d: LateDish): number | null {
-  if (!(d.cook_ms > 0)) return null;
+  if (!(d.cook_ms > 0) || d.weigh === true) return null;
   if (d.stage === 'cooking' && d.started_at !== null) return d.started_at + d.cook_ms;
   if (d.stage === 'added' && d.fired_at !== null) return d.fired_at + d.prep_ms + d.cook_ms;
   return null;
@@ -57,7 +61,7 @@ export function dishLate(d: LateDish, now_ms: number, orange_pct?: number): Dish
   if (lim === null) return null;
   const late = now_ms >= lim.orange;
   const minutes = late ? lateMinutes(now_ms, dishDue(d)!) : null;
-  if (d.stage === 'added' && d.cooked) return late || now_ms >= d.fired_at! + DISH_LATE.press_start_ms ? { why: 'press_start', minutes, alert: now_ms >= lim.alert } : null;
+  if (d.stage === 'added' && d.cooked && d.start !== false) return late || now_ms >= d.fired_at! + DISH_LATE.press_start_ms ? { why: 'press_start', minutes, alert: now_ms >= lim.alert } : null;
   return late ? { why: d.cooked ? 'cooking' : 'not_served', minutes, alert: now_ms >= lim.alert } : null;
 }
 

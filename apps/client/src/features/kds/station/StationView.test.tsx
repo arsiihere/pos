@@ -156,7 +156,7 @@ describe('[03b §3.3] station view', () => {
       const v = view(rows, plan(lines.map((l) => [l.id, l.frozen ?? false, l.fire])));
       const details = new Map(v.details);
       for (const l of lines) if (l.name !== undefined) details.set(l.id, detail(l.id, { item_name: l.name, units: l.units ?? 1, ...l.d }));
-      return { ...v, details, plan: { ...v.plan!, lines: v.plan!.lines.map((l, i) => ({ ...l, ...(lines[i]!.waits === undefined ? {} : { waits_for: lines[i]!.waits }) })) } };
+      return { ...v, details, plan: { ...v.plan!, lines: v.plan!.lines.map((l, i) => ({ ...l, ...(lines[i]!.waits === undefined ? {} : { waits_for: lines[i]!.waits }) })) as StationPlanBody['lines'] } };
     };
     const lines = (sel: string) => [...m.container.querySelectorAll(`${sel} .kwait > *`)].map((x) => x.textContent);
 

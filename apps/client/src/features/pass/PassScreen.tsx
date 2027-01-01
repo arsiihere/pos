@@ -453,6 +453,7 @@ export function PassScreen() {
   const dueOf = (id: string) => fireAt.get(id) ?? null;
   // ⚠️ 03b v1.0.45 KR3-8: which card animates now (late / ready / new; ≤ 3 at once; none on the first catch-up)
   const counterStations = new Set(view.stations.filter((x) => x.ready_at_once === true).map((x) => x.station_id));
+  const oneTap = new Set(view.stations.filter((x) => ['single_tap', 'auto_done'].includes(modeOf(shell, x.station_id) ?? '')).map((x) => x.station_id));
   const motions: ReadonlyMap<string, CardMotion> = motion.step(
     allBags.map((b) => {
       const st = bagState(b, nowMs).state;
@@ -469,7 +470,7 @@ export function PassScreen() {
         counterRows: b.orders.flatMap((x) => x.lines.filter((l) => counterStations.has(l.station_id)).map((l) => l.order_item_id)),
         lateRows: b.orders.flatMap((x) =>
           x.lines.filter((l) => {
-            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id), counter: counterStations.has(l.station_id) })?.kind;
+            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id), counter: counterStations.has(l.station_id), oneTap: oneTap.has(l.station_id) })?.kind;
             return k === 'dish' || k === 'due_now';
           }).map((l) => l.order_item_id),
         ),
@@ -857,6 +858,7 @@ export function PassScreen() {
                   reprint={!archived}
                   latePct={latePct}
                   allergyChips={chips}
+                  oneTap={oneTap}
                   dueOf={dueOf}
                   flashRows={flashRows}
                   picker={

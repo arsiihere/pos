@@ -2,7 +2,7 @@ import { UNDO_DONE_MS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { groupLines } from './parts';
-import { cardLate, deliveryPaidMark, dishName, passStarts, refundedRow, rowView, type RowCtx } from './marks';
+import { cardLate, dishLate, deliveryPaidMark, dishName, passStarts, refundedRow, rowView, type RowCtx } from './marks';
 
 // ⚠️ 03b v1.0.45 KR3-1, KR3-2, KR3-5: the one rule module of the Pass's dish rows and late states.
 
@@ -252,4 +252,13 @@ describe('[03b v1.0.55 KR4-13] a part cooking and a part waiting for its place a
     const mixed = groupLines([part('D', 'done'), part('D2', 'cooking'), part('D3', 'added', waits)]);
     expect(mixed.map((r) => [r.line.stage, r.line.units, r.split])).toEqual([['done', 1, undefined], ['cooking', 2, { cooking: 1, waiting: 1 }]]);
   });
+});
+
+it('[03b v1.0.55 KR4-4] no "Press Start" at a one-tap station or on a ready-made dish; a dish waiting for its weight is not late', () => {
+  const l = line('A', 'added', { fired_at: 0, prep_ms: 0, cook_ms: 20 * 60_000 });
+  const at = 3 * 60_000;
+  expect(dishLate(l, { nowMs: at })).toMatchObject({ kind: 'dish', now: { why: 'press_start' } });
+  expect(dishLate(l, { nowMs: at, oneTap: true })).toBeNull();
+  expect(dishLate({ ...l, from_stock: true }, { nowMs: at })).toBeNull();
+  expect(dishLate({ ...l, weight_pending: true }, { nowMs: 90 * 60_000 })).toBeNull();
 });

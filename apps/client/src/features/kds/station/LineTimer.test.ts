@@ -84,11 +84,13 @@ describe('[03b #71] line timer', () => {
     expect(timerOf(r, K, 2 * MIN - 1).kind).toBe('waiting');
     expect(timerOf(r, K, 2 * MIN)).toEqual({ kind: 'press', elapsed: 2 * MIN, pct: 10 });
     expect(timerOf(r, K, 25 * MIN)).toEqual({ kind: 'late', why: 'press_start', minutes: 5 });
-    // no Start on the card: a one-tap station, a ready-made dish, one that waits for its weight ("Weigh first")
-    for (const [d, rule] of [[K, { start: false }], [{ ...K, from_stock: true }, {}], [{ ...K, weight_pending: true }, {}]] as const) {
+    // no Start on the card: a one-tap station, a ready-made dish
+    for (const [d, rule] of [[K, { start: false }], [{ ...K, from_stock: true }, {}]] as const) {
       expect(timerOf(r, d, 2 * MIN, rule).kind).toBe('waiting');
       expect(timerOf(r, d, 25 * MIN, rule)).toEqual({ kind: 'late', why: 'cooking', minutes: 5 });
     }
+    // KR4-2: one that waits for its weight is late on no screen (the hub counts it nowhere either): it says "Weigh first"
+    expect(timerOf(r, { ...K, weight_pending: true }, 25 * MIN).kind).toBe('waiting');
     // a "Ready at once" station never asks for a Start
     expect(timerOf(r, K, 2 * MIN, { cooked: false }).kind).toBe('waiting');
   });
