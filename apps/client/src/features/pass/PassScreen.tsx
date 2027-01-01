@@ -27,7 +27,7 @@ import { PointArchived, watchPoint } from './states/PointArchived';
 import { PointRetired } from './states/PointRetired';
 import { ReadOnly } from './states/ReadOnly';
 import { PassGrid } from './PassGrid';
-import { cardSpan, dishColumns, estimateHeight, fitsGap } from './layout';
+import { cardSpan, dishColumns, estimateHeight, fitsGap, spreadable } from './layout';
 import { buzzSettingsOf, pageBuzz } from './buzz';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
@@ -433,7 +433,8 @@ export function PassScreen() {
     },
   );
   // ⚠️ 03b v1.0.46 KR3-19: no takeover sections any more (the red strip + Start / Done on the cards)
-  const waiting = slots.pending();
+  // ⚠️ 03b v1.0.55 KR4-7: Tidy also when the cards stand in fewer columns than there is room for (upright and back)
+  const waiting = Math.max(slots.pending(), spreadable(shown.map((b) => b.key), slots.boxes(), new Map([...sizes].map(([k, z]) => [k, z.span])), cols));
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   // ⚠️ 03b v1.0.45 KR3-5 c (dine-in): the branch's ready window (engine_settings.ready_window_ms, the hub default when absent)
   const win = (shell.config?.snapshot?.()?.engine_settings as { ready_window_ms?: unknown } | undefined)?.ready_window_ms;
