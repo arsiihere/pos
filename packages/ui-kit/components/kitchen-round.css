@@ -15,3 +15,5 @@
 .pu .pc .pl.pl--r3 .pl__o.pl__again { color: var(--r3-orange); font-size: 14px; font-weight: 700; }
 .pu .pc .pl.pl--r3 .pl__o.pl__al { padding-inline-end: 6px; }
 .pu .pc.pc--r3 > .pc__al { padding: 0 10px 6px; }
+/* the late card's edge stays whole beside its orange rows */
+.pu .pc.pc--r3.pc--lateb .pl.pl--r3.pl--late { margin-inline: 3px; padding-inline: 9px 3px; }
