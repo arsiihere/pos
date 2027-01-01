@@ -198,10 +198,13 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.43 KQ25-1: kept on this device with the slot map (its scope)
   const [filter, setFilterState] = useState<PassFilter>(readPassFilter);
   const listRef = useRef<HTMLDivElement>(null);
+  // ⚠️ 03b v1.0.55 KR4-7, KR4-8 (QA KR-2): a new layout starts at the top of the list, else the screen can stand empty
+  const toTop = () => {
+    if (listRef.current !== null) listRef.current.scrollTop = 0;
+  };
   const setFilter = (f: PassFilter) => {
     writePassFilter(f);
-    // ⚠️ 03b v1.0.55 KR4-8: its first cards are in sight (the old scroll place could be below the last of them)
-    if (listRef.current !== null) listRef.current.scrollTop = 0;
+    toTop();
     setFilterState(f);
   };
   const apiRef = useRef(shell.api);
@@ -381,6 +384,10 @@ export function PassScreen() {
   // screen: the inbox, an Answer or a reload come back to every card where it was
   const gridId = passGridId(snap.view?.point_id ?? '');
   const slots = useStableSlots(gridId);
+  const onTidy = () => {
+    toTop();
+    tidyGrids(gridId);
+  };
   // ⚠️ 03b v1.0.46 KR3-16: the area's columns now (PassGrid measures them; portrait 1)
   const [areaCols, setAreaCols] = useState(4);
   const nowFn = useCallback(() => shell.clock.nowMs(), [shell.clock]);
@@ -566,7 +573,7 @@ export function PassScreen() {
           ⚠️ 03b v1.0.40 KQ23-15 (6): it appears or leaves only when the grid compacts (it would push every card) */}
       {/* ⚠️ 03b v1.0.45 KR3-6: the station line is always there (one fixed height): the offline strip, no screen, own screens, lanes */}
       {/* ⚠️ 03b v1.0.45 KR3-12: always drawn (one fixed height), Tidy at its end only while something would move */}
-      <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} tidy={{ n: waiting, onTidy: () => tidyGrids(gridId) }} more={canRun ? { api: kds, timers: BROWSER_TIMERS } : null} />
+      <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} tidy={{ n: waiting, onTidy }} more={canRun ? { api: kds, timers: BROWSER_TIMERS } : null} />
       {/* outside the StaffApp shell (no top bar slot) the tabs stay on the screen */}
       {bar === undefined && (
         <div className="seg pfilter" role="group" aria-label={t('pass.filter.label')}>

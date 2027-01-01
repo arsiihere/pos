@@ -6,6 +6,7 @@ import { Api, dineOrder } from './03b-qa23-support';
 // The kitchen round (03b v1.0.55), in the built client on a fresh dine hub; the kiosk project, each step at its own sizes.
 // KR4-4, KR4-13 (QA KR-1): an order that comes while the Pass is open: "Press Start" and one row per dish, with no reload.
 // KR4-7: the Pass turned upright and back keeps every card in column 1; Tidy shows and one tap spreads them.
+// KR4-11: "Made again" on the waiter's sheet is whole beside the stage chip.
 // KR4-8: a filter tapped while the Pass is scrolled down shows its first cards.
 // KR4-12: the waiter's message after a hand-over is whole, in at most two lines, English and Urdu.
 // To add a step: a new test with its own bootDineHub().
@@ -78,9 +79,14 @@ for (const vp of LAND)
       await expect(tidy, 'the cards stand in one column of four').toBeVisible();
       expect(await cols(), 'no card moved by itself').toEqual(Array(8).fill(0));
       await page.screenshot({ path: test.info().outputPath(`back-${vp.width}.png`) });
+      // QA KR-2: the cook is scrolled down to the last cards when they tap Tidy — the cards are in sight after it
+      const list = page.locator('.pscroll');
+      await list.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      expect(await list.evaluate((e) => e.scrollTop), 'scrolled down').toBeGreaterThan(100);
       await tidy.click();
       await expect.poll(async () => new Set(await cols()).size, { message: 'one tap spreads them' }).toBe(4);
       await expect(tidy).toHaveCount(0);
+      await expect(cards.first(), 'KR-2: the first card is on the screen').toBeInViewport({ ratio: 0.9 });
       await page.screenshot({ path: test.info().outputPath(`tidy-${vp.width}.png`) });
     } finally {
       await s.context.close();
@@ -161,5 +167,40 @@ for (const lang of ['en', 'ur'] as const)
       } finally {
         await pass.context.close();
         await waiter.context.close();
+      }
+    });
+
+for (const lang of ['en', 'ur'] as const)
+  for (const vp of [...LAND, TALL])
+    test(`[03b v1.0.55 KR4-11 · QA KR-3] ${lang} ${vp.width}: made again on the waiter's sheet, nothing under the stage chip`, async ({ browser, request }) => {
+      g = await bootDineHub();
+      const bilal = new Api(g, 'bilal', g.tablet1);
+      const pass = new Api(g, 'kashif', g.pass);
+      const o = await dineOrder(request, bilal, 'T1', ['Chicken Karahi — Half']);
+      const id = o.ids[0]!;
+      await expect.poll(() => g.state().lines[id]!.fired_at !== null, { timeout: 15_000 }).toBe(true);
+      await pass.command(request, 'StartItem', { order_item_id: id });
+      await pass.command(request, 'DoneItem', { order_item_id: id, confirm: true });
+      await bilal.command(request, 'MarkServed', { lines: [{ order_id: o.order_id, order_item_ids: [id] }] });
+      await bilal.command(request, 'ReturnToKitchen', { order_item_id: id, return_order_item_id: `${id}-R`, mode: 'remake' });
+      g.minutes(12);
+      const w = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: vp, lang });
+      try {
+        await ui.signInLanded(w.page, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+        await ui.openTable(w.page, 'T1', floorOf('T1'));
+        const mark = ui.sheet(w.page).locator('[data-made-again]').first();
+        await expect(mark).toContainText('12', { timeout: 15_000 });
+        const look = await mark.evaluate((m) => {
+          const words = document.createRange();
+          words.selectNodeContents(m);
+          const chip = m.closest('.ol')!.querySelector('.stg')!.getBoundingClientRect();
+          const box = m.getBoundingClientRect();
+          const rects = [...words.getClientRects()];
+          return { underChip: rects.some((r) => r.left < chip.right && r.right > chip.left && r.top < chip.bottom && r.bottom > chip.top), outside: rects.some((r) => r.left < box.left - 1 || r.right > box.right + 1) };
+        });
+        await w.page.screenshot({ path: test.info().outputPath(`again-${lang}-${vp.width}.png`) });
+        expect(look).toEqual({ underChip: false, outside: false });
+      } finally {
+        await w.context.close();
       }
     });
