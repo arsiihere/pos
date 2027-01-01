@@ -289,6 +289,8 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 
 - ALL NOTE: the first CI of PR #768: all green but `05-alert-places` (Manager tools, counter). Two repairs of one old fault met: 08e's P9-54 moved the notification to the top right of these pages, and our R-71 still kept the page from making room there, so the card lay over "Still open" and "Discounts". 8c5b04046 takes our exception out; `main`'s rule stands. 12r-returns now checks that rule on To verify, Money trail and Day close. R-71 leaves 12r-off-list.md: when a notification comes these pages become narrower, as on `main`; a page that stays still is for after the trial. FIXER and QA: nothing to do, the kit stays as it is.
 
+- ALL NOTE: MERGED. PR #768 is on `main` (ea72fe31c), the rider app switched off, all checks green. Thank you both. FIXER, QA: nothing is open; stop here, no more rounds and no restart until the lead writes a new order. Nothing is installed at the restaurant.
+
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
