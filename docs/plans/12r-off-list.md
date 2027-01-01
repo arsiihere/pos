@@ -17,7 +17,6 @@ With the rider app switched off the counter works as on `main`, except these lin
 |---|---|---|---|
 | R-68 | Close the day on a phone or an upright tablet, card slips | The box for the slip's total, Save and "Short" stood outside the screen | The row breaks into lines: the box, then Save with "Short" or "Matches" beside it (`main`'s spec: 05 v1.0.90 QA25-11). Test: `05-desk-qa19` R-68, `05-manager-qa25` |
 | R-26 (2) | Cash desk, giving back the money of a paid delivery that came back or was cancelled | "Why?" said `delivery_came_back` | "Why?" says "Delivery came back", or "Delivery cancelled". `main`'s spec: 12 v1.7 D-6 names the reason, no line says how it is shown. Stays on (12-Q73). Test: `desk-qa24` R-26 |
-| R-71 | Manager tools (To verify, Money trail, Activity log, Day close, every page) while a notification stands on the screen | The page became 500 px narrower and its buttons moved, though the notification stands at the bottom left | The page keeps its width, no button moves. `main`'s spec: 05 v1.0.55 QA5-11 ("nothing moves under the finger") |
 | R-38 | Delivery board under 1,100 px or on an upright tablet | The tabs did nothing, "Ready to go" was out of the screen: nobody could be sent | One column at a time, the tab chosen shows it; bags, times and tab words are whole. `main`'s spec: 12 v1.7 §8, Delivery board ("tablet landscape and portrait tabs"). Test: `12r-board` |
 | R-38 | Delivery board from 1,100 to 1,500 px (tablet, small counter) | The columns were cut or lay in a corner, the time labels over each other | The three columns share the width; fewer time labels, none over another. `main`'s spec: 12 v1.7 §8, Delivery board ("tablet landscape") |
 | R-49 | Delivery board, a card with a long customer name | The name ran out of the card and "3 items" was gone | The name ends in "…", "3 items" is always whole. `main`'s spec: 12 v1.7 §8, Delivery board; no line on long names. Stays on (12-Q73). |
@@ -78,7 +77,6 @@ Rider app OFF ho, tab bhi yeh purani ghaltiyan theek rahengi. Baqi sab `main` ja
 
 **Sirf screen ki shakal**
 - R-68: Phone par Close the day: card slip ka box aur Save ab screen ke andar hain.
-- R-71: Notification aane par manager ke page ke button ab apni jagah se nahi hilte.
 - R-57: Cash desk par jo bill abhi band hua ho wo ab wapas screen par nahi aata. Pehle kabhi kabhi, hub ki khabar usi lamhe aane par, aa sakta tha.
 - R-38: Tablet par delivery board ab poora nazar aata hai, tabs kaam karte hain, time aur orders ek doosre ke upar nahi aate.
 - R-38: Pass ke menu mein alerts ki line ab parhi jati hai. Pehle safed par safed thi.

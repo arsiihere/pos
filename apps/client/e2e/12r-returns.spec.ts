@@ -411,20 +411,24 @@ test('[DP-12, DP-12b] To verify: not received, the rider carries the cash price,
     await expect(dlg).toHaveCount(0);
     expect(debt()).toEqual({ amount_minor: CASH, lifted: 1 });
 
-    // QA R-71: a notification comes: the Manager tools pages keep their width, no button moves
-    const pages = ['to-verify', 'trail', 'day-close'];
-    const width = async (hash: string) => {
-      await m.page.evaluate((h) => (window.location.hash = `#/${h}`), hash);
-      const main = m.page.locator('.dk-mgr > .dk-page');
-      await expect(main).toBeVisible();
-      return main.evaluate((el) => [...el.children].map((x) => Math.round(x.getBoundingClientRect().width)).join());
-    };
-    const calm: string[] = [];
-    for (const h of pages) calm.push(await width(h));
+    // QA R-71, now by 08e's P9-54 (05 v1.0.50 QD-13): the card stands at the top END and the page gives it that room: on no page does it
+    // lie over a button, a name or an amount, and To verify's two buttons stay on the screen
     await expect(m.page.locator('.abns > *')).toHaveCount(0);
     await ready(request);
     await expect(m.page.locator('.abns > *').first()).toBeVisible({ timeout: 15_000 });
-    for (const [i, h] of pages.entries()) expect(await width(h), h).toBe(calm[i]);
+    for (const h of ['to-verify', 'trail', 'day-close']) {
+      await m.page.evaluate((x) => (window.location.hash = `#/${x}`), h);
+      await expect(m.page.locator('.dk-mgr > .dk-page')).toBeVisible();
+      const seen = await m.page.evaluate(() => {
+        const s = document.querySelector('.abns')!.getBoundingClientRect();
+        const all = [...document.querySelectorAll('.dk-page button, .dk-page b, .dk-page small, .dk-page td, .dk-page th')].map((e) => ({ b: e.getBoundingClientRect(), t: (e.textContent ?? '').trim().slice(0, 40) })).filter((x) => x.b.width > 0);
+        return {
+          under: all.filter(({ b }) => b.left < s.right - 1 && b.right > s.left + 1 && b.top < s.bottom - 1 && b.bottom > s.top + 1).map((x) => x.t),
+          off: [...document.querySelectorAll('.dk-page .dk-ver-acts button')].filter((e) => e.getBoundingClientRect().right > window.innerWidth || e.getBoundingClientRect().left < 0).length,
+        };
+      });
+      expect(seen, h).toEqual({ under: [], off: 0 });
+    }
     await expect(m.page.locator('.abns > *').first(), 'it stood there all the time').toBeVisible();
 
     await openList(m.page);
