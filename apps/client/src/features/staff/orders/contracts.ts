@@ -1,3 +1,5 @@
+import type { LateDishAt } from '@pos/domain';
+import type { MadeAgain } from '@pos/events';
 import type { HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
 import type { QueueableCommand } from '../tables/contracts';
@@ -120,7 +122,8 @@ export interface MarkServedResult {
 }
 
 /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
-export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null };
+/** ⚠️ 03b v1.0.55 KR4-11: + `made_again`: sent back, its new one on the way (since when, and when it is ready); absent = none */
+export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null; made_again?: MadeAgain | null };
 
 /** 02b §6.15 order (hub SeatingOrder). */
 export interface SeatingOrder {
@@ -148,6 +151,10 @@ export interface SeatingOrder {
   /** ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1): some line of the round is fired and cooking (03a EQ1-1), so it can run late;
    *  absent = an older hub */
   in_flight?: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-2: the dishes on the fire with the instants each is due and late from, and the promise while a dish
+   *  still waits to be fired: the client counts the minutes live (late/late-now.ts); absent = an older hub */
+  late_dishes?: LateDishAt[];
+  late_queue_ms?: number | null;
   /** H2 (Q-7); absent until H2 lands → no order note line */
   order_note?: string | null;
   lines: SeatingLine[];

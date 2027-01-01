@@ -4,10 +4,13 @@ import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
+import { AllergyNote } from '../../../../components/AllergyNote';
 import { Ico } from '../../../alerts/ui';
 import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts';
+import { lateNowOf, lateText } from '../late/late-now';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
+import { useIsAllergy } from '../view/LineNotes';
 import { LineRow } from '../view/LineRow';
 import { isReady, isServed, roundInFlight, roundServedCounts, type LinePlace } from '../view/stage';
 import { isPaidSent } from './held-paid';
@@ -91,6 +94,8 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
   // ⚠️ 02a v1.1.31 DN-95 (QA23-9): "Served · n items" counts only what was served; a refunded dish is "· 1 refunded"
   const items = refundClosed ? counts.served + counts.refunded : counts.served;
   const note = order.order_note ?? null;
+  const isAllergy = useIsAllergy(); // ⚠️ 03b v1.0.55 KR4-9
+  const late = nowMs === undefined ? undefined : lateNowOf([order], nowMs);
   return (
     <div className={order.cancelled ? 'rnd cx' : 'rnd'} data-order={order.order_id}>
       <div className="rnd__h" {...(done ? { role: 'button', tabIndex: 0, 'aria-expanded': open, onClick: () => setOpen(!open) } : {})}>
@@ -112,7 +117,8 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             </>
           )}
         </span>
-        {note !== null && note !== '' && (
+        {note !== null && note !== '' && isAllergy(note) && <AllergyNote note={note} />}
+        {note !== null && note !== '' && !isAllergy(note) && (
           // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the note is an isolated run, the quotes outside it; no dir on the wrapper
           <span className="m" data-round-note="">
             “<bdi>{note}</bdi>”
@@ -175,8 +181,14 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               <Ico name={open ? 'down' : 'chev'} />
             </>
           ) : (
-            order.promise_ms !== null &&
+            // ⚠️ 03b v1.0.55 KR4-2: late is each dish by its own time, and names it: "Karahi 8 min late", before any promise
             !noEta(order) &&
+            (late != null ? (
+              <span className="eta c-warn" data-food-late="">
+                <Ico name="clock" />
+                {lateText(late)}
+              </span>
+            ) : order.promise_ms !== null && !(late === null && nowMs !== undefined && order.promise_ms < nowMs) &&
             // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40).
             // ⚠️ 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): "Food is late" only by @pos/domain waiterLate (food in flight and
             // now past P), as the tile and the sheet; past P with nothing in flight (at the Pass, not fired) → no line.
@@ -192,7 +204,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
                 <Ico name="clock" />
                 {fill(t('tv.food_at'), { time: timeText(order.promise_ms, utcOffsetMs) })}
               </span>
-            ))
+            )))
           )}
         </span>
       </div>
@@ -203,6 +215,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             line={line}
             mode="stages"
             utcOffsetMs={utcOffsetMs}
+            nowMs={nowMs}
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}

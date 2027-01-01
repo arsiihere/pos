@@ -280,3 +280,47 @@ describe('[02a v1.1.31 DN-95, QA23-9] a refunded dish never counts as served', (
     expect(m.text()).toContain('Refunded');
   });
 });
+
+// ⚠️ 03b v1.0.55 KR4-2, KR4-9, KR4-11
+describe('[03b v1.0.55] the round names the late dish, an allergy and a dish made again', () => {
+  const MIN = 60_000;
+  const cooking = (over: Partial<SeatingOrder> = {}, line: Partial<SeatingLine> = {}): SeatingOrder => ({ ...served, promise_ms: NOW + 10 * MIN, late_queue_ms: null, late_dishes: [], lines: [sline('L1', { stage: 'cooking', served_at: null, ...line })], ...over });
+  const eta = () => m.container.querySelector('.eta');
+
+  it('[KR4-2] "Karahi 8 min late" before the promise is over; no line once the promise is past and no dish is late; else "Food at"', () => {
+    m = mount();
+    show({ nowMs: NOW, order: cooking({ late_dishes: [{ order_item_id: 'L1', name: 'Karahi', due_ms: NOW - 8 * MIN, orange_ms: NOW - 3 * MIN }] }) });
+    expect(eta()?.textContent).toBe('Karahi 8 min late');
+    show({ nowMs: NOW, order: cooking() });
+    expect(eta()?.textContent).toMatch(/^Food at /);
+    show({ nowMs: NOW, order: cooking({ promise_ms: NOW - MIN, in_flight: true }) });
+    expect(eta()).toBeNull();
+    show({ nowMs: NOW, order: cooking({ promise_ms: NOW - MIN, late_queue_ms: NOW - 2 * MIN }) });
+    expect(eta()?.textContent).toBe('2 min late');
+    const old = cooking({ promise_ms: NOW - MIN, in_flight: true });
+    delete old.late_dishes;
+    show({ nowMs: NOW, order: old });
+    expect(eta()?.textContent).toBe('Food is late');
+  });
+
+  it('[KR4-9] an allergy in the order note and the kitchen note is the large one; any other note stays in quotes', () => {
+    m = mount();
+    show({ order: cooking({ order_note: 'Nut allergy!' }, { kitchen_note: 'no egg, allergic' }) });
+    expect([...m.container.querySelectorAll('.allergy')].map((a) => a.querySelector('bdi')?.textContent)).toEqual(['Nut allergy!', 'no egg, allergic']);
+    expect(m.container.querySelector('[data-note], [data-round-note]')).toBeNull();
+    show({ order: cooking({ order_note: 'birthday' }, { kitchen_note: 'less oil' }) });
+    expect(m.container.querySelector('.allergy')).toBeNull();
+    expect(m.container.querySelector('[data-note]')?.textContent).toBe('“less oil”');
+  });
+
+  it('[KR4-11] a dish made again: its new ready time and how long the guest waits; once done only the wait', () => {
+    m = mount();
+    const made_again = { since_ms: NOW - 9 * MIN, ready_ms: NOW + 11 * MIN };
+    show({ nowMs: NOW, order: cooking({}, { made_again }) });
+    expect(m.container.querySelector('[data-made-again]')?.textContent).toBe('Made again · ready 3:26 PM · guest waits 9 min');
+    show({ nowMs: NOW, order: cooking({}, { made_again, stage: 'done' }) });
+    expect(m.container.querySelector('[data-made-again]')?.textContent).toBe('Made again · guest waits 9 min');
+    show({ nowMs: NOW, order: cooking() });
+    expect(m.container.querySelector('[data-made-again]')).toBeNull();
+  });
+});

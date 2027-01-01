@@ -4,7 +4,7 @@ import { currentBillOrders } from '../../orders/table-view/current-bill';
 import { isWeightPending } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
 import { tileFace } from '../map/FloorTile';
-import { tileLateMin } from '../map/filters';
+import { tileLate } from '../map/filters';
 import type { PaidState } from '../paid-state';
 import type { SheetAction, SheetModel } from './actions';
 import type { MoreId, MoreOff } from './more-model';
@@ -136,7 +136,7 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
 }
 
 export type PromiseBox =
-  | { kind: 'late'; minutes: number; due_ms: number }
+  | { kind: 'late'; minutes: number; due_ms: number; /** ⚠️ 03b v1.0.55 KR4-2: the latest dish */ dish?: string }
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the counter's ready items ("Ready at the counter") */
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): `cooking` = rounds still cooking beside the ready food (the tile's `cooking_rounds`) */
   | { kind: 'ready'; dishes: number; drinks?: true; cooking?: number }
@@ -165,9 +165,9 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: BoxTile, now: 
   const g = tile.handed_item_ids === undefined ? null : serveGroups(orders, tile);
   const listed = (group: DishGroup | undefined, fallback: number): number => (group === undefined || group.dishes === 0 ? fallback : group.dishes);
   if (face.kind === 'late') {
-    const due = tile.late_promise_ms ?? null;
-    const minutes = tileLateMin({ ...FACE_BASE, ...tile } as MapTile, now) ?? 0;
-    return { kind: 'late', due_ms: due ?? now - minutes * MIN, minutes };
+    const late = tileLate({ ...FACE_BASE, ...tile } as MapTile, now);
+    const minutes = late?.minutes ?? 0;
+    return { kind: 'late', due_ms: (tile.late_dishes === undefined ? tile.late_promise_ms : late?.due_ms) ?? now - minutes * MIN, minutes, ...(late?.name == null ? {} : { dish: late.name }) };
   }
   const cooking = tile.cooking_rounds ?? 0;
   if (face.kind === 'ready') {
