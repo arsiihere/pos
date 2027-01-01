@@ -11,6 +11,7 @@ import { firesAlertsTick } from '../../src/engine-host/fires-alerts-tick';
 import { firesTick } from '../../src/engine-host/fires-tick';
 import { hostFlags } from '../../src/engine-host/host-flags';
 import { stationPlanPart } from '../../src/engine-host/station-plan';
+import { registerLineNames } from '../../src/kds/line-names';
 import type { WriterTx } from '../../src/engine-host/writer';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import type { SocketCtx } from '../../src/ws/catch-up';
@@ -287,6 +288,46 @@ describe('[03a #83] station_plan catch-up part and frame', () => {
     // station socket (buildLineDetails, 2 statements); 03a's station_plan hook still adds 0.
     expect(framed).toBe(quiet + 2);
     expect(quiet).toBe(0);
+  });
+
+  // ⚠️ 03b v1.0.55 KR4-6: why a station with nothing to cook waits
+  it('[03b v1.0.55 KR4-6] a dish that waits says for which: the slowest open dish of its group; live when that one is done; the slowest itself and a lone dish wait for none', async () => {
+    const waits = (ws: WsClient) => (plans(ws).at(-1) as unknown as { lines: Array<{ order_item_id: string; waits_for?: unknown }> }).lines.map((l) => [l.order_item_id, l.waits_for]);
+    kitchen(config({ stations: ['S1', 'S2', 'S3'] }));
+    const k1 = await socketOf('station', 'S1');
+    const k2 = await socketOf('station', 'S2');
+    const k3 = await socketOf('station', 'S3');
+    submit({
+      order_id: 'O1',
+      lines: [
+        { order_item_id: 'K', item: { name: 'Karahi', cook_time_ms: 20 * MIN } },
+        { order_item_id: 'H', station_id: 'S3', item: { name: 'Handi', cook_time_ms: 15 * MIN } },
+        { order_item_id: 'S', station_id: 'S2', item: { name: 'Seekh', cook_time_ms: 8 * MIN } },
+      ],
+    });
+    submit({ order_id: 'O2', lines: [{ order_item_id: 'N', station_id: 'S2', item: { name: 'Naan', cook_time_ms: 5 * MIN } }] });
+    await settle();
+    expect(waits(k1)).toEqual([['K', undefined]]);
+    expect(new Map(waits(k2) as Array<[string, unknown]>)).toEqual(new Map<string, unknown>([['N', undefined], ['S', { name: 'Karahi', units: 1 }]]));
+    expect(waits(k3)).toEqual([['H', { name: 'Karahi', units: 1 }]]);
+    for (const p of plans(k2)) expect(WsStationPlan.strict().safeParse(p).success).toBe(true);
+    // the karahi is done: the Seekh waits for the Handi now
+    await pass(engine().lines.K!.fire_ms!);
+    fakeTap(hub.deps, 'start', 'K');
+    fakeTap(hub.deps, 'done', 'K');
+    await settle();
+    expect(new Map(waits(k2) as Array<[string, unknown]>).get('S')).toEqual({ name: 'Handi', units: 1 });
+    expect(waits(k3)).toEqual([['H', undefined]]);
+  });
+
+  it('[03b v1.0.55 KR4-6] the names are known again after a restart of the hub, and a catch-up still runs 0 statements', async () => {
+    kitchen();
+    submit({ order_id: 'O1', lines: [{ order_item_id: 'K', item: { name: 'Karahi', cook_time_ms: 20 * MIN } }, { order_item_id: 'S', station_id: 'S2', item: { name: 'Seekh', cook_time_ms: 8 * MIN } }] });
+    registerLineNames(hub.deps); // as the server build does, from the database alone
+    const counter = statementCounter(hub.deps.db);
+    const socket: SocketCtx = { deviceId: 'D1', deviceType: 'kds', sessionId: 'X', kind: 'station', staffId: null, stationId: 'S2', asOfSeq: 7 };
+    expect(stationPlanPart(hub.clock).build(hub.deps.db, engine(), socket)).toMatchObject([{ lines: [{ order_item_id: 'S', waits_for: { name: 'Karahi', units: 1 } }] }]);
+    expect(counter.count).toBe(0);
   });
 
   it('[03a #83] an alert-mode socket of a staff device gets no station_plan (only the session sockets are sent to)', async () => {
