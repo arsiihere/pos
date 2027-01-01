@@ -1,7 +1,7 @@
 import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
 import type { LateFacts } from '@pos/domain';
 import type { MadeAgain } from '@pos/events';
-import { madeAgain, roundLate } from '../round-late.js';
+import { lateDish, madeAgain, roundLate } from '../round-late.js';
 import { roundInFlight, roundPromise } from '../round-promise.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
@@ -88,7 +88,7 @@ export interface SeatingOrder {
   late_dishes: LateFacts['late_dishes'];
   late_queue_ms: number | null;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
-  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null; /** ⚠️ 03b v1.0.55 KR4-11 (additive): only on a dish made again, not served yet */ made_again?: MadeAgain }>;
+  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null; /** ⚠️ 03b v1.0.55 KR4-11 (additive): only on a dish made again, not served yet */ made_again?: MadeAgain; /** ⚠️ 03b v1.0.55 KR4-3 (QA KR-6, additive): only on a started line of a "Ready at once" station */ not_cooked?: true }>;
 }
 
 /** ⚠️ 02b v1.0.11 §6.15 (Q-11): the line's open `comp` request — its id, the requested units and its amount. */
@@ -143,6 +143,12 @@ export function pendingComps(db: Database.Database, log: PendingCompLog, who?: W
   return out;
 }
 
+/** ⚠️ 03b v1.0.55 KR4-3 (QA KR-6): the line is on its way and there is nothing to cook: the sheet says "Not served yet" */
+const notCooked = (state: Readonly<EngineState>, order_item_id: string): boolean => {
+  const line = state.lines[order_item_id];
+  return line?.stage === 'cooking' && !lateDish(line as EngineLine).cooked;
+};
+
 const madeAgainOf = (m: MadeAgain | null): { made_again?: MadeAgain } => (m === null ? {} : { made_again: m });
 
 /**
@@ -185,6 +191,7 @@ export function toSeatingOrder(
     lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
       ...madeAgainOf(inEngine ? madeAgain(state, l.order_item_id) : null), // ⚠️ 03b v1.0.55 KR4-11
+      ...(inEngine && notCooked(state, l.order_item_id) ? { not_cooked: true as const } : {}),
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
       served_by_name: served_by === undefined || served_by === null ? null : (directory.get(served_by)?.display_name ?? null),
       stage: lineStage(state, l, inEngine),

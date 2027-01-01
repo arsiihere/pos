@@ -123,7 +123,7 @@ export interface MarkServedResult {
 
 /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
 /** ⚠️ 03b v1.0.55 KR4-11: + `made_again`: sent back, its new one on the way (since when, and when it is ready); absent = none */
-export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null; made_again?: MadeAgain | null };
+export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null; made_again?: MadeAgain | null; /** KR4-3 (QA KR-6): on its way from a "Ready at once" station, nothing to cook */ not_cooked?: boolean };
 
 /** 02b §6.15 order (hub SeatingOrder). */
 export interface SeatingOrder {

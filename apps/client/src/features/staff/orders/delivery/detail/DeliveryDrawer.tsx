@@ -109,7 +109,7 @@ function OfferButton({ offer, label, icon, onClick, data }: { offer: Offer; labe
 function lineChip(l: SeatingLine): MessageKey {
   if (isServed(l)) return 'v.given';
   if (readyNow(l)) return 'v.ready';
-  if (l.stage === 'cooking') return 'v.cooking';
+  if (l.stage === 'cooking') return l.not_cooked === true ? 'pass.r4.not_served' : 'v.cooking'; // ⚠️ 03b v1.0.55 KR4-3 (QA KR-6)
   return 'v.waiting';
 }
 

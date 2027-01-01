@@ -85,6 +85,16 @@ describe('[03a v1.2.19 LN-9] a station switched to "Ready at once" finishes its 
     expect(sheet().find((o) => o.order_id === order_id)!.in_flight).toBe(true);
   });
 
+  it('[03b v1.0.55 KR4-3 · QA KR-6] the waiter\'s sheet knows a started line of a "Ready at once" station is not cooked; a cooked one and an unfired one say nothing', () => {
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'D1', item_id: FX.naan }, { order_item_id: 'D2', item_id: FX.naan }] });
+    fireLines(hub, FX.station, ['D1']);
+    const flags = () => Object.fromEntries(sheet().find((o) => o.order_id === order_id)!.lines.map((l) => [l.order_item_id, l.not_cooked]));
+    expect(flags()).toEqual({ D1: undefined, D2: undefined });
+    apply(withCounter(true));
+    expect(engine().lines.D1!.stage).toBe('cooking');
+    expect(flags()).toEqual({ D1: true, D2: undefined });
+  });
+
   it('[03a v1.2.24 LN-10] absent → ON: a fired line from stock is started with its stock effects, never done', async () => {
     appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'K', item_id: FX.piece }] });
     fireLines(hub, FX.station, ['K']);
