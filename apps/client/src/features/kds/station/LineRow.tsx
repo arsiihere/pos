@@ -52,6 +52,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
   const classes = ['kl'];
   if (row.stage === 'done') classes.push('s-done');
   else if (timer.kind === 'late') classes.push('s-late');
+  else if (timer.kind === 'press') classes.push('s-press');
   else if (row.stage === 'cooking') classes.push('s-cook');
   if (mark !== null && (ON_TOP.has(mark) || mark === 'moved')) classes.push('s-mark');
   const cue = row.done_undone && row.stage !== 'done';
@@ -75,8 +76,14 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         </div>
       )}
       {message}
-      {timer.kind === 'late' && timer.why === 'not_served' && <div className="kl__band c-danger">{t('pass.r4.not_served')}</div>}
       {toast !== null && toast.tags === tagSig && <div className={`kl__msg c-${toast.tone}`}>{toast.text}</div>}
+      {timer.kind === 'late' && timer.why === 'not_served' && <div className="kl__band c-danger">{t('pass.r4.not_served')}</div>}
+      {/* ⚠️ 03b v1.0.55 KR4-4: under the Start, in the reserved strip, so nothing moves; a refusal or a note comes first */}
+      {(timer.kind === 'press' || (timer.kind === 'late' && timer.why === 'press_start')) && (
+        <div className="kl__band kl__band--press c-warn" role="status">
+          {t('pass.r4.press_start')}
+        </div>
+      )}
     </>
   );
   return (

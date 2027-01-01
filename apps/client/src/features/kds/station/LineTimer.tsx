@@ -17,12 +17,16 @@ export interface LateRule {
   orange_pct?: number;
   /** false = a "Ready at once" station: "not served yet", never "cooking" */
   cooked?: boolean;
+  /** ⚠️ KR4-4: false = the station's cards have no Start (one tap): never "Press Start" */
+  start?: boolean;
 }
 
 export type TimerState =
   | { kind: 'done' }
   | { kind: 'late'; why: DishLateNow['why']; minutes: number }
   | { kind: 'cooking'; elapsed: number; pct: number }
+  /** ⚠️ 03b v1.0.55 KR4-4: fired 2 minutes ago and Start not pressed (orange) */
+  | { kind: 'press'; elapsed: number; pct: number }
   | { kind: 'waiting'; elapsed: number; pct: number };
 
 export function plannedDoneMs(row: Pick<KdsRow, 'started_at' | 'fired_at' | 'planned_ready_ms'>, d: Pick<LineDetail, 'cook_ms' | 'prep_ms'>): number | null {
@@ -56,17 +60,19 @@ function lateOf(row: KdsRow, d: LineDetail, now: number, rule: LateRule): DishLa
 export function timerOf(row: KdsRow, d: LineDetail, now: number, rule: LateRule = {}): TimerState {
   if (row.stage === 'done') return { kind: 'done' };
   const late = lateOf(row, d, now, rule);
-  if (late !== null && late.minutes !== null) return { kind: 'late', why: late.why, minutes: late.minutes };
+  // KR4-4: "Press Start" only where the card has a Start to press (actions.ts buttonFor) and it does not say "Weigh first"
+  const press = late?.why === 'press_start' && rule.start !== false && !d.from_stock && d.weight_pending !== true;
+  if (late !== null && late.minutes !== null) return { kind: 'late', why: late.why === 'press_start' && !press ? 'cooking' : late.why, minutes: late.minutes };
   const pct = (elapsed: number, of: number) => (of > 0 ? Math.min(100, (elapsed / of) * 100) : 0);
   if (row.stage === 'cooking') {
     const elapsed = Math.max(0, now - (row.started_at ?? row.fired_at ?? now));
     return { kind: rule.cooked === false ? 'waiting' : 'cooking', elapsed, pct: pct(elapsed, d.cook_ms) };
   }
   const elapsed = Math.max(0, now - (row.fired_at ?? now));
-  return { kind: 'waiting', elapsed, pct: pct(elapsed, d.prep_ms + d.cook_ms) };
+  return { kind: press ? 'press' : 'waiting', elapsed, pct: pct(elapsed, d.prep_ms + d.cook_ms) };
 }
 
-const TONE = { done: 'ok', late: 'danger', cooking: 'brand', waiting: 'mute' } as const;
+const TONE = { done: 'ok', late: 'danger', cooking: 'brand', waiting: 'mute', press: 'warn' } as const;
 
 /** The ring of a Now card: 84 px at 1920, 76 px on the 1280 tablet (classes in kds-03-additions.css, IR-14). */
 export function LineTimer({ st, compact }: { st: TimerState; compact: boolean }) {
@@ -75,7 +81,7 @@ export function LineTimer({ st, compact }: { st: TimerState; compact: boolean })
   const c = size / 2;
   const r = c - stroke / 2;
   const pct = st.kind === 'done' || st.kind === 'late' ? 100 : st.pct;
-  const text = st.kind === 'cooking' || st.kind === 'waiting' ? clockText(st.elapsed) : '';
+  const text = st.kind === 'cooking' || st.kind === 'waiting' || st.kind === 'press' ? clockText(st.elapsed) : '';
   const label =
     st.kind === 'late'
       ? fill(t('kds.late'), { n: String(st.minutes) })

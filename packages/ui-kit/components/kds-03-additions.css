@@ -495,3 +495,9 @@
 .pu[lang="ur"] :is(.pc__n, .kl__n):has(> small):not(:has(.plt)) { direction: rtl; }
 .pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small { unicode-bidi: isolate; margin-inline-start: 8px; }
 .pu[lang="ur"] :is(.pc__n, .kl__n):not(:has(.plt)) > small::before { content: "·"; margin-inline-end: 6px; }
+
+/* ⚠️ 03b v1.0.55 KR4-4 (owner 2027-01-01): Start not pressed for 2 minutes — the card's edge and its "Press Start" are
+   orange. The words stand in the strip kept under the buttons (KQ21-15), so they move nothing; a refusal there goes first */
+.kl.s-press { --kt-edge: var(--warn); --kt-edge-w: 3px; }
+.kl__slot > .kl__band--press { justify-content: center; background: var(--c-solid, var(--c)); color: #1E1003; font-weight: 850; }
+.kl__slot > .kl__msg ~ .kl__band--press { display: none; }

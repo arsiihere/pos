@@ -111,6 +111,22 @@ describe('[03b §3.3] line row', () => {
     expect(show({ row: row('C', { started_at: 0 }), nowMs: 240_000 }).querySelector('.kl__band')).toBeNull();
   });
 
+  it('[03b v1.0.55 KR4-4] "Press Start" on the card 2 min after the fire: orange; red with the minutes, still "Press Start", once its time is over; a refusal shows first', () => {
+    const r = row('A', { stage: 'added', started_at: null }, { cook_ms: 20 * 60_000 });
+    let card = show({ row: r, nowMs: 119_999 });
+    expect(card.querySelector('.kl__band')).toBeNull();
+    m.unmount();
+    card = show({ row: r, nowMs: 120_000, message: <div className="kl__msg">Not saved</div>, actions: <button type="button">Start</button> });
+    expect(card.classList.contains('s-press')).toBe(true);
+    expect(card.querySelector('.ring')?.className).toContain('c-warn');
+    expect([...card.querySelectorAll('.kl__slot > *')].map((x) => x.textContent)).toEqual(['Not saved', 'Press Start']);
+    m.unmount();
+    card = show({ row: r, nowMs: 25 * 60_000 });
+    expect(card.classList.contains('s-late')).toBe(true);
+    expect(card.querySelector('.ring__in')?.textContent).toBe('+5min late');
+    expect(card.querySelector('.kl__band')?.textContent).toBe('Press Start');
+  });
+
   it('[03b §3.3] the ring: waiting, cooking, late (word, not colour alone), done; a placeholder for a row without details', () => {
     let card = show({ row: row('A', { stage: 'added', fired_at: 0, started_at: null }), nowMs: 70_000 });
     expect(card.querySelector('.ring')?.getAttribute('aria-label')).toBe('waiting 1:10');

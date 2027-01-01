@@ -78,6 +78,21 @@ describe('[03b #71] line timer', () => {
     expect(timerOf(mixed, mixed.detail!, 26 * MIN)).toEqual({ kind: 'late', why: 'cooking', minutes: 12 });
   });
 
+  it('[03b v1.0.55 KR4-4] Start not pressed 2 min after the fire: orange "press"; with its minutes once its time is over; only where there is a Start to press', () => {
+    const K = { cook_ms: 20 * MIN, prep_ms: 0, from_stock: false } as LineDetail;
+    const r = row({ fired_at: 0, detail: K });
+    expect(timerOf(r, K, 2 * MIN - 1).kind).toBe('waiting');
+    expect(timerOf(r, K, 2 * MIN)).toEqual({ kind: 'press', elapsed: 2 * MIN, pct: 10 });
+    expect(timerOf(r, K, 25 * MIN)).toEqual({ kind: 'late', why: 'press_start', minutes: 5 });
+    // no Start on the card: a one-tap station, a ready-made dish, one that waits for its weight ("Weigh first")
+    for (const [d, rule] of [[K, { start: false }], [{ ...K, from_stock: true }, {}], [{ ...K, weight_pending: true }, {}]] as const) {
+      expect(timerOf(r, d, 2 * MIN, rule).kind).toBe('waiting');
+      expect(timerOf(r, d, 25 * MIN, rule)).toEqual({ kind: 'late', why: 'cooking', minutes: 5 });
+    }
+    // a "Ready at once" station never asks for a Start
+    expect(timerOf(r, K, 2 * MIN, { cooked: false }).kind).toBe('waiting');
+  });
+
   it('[03b §3.3] cooking m:ss since started_at, waiting m:ss since fired_at, h:mm:ss from an hour, done', () => {
     expect(timerOf(row({ stage: 'cooking', started_at: 1_000, fired_at: 0 }), D, 71_000)).toMatchObject({ kind: 'cooking', elapsed: 70_000 });
     expect(timerOf(row({ fired_at: 1_000 }), D, 11_000)).toMatchObject({ kind: 'waiting', elapsed: 10_000 });
