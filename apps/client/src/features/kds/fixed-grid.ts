@@ -189,9 +189,11 @@ export function arrangeSlots(
   if (placed === null) return keys.map((key) => ({ key, gap: false }));
   const now = new Set(keys);
   const used = new Set<string>();
+  // ⚠️ 03b v1.0.55 KR4-7 (QA KR-4): a card that has its own place keeps it; only a card with none takes its merged part's
+  const own = new Set(placed.filter((key) => now.has(key)));
   const slots: Slot[] = placed.map((key) => {
     const alias = now.has(key) ? key : aliasOf?.(key);
-    if (alias !== undefined && now.has(alias) && !used.has(alias)) {
+    if (alias !== undefined && now.has(alias) && !used.has(alias) && (alias === key || !own.has(alias))) {
       used.add(alias);
       return { key: alias, gap: false };
     }
