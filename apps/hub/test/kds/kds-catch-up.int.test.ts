@@ -102,8 +102,7 @@ describe('[03b §6.14] kds_station catch-up part (b18)', () => {
     const staff = await socketOf('staff');
     expect(catchUpState(staff).kds_station).toBeUndefined();
     const body = KdsStationBody.parse(catchUpState(kds).kds_station);
-    const view = stationView(engine(), FX.station, now());
-    const details = buildLineDetails(hub.deps.db, engine(), ['A1', ...view.next.map((l) => l.order_item_id)]);
+    const details = buildLineDetails(hub.deps.db, engine(), ['A1', 'A2']);
     expect(body).toEqual({
       station_id: FX.station,
       day_open: true,
@@ -112,7 +111,7 @@ describe('[03b §6.14] kds_station catch-up part (b18)', () => {
       lanes: { lanes_on: 1, lane_count: 1 },
       // ⚠️ 03b v1.0.13 §3.3 (STAB-6, STAB-7): + load_id (null on a slot line) and priority (null when not priority)
       now: [{ ...details.get('A1')!, stage: 'added', fired_at: engine().lines.A1!.fired_at, started_at: null, mark: engine().lines.A1!.mark, done_undone: false, load_id: null, priority: null, planned_ready_ms: engine().orders[order_id]!.groups[engine().lines.A1!.group_id]!.target_land_ms }], // ⚠️ 03b v1.0.18 (owner 2026-11-28, BUG-25): + planned_ready_ms = the group's T
-      details: view.next.map((l) => details.get(l.order_item_id)!),
+      details: [details.get('A2')!], // ⚠️ 03b v1.0.55 KR4-6: every planned line (was the Next ones only)
     });
     expect(body.now[0]!.order_id).toBe(order_id);
   });
@@ -197,7 +196,10 @@ describe('[03b §6.14] kds_station catch-up part (b18)', () => {
     const view = stationView(engine(), FX.station, now());
     expect(body.now.map((l) => l.order_item_id)).toEqual(view.now.map((l) => l.order_item_id));
     expect(body.now.map((l) => [l.stage, l.fired_at, l.started_at, l.mark])).toEqual(view.now.map((l) => [l.stage, l.fired_at, l.started_at, l.mark]));
-    expect(body.details.map((l) => l.order_item_id)).toEqual(view.next.map((l) => l.order_item_id));
+    // ⚠️ 03b v1.0.55 KR4-6: was the Next lines only; Later too (`why it waits` names them after a reload), Next first
+    expect(view.later_count).toBeGreaterThan(0);
+    expect(body.details.map((l) => l.order_item_id).slice(0, view.next.length)).toEqual(view.next.map((l) => l.order_item_id));
+    expect(body.details).toHaveLength(view.next.length + view.later_count);
     expect(body.now.map((l) => l.order_item_id)).not.toContain('L0_0');
     expect(body.now.length + body.details.length).toBeGreaterThan(20);
   });
@@ -346,11 +348,12 @@ describe('[03b §6.16] kds_lines frame (b18)', () => {
     const second = await connect();
     const body = KdsStationBody.parse(catchUpState(second).kds_station);
     const fromCatchUp = [...body.now, ...body.details].map((l) => l.order_item_id);
-    expect(fromCatchUp.length).toBeLessThan(30);
-    fireLines(hub, FX.station, lines.map((l) => l.order_item_id).filter((id) => !fromCatchUp.includes(id)));
+    expect(fromCatchUp).toHaveLength(30); // ⚠️ 03b v1.0.55 KR4-6: was fewer; the Later lines are in the catch-up
+    fireLines(hub, FX.station, lines.map((l) => l.order_item_id));
     await settle();
     const got = new Set([...fromCatchUp, ...ids(kdsLines(second)).flat()]);
     expect([...got].sort()).toEqual(lines.map((l) => l.order_item_id).sort());
+    expect(ids(kdsLines(second)).flat()).toEqual([]); // nothing is sent twice
   });
 
   it('[03b v1.0.4 §6.16] a line whose live units change (partial ItemRemoved / ItemVoided, LineWeightSet) is re-sent to sockets that hold it; 2 statements per commit (B3-3)', async () => {

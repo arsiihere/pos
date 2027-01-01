@@ -10,7 +10,8 @@ import { wsHubFor } from './server.js';
 
 // 03b §6.14, §6.16 (task b18): the `kds_station` catch-up part (station sockets, own station) and the `kds_lines` frame.
 // - Body: day_open, sound_volume (default 70, §3.8), lanes (station_lanes, else all on over the labelled kds devices,
-//   §3.7), Now = stationView(...).now with details, details = the frozen Next lines (stationView(...).next).
+//   §3.7), Now = stationView(...).now with details, details = every planned line,
+//   Next first (⚠️ 03b v1.0.55 KR4-6: Later too, was the Next lines only), so a reload can name a Later dish and what waits.
 //   ⚠️ Changed by v1.0.6 (owner 2026-11-12, Q-20): has_printer from 03c's stationHasPrinter (03c v1.0.6 §3.8), so
 //   the KDS shows its Reprint action only when true. 4 statements: settings + lanes 1, buildLineDetails 2,
 //   stationHasPrinter 1 (was 3).
@@ -44,6 +45,18 @@ SELECT (SELECT sound_volume FROM kds_station_settings WHERE station_id = @id) AS
        (SELECT COUNT(*) FROM station_lanes WHERE station_id = @id) AS has_lanes,
        (SELECT COUNT(*) FROM devices WHERE station_id = @id AND device_type = 'kds' AND lane_label IS NOT NULL AND revoked_at IS NULL) AS labelled`;
 
+/**
+ * ⚠️ 03b v1.0.55 KR4-6: every planned line of the station (what the `kds_lines` frame sends, `shownLineIds`, without Now):
+ * the Next lines first, then the later ones by their fire. Memory; shared with the Pass catch-up's takeover bodies.
+ */
+export function plannedLineIds(state: EngineState, station_id: string, view: Pick<ReturnType<typeof stationView>, 'now' | 'next'>): string[] {
+  const next = view.next.map((l) => l.order_item_id);
+  const seen = new Set([...next, ...view.now.map((l) => l.order_item_id)]);
+  const later = [...(shownLineIds(state).get(station_id) ?? [])].filter((id) => !seen.has(id));
+  later.sort((a, b) => (state.lines[a]!.fire_ms ?? 0) - (state.lines[b]!.fire_ms ?? 0) || (a < b ? -1 : 1));
+  return [...next, ...later];
+}
+
 /** §6.14: the `kds_station` body (also the takeover frame's `view`, §3.6); 4 statements (v1.0.6 Q-20). */
 export function kdsStationBody(db: Database.Database, state: EngineState, station_id: string, now: number): KdsStationBody {
   const s = db.prepare(SETTINGS_SQL).get({ id: station_id }) as {
@@ -54,7 +67,8 @@ export function kdsStationBody(db: Database.Database, state: EngineState, statio
     labelled: number;
   };
   const view = stationView(state, station_id, now);
-  const details = buildLineDetails(db, state, [...view.now, ...view.next].map((l) => l.order_item_id));
+  const planned = plannedLineIds(state, station_id, view);
+  const details = buildLineDetails(db, state, [...view.now.map((l) => l.order_item_id), ...planned]);
   const lane_count = s.has_lanes === 1 ? s.lane_count! : Math.max(1, s.labelled);
   return {
     station_id,
@@ -69,8 +83,8 @@ export function kdsStationBody(db: Database.Database, state: EngineState, statio
         ? []
         : [{ ...d, stage: l.stage, fired_at: l.fired_at, started_at: l.started_at, mark: l.mark, done_undone: doneUndone(state, l.order_item_id), load_id: l.load_id, priority: l.priority ?? null, planned_ready_ms: l.planned_ready_ms }]; // ⚠️ 03b v1.0.18 (owner 2026-11-28, BUG-25)
     }),
-    details: view.next.flatMap((l) => {
-      const d = details.get(l.order_item_id);
+    details: planned.flatMap((id) => {
+      const d = details.get(id);
       return d === undefined ? [] : [d];
     }),
   };
