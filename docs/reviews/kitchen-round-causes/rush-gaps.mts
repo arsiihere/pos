@@ -3,23 +3,25 @@
 import { createRequire } from 'node:module';
 const Db = createRequire(new URL('../../../apps/hub/package.json', import.meta.url))('better-sqlite3');
 import * as E from '../../../packages/engine/src/index.ts';
+// rows of the log, read as they are
+type Ev = { seq: number; event_type: string; recorded_at: number; payload: { station_id?: string; reason?: string; order_item_ids: string[] } };
 const db = new Db(process.argv[2]!, { readonly: true });
 const types = Object.values(E.ENGINE_REPLAY_EVENTS).flat();
-const evs = db.prepare(`select * from events where event_type in (${types.map((t) => `'${t}'`)}) order by seq`).all().map((e: any) => ({ ...e, payload: JSON.parse(e.payload) }));
-const names = new Map(db.prepare('select order_item_id i, name n from order_lines').all().map((r: any) => [r.i, r.n]));
+const evs = db.prepare(`select * from events where event_type in (${types.map((t) => `'${t}'`)}) order by seq`).all().map((e: { payload: string }) => ({ ...e, payload: JSON.parse(e.payload) }));
+const names = new Map(db.prepare('select order_item_id i, name n from order_lines').all().map((r: { i: string; n: string }) => [r.i, r.n]));
 const cfg = JSON.parse(db.prepare('select s.body b from branch_config c join config_snapshots s using(snapshot_hash)').get().b);
-const T = cfg.stations.find((s: any) => s.name === 'Tandoor').station_id, S0 = 9702, clock = (t: number) => new Date(t + 5 * 36e5).toISOString().slice(11, 19);
+const T = cfg.stations.find((s: { name: string }) => s.name === 'Tandoor').station_id, S0 = 9702, clock = (t: number) => new Date(t + 5 * 36e5).toISOString().slice(11, 19);
 let s = E.buildEngineState([]), i = 0;
-const out: any[] = [];
+const out: Array<{ from: number; t: number; before: E.EngineState; mid: E.EngineState; fire: Ev }> = [];
 const busy = (x: E.EngineState) => Object.values(x.lines).some((l) => l.station_id === T && (l.stage === 'cooking' || (l.stage === 'added' && l.fired_at !== null)));
 let from: number | null = null, at: E.EngineState | null = null;
 while (i < evs.length) {
-  const t = evs[i].recorded_at; const ch: any[] = []; while (i < evs.length && evs[i].recorded_at === t) ch.push(evs[i++]);
+  const t = evs[i].recorded_at; const ch: Ev[] = []; while (i < evs.length && evs[i].recorded_at === t) ch.push(evs[i++]);
   const fire = ch.find((e) => e.event_type === 'FireDispatched' && e.payload.station_id === T);
   if (from !== null && at !== null && fire && t - from > 25000) out.push({ from, t, before: at, mid: s, fire });
-  s = E.applyEvents(s, ch, { strict: false });
+  s = E.applyEvents(s, ch as never, { strict: false });
   const q = Object.values(s.stations[T]?.loads ?? {}).length > 0;
-  if (ch[0].seq > S0 && !busy(s) && q) { if (from === null) { from = t; at = s; } } else { from = null; at = null; }
+  if (ch[0]!.seq > S0 && !busy(s) && q) { if (from === null) { from = t; at = s; } } else { from = null; at = null; }
 }
 console.log('stretches > 25 s with the Tandoor empty and loads waiting:', out.length);
 for (const g of out.sort((a, b) => (b.t - b.from) - (a.t - a.from)).slice(0, Number(process.argv[3] ?? 4))) {
