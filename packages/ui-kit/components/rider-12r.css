@@ -1,0 +1,170 @@
+/* 12r §8.1 the rider's phone: what the signed-off frames (docs/design/handoff/12r) set inline, as classes, and the room a
+   small phone needs. The rest is staff-12-delivery.css's phone part (`.dl--h`, `.dl-s--rider`). Loaded by the rider
+   entry only (apps/client/src/app/ui-kit-rider.ts). Every class is `rd`. */
+html,body{margin:0;height:100%}
+.pu.rd{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--ink);font-family:var(--font-sans);font-size:17px;-webkit-tap-highlight-color:transparent;user-select:none}
+.rd[dir=rtl]{font-family:var(--font-urdu);line-height:1.9}
+.rd .money,.rd .num,.rd .time,.rd .tok{unicode-bidi:isolate;direction:ltr;font-family:var(--font-sans)}
+.rd .tok{font-family:var(--font-display)}
+.rd .dl-ph{padding-top:calc(10px + env(safe-area-inset-top))}
+/* QA R-82: Nastaliq letters stand out above their line */
+.rd[dir=rtl] .dl-ph{padding-top:calc(20px + env(safe-area-inset-top))}
+.rd .dl-ph>div{flex:1;min-width:0}
+.rd .dl-ph b{display:block;overflow-wrap:anywhere}
+.rd-lang{flex:none;min-height:48px;min-width:64px;padding:0 14px;border-radius:12px;background:var(--chrome-raise);color:var(--on-chrome);font-weight:700;font-size:16px;text-align:center}
+.rd[dir=ltr] .rd-lang{font-family:var(--font-urdu);line-height:2}
+.rd[dir=rtl] .rd-lang{font-family:var(--font-sans)}
+/* the middle scrolls, the buttons stay in reach of the thumb */
+.rd :is(.dl-ap,.dl-stopc__a){overflow-y:auto;overscroll-behavior:contain}
+/* a long address scrolls in its own box: the money below it is always on the screen */
+.rd .dl-stopc__a{flex:1;min-height:60px}
+.rd .dl-stopc__t{flex:none}
+.rd .dl-stopc__t .tok{flex:none;white-space:nowrap;overflow-wrap:normal}
+/* names and addresses are typed in English (RA-8): no Nastaliq line height for them */
+.rd[dir=rtl] :is(.dl-fr>span :is(b,small),.dl-stopc__t bdi,.dl-stopc__a>b){line-height:1.4}
+.rd .dl-ap>*{flex:none}
+.rd .dl-ap h1{overflow-wrap:anywhere}
+.rd :is(.dl-apf,.dl-raf){padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.rd-p{margin:0;font-size:18px;line-height:1.45;font-weight:600}
+.rd[dir=rtl] .rd-p{line-height:2}
+.rd-err{margin:0;padding:12px 14px;border-radius:14px;background:var(--danger-tint);color:var(--danger);font-size:17px;font-weight:700}
+.rd-apf-err{margin:0 16px}
+.rd .tk-field{flex:none}
+.rd .tk-field>label{font-size:14px;font-weight:700;color:var(--ink-muted)}
+.rd .tk-input{height:64px}
+.rd .tk-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint)}
+.rd .tk-input input{border:0;background:transparent;width:100%;outline:0;color:inherit;font:600 18px var(--font-sans);user-select:text}
+.rd[dir=rtl] .tk-input input:not([dir=ltr]){font-family:var(--font-urdu)}
+.rd .rd-addr input{font-size:24px;font-weight:700}
+.rd-code{display:block;font:800 52px/1.3 var(--font-sans);letter-spacing:6px;color:var(--action);white-space:nowrap}
+.rd .dk-reasons button{min-height:64px;text-align:center;overflow-wrap:anywhere}
+.rd .dl-note{width:100%;text-align:start}
+.rd .dl-note .tk-btn{flex:none;text-align:center}
+.rd-none{flex:1 0 auto!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.rd-none>span{display:grid;place-items:center;width:112px;height:112px;border-radius:50%;background:var(--surface-sunken)}
+.rd-none .ico{width:56px;height:56px}
+.rd .tk-keypad button{text-align:center}
+.rd .tk-keypad .rd-ok:not(:disabled){background:var(--ok-fill);border-color:var(--ok);color:#fff}
+.rd .tk-keypad :disabled{opacity:.35}
+.rd .dl-fr.dl-ras{grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:10px 14px}
+.rd .dl-fr .tok{min-width:0}
+.rd .dl-fr :is(b,small){overflow-wrap:anywhere}
+.rd .dl-fr>.money{font-weight:800;font-size:19px;white-space:nowrap}
+.rd .dl-ras--done{padding-block:12px}
+.rd .dl-ras--done small{text-align:end}
+.rd .dl-ras--back{color:var(--ink-muted)}
+.rd .dl-ras--stuck{color:var(--danger)}
+.rd .dl-raoff .ico{flex:none}
+.rd-undo{flex:none;display:flex;align-items:center;gap:14px;padding:18px 16px calc(24px + env(safe-area-inset-bottom));background:var(--ink);color:#fff}
+.rd-undo>span{flex:1;min-width:0}
+.rd-undo b{display:block;font-size:20px}
+.rd-undo small{font-size:15px}
+.rd-undo .tk-btn{flex:none}
+.rd-sum{display:flex;flex-direction:column;gap:2px;padding:0 4px}
+.rd-sum>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;font-weight:600}
+.rd .dl-stopc :is(p,b,bdi){overflow-wrap:anywhere}
+.rd .dl-stopc__t>span{min-width:0}
+/* QA R-49: the way to the house goes before a long name: two lines at most, then "…" */
+.rd:not([data-letters=big]) .dl-stopc__t bdi{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.rd-one{grid-column:1/-1}
+.rd .dl-stopc__m{flex:none}
+@media (max-width:380px){
+  .rd .dl-ap h1{font-size:26px}
+  .rd-code{font-size:44px;letter-spacing:4px}
+  .rd .dl-hand .money{font-size:44px}
+  .rd .dl-stopc__m>span{padding:12px}
+  .rd .dl-stopc__m .money{font-size:27px}
+  .rd .dl-raf .tk-btn--ok{font-size:24px}
+  .rd .dl-raf .tk-btn:not(.tk-btn--ok){font-size:18px;gap:7px;padding:0 6px}
+}
+/* a short phone (360 × 640): the address keeps its place, the big things give way */
+@media (max-height:720px){
+  .rd .dl-ph{min-height:62px}
+  .rd .dl-ap{padding-block:14px;gap:12px}
+  .rd .dl-hand{padding:14px}
+  .rd .dl-stopc{padding-block:12px;gap:12px}
+  .rd .dl-stopc__t .tok{font-size:44px}
+  .rd:not([data-letters=big]) .dl-stopc__t{font-size:20px;line-height:1.2}
+  .rd .dl-stopc__a p{font-size:28px}
+  .rd .dl-stopc__a .lm{font-size:20px}
+  .rd .dl-raf .tk-btn--ok{min-height:76px}
+  .rd :is(.dl-apf,.dl-raf) .tk-btn--xl{min-height:60px}
+  .rd :is(.dl-apf,.dl-raf){padding-block:10px calc(12px + env(safe-area-inset-bottom));gap:8px}
+  .rd .tk-keypad{gap:6px}
+  .rd .tk-keypad button{min-height:52px}
+  .rd .dk-reasons button{min-height:56px}
+  .rd .dl-dots{padding:0 0 4px}
+  .rd[dir=rtl] .rd-p{line-height:1.8}
+  .rd-none{gap:10px}
+  .rd-none>span{width:84px;height:84px}
+  .rd-none .ico{width:42px;height:42px}
+}
+.rd-take{display:contents}
+.rd .dl-note>.tk-chip{flex:none}
+.rd .tk-keypad button{font-family:var(--font-sans);line-height:1}
+.rd .dl-dots .on{background:var(--ink);box-shadow:none}
+.rd .dl-dots .on::before,.rd .dl-dots .on::after{content:none}
+
+/* 12r pictures B: how did they pay, the number and the picture, the rules */
+.rd .dk-reasons.rd-ways{grid-template-columns:1fr}
+.rd .rd-ways button{display:flex;align-items:center;gap:14px;min-height:84px;padding:0 16px;text-align:start}
+.rd .rd-ways .ico{flex:none}
+.rd .rd-ways b{flex:1;min-width:0;font-size:20px}
+.rd .rd-ways small{display:block;font-size:15px;font-weight:600;color:var(--ink-muted)}
+.rd .rd-ways .money{flex:none;font-size:22px}
+.rd .rd-pic{display:flex;gap:12px;align-items:center}
+.rd-pic>div:first-child{flex:none;display:grid;place-items:center;width:96px;height:120px;border-radius:14px;border:1.5px solid var(--control-edge);background:var(--surface-sunken);color:var(--ink-muted);font-size:14px;font-weight:700;text-align:center}
+.rd-pic>div:first-child>span{display:grid;justify-items:center}
+.rd-pic>div:last-child{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.rd .rd-pic .tk-btn{font-size:18px;gap:8px;padding:0 8px}
+.rd .rd-p--quiet{font-size:16px;color:var(--ink-muted)}
+.rd .rd-rule{align-items:flex-start}
+.rd .rd-rule small{font-size:16px;line-height:1.4}
+.rd[dir=rtl] .rd-rule small{line-height:1.9}
+.rd-other>b{font-size:15px;color:var(--ink-muted)}
+.rd-other small{display:block;font-size:15px;color:var(--ink-muted)}
+@media (max-height:720px){
+  .rd .rd-ways button{min-height:64px}
+  .rd-pic>div:first-child{height:104px}
+}
+.rd .rd-locoff{background:var(--warn-tint)}
+.rd .rd-locoff .ico{flex:none}
+.rd .rd-locoff small{font-size:16px}
+.rd-other .money{flex:none;white-space:nowrap}
+/* the location notice in Urdu on a short phone: "You can switch it off" must be seen too */
+@media (max-height:720px){
+  .rd[data-screen=location] .dl-ap{gap:8px;padding-block:10px}
+  .rd[data-screen=location] .dl-note{padding-block:8px}
+  .rd[data-screen=location][dir=rtl] .dl-ap h1{font-size:21px;line-height:1.7}
+  .rd[data-screen=location][dir=rtl] .dl-note :is(b,small){line-height:1.65}
+  .rd[data-screen=location][dir=rtl] .dl-note small{font-size:15px}
+}
+.rd-ver{align-self:center;margin:auto 0 0;padding:14px 24px;font:600 13px/1.2 var(--font-sans);color:var(--ink-muted);touch-action:manipulation;-webkit-touch-callout:none}
+
+/* ⚠️ 12r v0.12 RT-4, second round (QA R-62): letters from about 150 % (RiderApp measures `.rd-probe`): the page scrolls with
+   its buttons, which come after all he must read; nothing gives way to them. */
+.rd-probe{position:absolute;visibility:hidden;pointer-events:none;inset-inline-start:0;top:0;font:100px/1 var(--font-sans)}
+.rd[data-letters=big]{overflow:hidden auto}
+.rd[data-letters=big]>*{flex:none}
+.rd[data-letters=big]>.rd-probe{overflow:hidden;width:1px}
+.rd[data-letters=big] :is(.dl-ap,.dl-stopc){flex:1 0 auto}
+.rd[data-letters=big] :is(.dl-ap,.dl-stopc__a){overflow:visible}
+.rd[data-letters=big] .dl-stopc__a{flex:none}
+.rd[data-letters=big] .dl-raf{grid-template-columns:minmax(0,1fr)}
+.rd[data-letters=big] .dl-stopc__m{grid-template-columns:minmax(0,1fr)}
+.rd[data-letters=big] .dl-stopc__m>span+span{border-inline-start:0;border-top:1px solid rgb(255 255 255/.2)}
+.rd[data-letters=big] .dl-stopc__t{flex-wrap:wrap}
+.rd[data-letters=big] .rd-undo{position:sticky;bottom:0;flex-wrap:wrap}
+/* a row: the number and the money, the address under them */
+.rd[data-letters=big] .dl-fr.dl-ras{grid-template-columns:minmax(0,1fr) auto}
+.rd[data-letters=big] .dl-fr.dl-ras>span:not(.tk-chip):not(.money){grid-row:2;grid-column:1/-1}
+.rd[data-letters=big] :is(.dl-ras--done,.rd-ways button,.dl-note,.rd-pic,.rd-sum>div){flex-wrap:wrap}
+.rd[data-letters=big] .rd-pic>div{flex:1 0 100%;width:auto;height:auto;min-height:104px}
+.rd[data-letters=big] .money{white-space:nowrap}
+/* QA R-100: the amount he takes is always whole: Android multiplies this size by --letters, and "Rs 174,000" is 5.6 of its letter sizes wide */
+.rd[data-letters=big] :is(.dl-hand,.dl-stopc__m) .money{font-size:min(44px,calc((100vw - 84px) / 5.8 / var(--letters)))}
+.rd[data-letters=big][dir=rtl] .tk-btn{padding-block:12px}
+/* QA R-49: a typed name on the Urdu font's low line lost its lower edge in the box that cuts after two lines */
+.rd[dir=rtl] .dl-stopc__t bdi{font-family:Figtree,var(--font-urdu);padding-block:2px 4px}
+/* QA R-75: a page that has just opened takes no finger (RiderApp FRESH_MS), so a double tap does what one tap does */
+.rd[data-fresh]>*{pointer-events:none}

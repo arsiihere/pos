@@ -11,6 +11,7 @@ export const DeliveryCameBackPayload = z
     reason: CameBackReason,
     has_note: z.boolean(),
     came_back_at: z.number().int(),
+    by: z.enum(['rider', 'desk']).optional(), // ⚠️ 12r v0.9 RC-6 (additive): absent = the desk
   })
   .strict();
 export type DeliveryCameBackPayload = z.infer<typeof DeliveryCameBackPayload>;

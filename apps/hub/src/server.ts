@@ -21,7 +21,15 @@ import { registerOrders } from './orders/index.js';
 import { registerDeliveryCommands } from './delivery/commands/index.js';
 import { registerDeliveryBoardFrames } from './delivery/board-frames.js';
 import { registerDeliveryDayClose } from './delivery/day-close.js';
+import { registerDoorPhotos } from './delivery/door-photos.js';
+import { PhoneTrips } from './delivery/phone-trips.js';
 import { registerDeliveryBoardQuery } from './delivery/queries/board.js';
+import { registerRiderLiveQuery } from './delivery/queries/rider-live.js';
+import { registerRiderTrailQueries } from './delivery/queries/rider-trail.js';
+import { RiderPositions } from './delivery/track/live.js';
+import { registerRiderTrack } from './delivery/track/route.js';
+import { registerDoorPaymentsQuery } from './delivery/queries/door-payments.js';
+import { registerMyTripsQuery } from './delivery/queries/my-trips.js';
 import { registerRiderCashQuery } from './delivery/queries/rider-cash.js';
 import { registerKds } from './kds/index.js';
 import { registerPrint } from './print/index.js';
@@ -83,10 +91,12 @@ import {
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
   registerClientDist,
+  STAFF_CSP,
   STAFF_DIST_DIR,
 } from './lib/client-dist.js';
 import { registerAdminPage } from './admin/routes.js';
 import { Semaphore } from './lib/semaphore.js';
+import { registerMapRoutes } from './map/routes.js';
 import { registerUiAssets } from './lib/ui-assets.js';
 import { registerBranchConfigQuery } from './queries/branch-config.js';
 import { registerConfigStatusQuery } from './queries/config-status.js';
@@ -111,6 +121,8 @@ import { registerRestoreConfirm } from './restore/confirm.js';
 import { bindRestoreFollowUps, createRestoreFollowUps } from './restore/follow-ups.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
+import { httpRelayClient } from './rider-relay/client.js';
+import { bindRelayWorker, createRelayWorker } from './rider-relay/worker.js';
 import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
@@ -297,7 +309,15 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerOrders(app, deps);
   registerDeliveryCommands(app); // ⚠️ 12 v1.4 §6.1: the delivery commands
   registerDeliveryBoardQuery(app); // ⚠️ 12 v1.4 Q1 (task 8)
-  registerRiderCashQuery(app); // ⚠️ 12 v1.4 Q2 (task 10)
+  const phones = new PhoneTrips(deps.clock.branchNow()); // 12r v0.10 RC-5: Q3 fills it, Q2 reads it
+  registerRiderCashQuery(app, phones); // ⚠️ 12 v1.4 Q2 (task 10)
+  registerMyTripsQuery(app, phones); // 12r v0.9 Q3
+  registerDoorPhotos(app, deps); // 12r v0.10 §6.5: the picture of a door payment
+  registerDoorPaymentsQuery(app); // 12r v0.10 §6.7a
+  const positions = new RiderPositions(deps.readDb); // 12r v0.10 §3.10, §6.9 – §6.11: where the riders are and were
+  registerRiderTrack(app, deps, positions);
+  registerRiderLiveQuery(app, positions);
+  registerRiderTrailQueries(app);
   registerDeliveryBoardFrames(app, deps); // ⚠️ 12 v1.4 §3.11 D3-M16: delivery_board_changed
   registerDeliveryDayClose(); // ⚠️ 12 v1.4 (03c P-1 (c)): unprinted rider slips cancelled at day close
   registerCustomers(app); // ⚠️ 13 v1.1 §6
@@ -347,7 +367,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     const meta = pageMeta();
     return meta === null || staffBuild === null ? meta : { ...meta, 'pos-staff-build': staffBuild };
   };
-  staffBuild = registerClientDist(app, { prefix: '/staff/', dir: STAFF_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: staffMeta, serviceWorker: 'sw.js' }).indexSha256;
+  registerMapRoutes(app, deps); // 12r v0.10 MP-1: /staff/map/city.pmtiles
+  staffBuild = registerClientDist(app, { prefix: '/staff/', dir: STAFF_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: staffMeta, serviceWorker: 'sw.js', csp: STAFF_CSP }).indexSha256;
   staffBuilds.set(app, staffBuild);
   // 00 v1.9.2 §8.2 (Q-42): the 03b KDS entry, with the same page meta; it signs in as its station itself (M53).
   registerClientDist(app, { prefix: '/kds/', dir: KDS_DIST_DIR, routeConfig: { group: 'admin-page' }, indexMeta: pageMeta });
@@ -391,6 +412,18 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log, lastBackupAt: () => backupService(app).lastBackupAt() }),
   );
   registerOwnerSyncRoutes(app);
+  // 12r v0.10 RL-1: the riders' relay worker (its loop starts at boot step 6, sync/boot-steps.ts)
+  bindRelayWorker(
+    app,
+    createRelayWorker({
+      app,
+      db: deps.db,
+      clock: deps.clock,
+      port: deps.config.http_port,
+      client: httpRelayClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
+      log: app.log,
+    }),
+  );
   registerRestoreConfirm(app, deps); // 10 A24e: ConfirmRestore + the Confirm screen's facts
   // 10 A24e2: the follow-ups after a restore (07's reset, a backup pair), started at boot step 8
   bindRestoreFollowUps(

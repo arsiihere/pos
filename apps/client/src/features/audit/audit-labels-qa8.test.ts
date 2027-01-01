@@ -23,6 +23,7 @@ describe('[05 v1.0.61 QA8-8 R8-8] activity log labels from one helper', () => {
     expect(reasonText('money_request_answered', 'cold')).not.toBe('cold');
     expect(reasonText('shift_difference_explained', 'unknown')).toBe('Don’t know');
     expect(reasonText('petty_cash', 'drop')).toBe('Cash to safe');
+    expect(reasonText('customer_archived', 'privacy_request')).toBe('The customer asked'); // 12r v0.10 §6.8
     // a code no label knows still reads as words, never snake_case
     expect(reasonText('money_request_raised', 'some_new_code')).toBe('Some new code');
   });

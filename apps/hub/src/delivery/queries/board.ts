@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { keyCashDue } from '../../billing/delivery-reads.js';
 import { allPointsReady } from '../../kds/exports.js';
 import { showsScreen } from '../../alerts/targets.js';
+import { bringDoors, shouldBring } from '../should-bring.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 
 export const BOARD_LIMIT = 300;
@@ -26,7 +27,7 @@ export const BOARD_LIMIT = 300;
 // 1: the open keys by promise time (index delivery_keys_open), the root's token, every order of the key
 const KEYS = `
 SELECT k.bill_key, k.root_order_id, k.state, k.area_id, k.area_name, k.pay_plan, k.promised_at, k.rider_staff_id, k.trip_id, k.came_back_reason,
-       k.came_back_at, k.pays_with_minor, k.charge_line_id,
+       k.came_back_at, k.delivered_at, k.pays_with_minor, k.charge_line_id, k.rider_said, k.bag,
        o.token, o.business_date, o.customer_name, o.phone, o.placed_by, o.placed_at, o.held,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'address_text') AS address_text,
        (SELECT t.text FROM delivery_texts t WHERE t.subject_id = k.root_order_id AND t.field = 'landmark') AS landmark,
@@ -75,8 +76,11 @@ interface KeyRow {
   trip_id: string | null;
   came_back_reason: string | null;
   came_back_at: number | null;
+  delivered_at: number | null;
   pays_with_minor: number | null;
   charge_line_id: string;
+  rider_said: 'cash' | 'already_paid' | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
   token: number | null;
   business_date: string;
   customer_name: string | null;
@@ -109,6 +113,8 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  /** ⚠️ 12r RC-8 (QA R-47): the bag of a came-back key is lost; it may still be picked (cooked again) */
+  bag_lost?: true;
   /** ⚠️ 12 v1.6 (QA bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — DispatchTrip refuses it */
   cod_blacklisted?: true;
   /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
@@ -127,6 +133,7 @@ export interface BoardDelivery {
   placed_by_name?: string;
   placed_at?: number;
   came_back_at?: number | null;
+  delivered_at?: number | null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
   /** 12 delivery QA ui (bug 35; D-4): the note typed when it came back ("Other" needs one); DR-1 device only */
   came_back_note?: string | null;
   ready_eta_ms?: number | null;
@@ -175,7 +182,7 @@ function readyEta(state: EngineState, order_ids: readonly string[]): number | nu
   return eta;
 }
 
-/** Q1 body. 6 statements (4 with no open key). `full` = the caller's device shows the `delivery` screen (DR-1). */
+/** Q1 body. 6 statements (4 with no open key); ⚠️ 12 v1.11: +1 on a Delivery-screen device, the door payments and extra cash. `full` = the caller's device shows the `delivery` screen (DR-1). */
 export function deliveryBoard(
   db: Database.Database,
   ctx: Pick<QueryCtx, 'state' | 'directory' | 'now' | 'branchConfig'>,
@@ -226,6 +233,7 @@ export function deliveryBoard(
         ...(k.rider_staff_id === null ? {} : { rider: { staff_id: k.rider_staff_id, name: nameOf(k.rider_staff_id) } }),
         ...(k.trip_id === null ? {} : { trip_id: k.trip_id }),
         ...(k.came_back_reason === null ? {} : { came_back_reason: k.came_back_reason }),
+        ...(k.state === 'came_back' && k.bag === 'missing' ? { bag_lost: true as const } : {}), // ⚠️ 12r RC-8 (QA R-47)
         ...(k.blacklisted === 1 && !paid ? { cod_blacklisted: true as const } : {}),
         ...(k.held === 1 ? { held: true as const } : {}), // ⚠️ 12 v1.6 (R3-07, owner D-23)
         ...(dropped(k, live) ? { kitchen_dropped: { no_tap_ms: noTapMs! } } : {}), // ⚠️ 12 v1.6 (owner D-24, R3-26)
@@ -240,6 +248,7 @@ export function deliveryBoard(
               placed_by_name: nameOf(k.placed_by),
               placed_at: k.placed_at,
               came_back_at: k.came_back_at,
+              delivered_at: k.state === 'delivered' ? k.delivered_at : null,
               came_back_note: k.came_back_note,
               ready_eta_ms: readyEta(state, live.map((o) => o.order_id)),
               pays_with_minor: k.pays_with_minor,
@@ -255,6 +264,9 @@ export function deliveryBoard(
   const roster = db.prepare(ROSTER).all({ day: today ?? '', now: ctx.now }) as Array<{ k: 'a' | 'p'; id: string; a: number; b: number | null }>; // 1
   const floats = new Map((db.prepare(FLOATS).all() as Array<{ rider_staff_id: string; f: number }>).map((r) => [r.rider_staff_id, r.f])); // 1
   const attendance = new Map(roster.filter((r) => r.k === 'a').map((r) => [r.id, { in_since: r.a, out_at: r.b }]));
+  const withRider = full ? keys.filter((k) => k.rider_staff_id !== null && (k.state === 'out' || k.state === 'delivered')) : [];
+  const doors = full && keys.length > 0 ? bringDoors(db, withRider.map((k) => k.root_order_id)) : []; // 0–1
+  const paidKeys = new Set(deliveries.filter((d) => d.paid).map((d) => d.bill_key));
   const keyOf = new Map(keys.map((k) => [k.root_order_id, k]));
   const travel = new Map((ctx.branchConfig?.delivery?.areas ?? []).map((a) => [a.area_id, a.travel_ms]));
   const riders: BoardRider[] = [];
@@ -272,7 +284,9 @@ export function deliveryBoard(
     const tripStops = myTrips.map((t) => (JSON.parse(t.order_ids ?? '[]') as string[]).map((id) => keyOf.get(id)).filter((k): k is KeyRow => k !== undefined));
     const stops = tripStops.flat();
     const backBy = (t: (typeof myTrips)[number], ks: KeyRow[]) => t.dispatched_at + 2 * Math.max(0, ...ks.map((k) => travel.get(k.area_id) ?? 0)) + BACK_GRACE_MS;
-    const to_hand_in_minor = mine.filter((k) => k.state === 'out' || k.state === 'delivered').reduce((sum, k) => sum + (dues.get(k.bill_key)?.cash_due_minor ?? 0), 0) + (floats.get(staff.staff_id) ?? 0);
+    // ⚠️ 12 v1.11 (12r v0.11 row D-2): the Cash desk's sum, as the settle opens
+    const to_hand_in_minor =
+      withRider.filter((k) => k.rider_staff_id === staff.staff_id).reduce((sum, k) => sum + shouldBring(k, paidKeys.has(k.bill_key) ? 0 : (dues.get(k.bill_key)?.cash_due_minor ?? 0), doors), 0) + (floats.get(staff.staff_id) ?? 0);
     riders.push({
       staff_id: staff.staff_id,
       name: staff.display_name,

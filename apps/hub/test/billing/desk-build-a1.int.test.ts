@@ -1,6 +1,7 @@
 // 05 v1.0.41 (owner 2026-11-29 DESK-BUILD) lane A1: payment modes and the static QR (DB-1, 05a CD-2), the card code
 // rule (DB-3), To verify (DB-4, DB-20 `unverified`), the card settlement (DB-5; ⚠️ 05 v1.0.50 S1: per card method, no card machines). Tests #65a, #65b,
 // #65i – #65n. Real commands over HTTP through the hub's writer and the real `billing` / `shifts` folds.
+import { renderText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { aPaymentRemoved } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -616,6 +617,31 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     expect((await list())[0]).toMatchObject({ difference_minor: 0, flagged: false });
     expect((await list())[0]).not.toHaveProperty('changed_since_typed');
     ok(await closeDay(m));
+  });
+
+  it('[05 v1.0.119 CD-1; QA R-85] a day closed Rs 50 short: the paper of the close, Print again and the closed day name slip total, our total and Short; the reason is on none', async () => {
+    const { m } = await closedQrAndCard();
+    const at = { stream_type: 'hub' as const, stream_id: hub.deps.config.provisioned!.branch_id, schema_version: 1, occurred_at: hub.clock.branchNow(), actor_id: STAFF.manager, device_id: 'D_FIXTURE' };
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        { ...at, event_type: 'PrinterSaved', payload: { printer_id: 'PR_REP', name: 'Office', connection: 'lan', address: '192.168.3.1:9100', paper_width_mm: 80, archived: false } },
+        { ...at, event_type: 'BillRouteSet', payload: { scope: 'report', ref_id: '', printer_id: 'PR_REP' } },
+      ]),
+    );
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 299_000, note: 'slip torn' }));
+    const z = ok(await closeDay(m)).events.find((e) => e.event_type === 'ZReportIssued')!;
+    const papers = () => (db().prepare(`SELECT payload FROM print_jobs WHERE payload LIKE '%DAY REPORT%' ORDER BY rowid`).pluck().all() as string[]).map((x) => (JSON.parse(x) as { doc: Doc }).doc);
+    const again = await post(hub, m, 'print-report', 'PrintReport', { doc: 'z_report', ref_id: (z.payload as { report: { business_date: string } }).report.business_date });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    const docs = papers();
+    expect(docs).toHaveLength(2);
+    for (const doc of docs) {
+      const text = renderText(doc, doc.width_cols ?? 48).replace(/ +/g, ' ');
+      expect(text).toMatch(/CARD SLIP\s+Slip total 2,990\s+Our total 3,040\s+Short 50/);
+      expect(text).not.toContain('slip torn');
+    }
+    const stored = (await read<{ reports: Array<{ report: { card_methods: unknown } }> }>(m, '/queries/z-reports?limit=1')).data.reports[0]!.report;
+    expect(stored.card_methods).toMatchObject([{ mode_id: 'card', pos_total_minor: 304_000, difference_minor: -5_000 }]);
   });
 
   it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {

@@ -1,6 +1,6 @@
 import { shareWords } from '../../i18n/line-qty';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
-import type { AlertView } from '@pos/events';
+import type { AlertView, DoorReturnNow } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type DecisionValues, type HubLink } from './answer';
@@ -9,6 +9,7 @@ import { PinStep, type OpenerTap, type PinError } from './PinStep';
 import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
 import { day } from '../suppliers/format';
+import { DOOR_RETURN, DoorReturnFacts, doorOrder, mayApprove, useDoorReturn, whoseValues, type CashWhose } from './DoorReturnCard';
 import { GiveBackMethod, RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
 import { billLabel } from '../../i18n/token-label';
@@ -26,6 +27,8 @@ type Decision = AlertView['answers'] extends readonly (infer D)[] | null | undef
 export interface SheetRow extends RowLike {
   set: AlertView['set'];
   needs_pin?: AlertView['needs_pin'];
+  /** ⚠️ 12r v0.10 (01d v1.3.52): what a door payment's return is about (requests-to-answer) */
+  door_return?: DoorReturnNow | undefined;
 }
 
 export interface Toast {
@@ -39,13 +42,18 @@ export interface Toast {
   action?: { label: string; run(): void };
   /** ⚠️ 02a v1.1.15 DN-19c: how long it shows (the 5 s Ask-for-bill Undo); default the bus's 4 s */
   ms?: number;
+  /** 12r QA R-73: it stays until it is tapped away (a refused Send) */
+  stay?: true;
+  /** …the orders it speaks of: each is taken off it once it was sent after all, or (`gone`) once it has left at all; with the last one it goes.
+   *  `sent`: it says who has the order, so that it has left is no reason to go */
+  about?: { orders: ReadonlyArray<{ id: string; token: string }>; until: 'gone' | 'sent' };
 }
 
 /**
  * ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): kinds registered `answer_elsewhere` (05 v1.0.40 DG-2, DG-3) — the hub
  * refuses an answer from the device the request was raised on (`requester_device`); the sheet offers no button there.
  */
-export const ANSWER_ELSEWHERE_KINDS: ReadonlySet<string> = new Set(['petty_cash', 'petty_settle']);
+export const ANSWER_ELSEWHERE_KINDS: ReadonlySet<string> = new Set(['petty_cash', 'petty_settle', DOOR_RETURN]);
 
 /** ⚠️ 12 v1.6 S-7: the one kind whose approve carries decision_values (hub `answer-request.ts` DECISION_VALUES_KIND) */
 export const RIDER_SHORT = 'rider_short';
@@ -247,6 +255,9 @@ export function AnswerSheet({
   const [stale, setStale] = useState(false);
   // 04 v1.0.4 §8: a void approve refused because the line was served meanwhile: Approve off, Reject stays
   const [served, setServed] = useState(false);
+  // ⚠️ 12r v0.10 §3.7a (frame DoorReturnCard): whose the cash was; nothing is chosen for him
+  const [whose, setWhose] = useState<CashWhose | null>(null);
+  const back = useDoorReturn(row);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // ⚠️ 01d v1.3.37 QA24-3: a sheet closed (Escape, a tap outside, another request opened) before its answer came back
   // is gone: the late outcome sets no close timer and closes nothing — never the request sheet open by then
@@ -344,7 +355,7 @@ export function AnswerSheet({
   async function send(input: AnswerInput, where: Step['k']): Promise<void> {
     setBusy(true);
     setMessage(null);
-    const outcome = await sender.answer(input, input.method === 'session' ? undefined : pad, { requester_name: row.lock.requester_name ?? null });
+    const outcome = await sender.answer(input, input.method === 'session' ? undefined : pad, { requester_name: row.lock.requester_name ?? null, kind: row.kind });
     setBusy(false);
     // ⚠️ 01d v1.3.42 QA28-6: digits typed ahead are for a PIN step only — any other outcome drops them
     if (where === 'detail' && !(!outcome.ok && outcome.code === 'REQUEST_PIN_REQUIRED')) pad.clear();
@@ -437,7 +448,7 @@ export function AnswerSheet({
           <CloseX onClose={onClose} />
         </div>
         <div className="dlg__body">
-          <Facts row={row} />
+          {row.kind === DOOR_RETURN ? <DoorReturnFacts r={back} order={doorOrder(row.card?.details?.identifier ?? table ?? '')} whose={whose} onWhose={setWhose} locked={busy || closed || !canAnswer} /> : <Facts row={row} />}
           {!up ? <Msg tone="danger" icon="wifioff" text={t('answer.error.offline')} /> : message !== null && <Msg tone={stale || served ? 'warn' : 'danger'} icon="warn" text={message} />}
           {closed && (
             <div className="ro ro--result" role="status">
@@ -481,6 +492,11 @@ export function AnswerSheet({
                   {fill(t('answer.short_owed'), { name: riderName(row) })}
                 </button>
               </>
+            ) : row.kind === DOOR_RETURN && yes === 'approve' ? (
+              <button type="button" className="btn btn--primary" data-door-approve="" disabled={off || closed || !mayApprove(back, whose)} onClick={(e) => choose('approve', e, whoseValues(back, whose))}>
+                <Ico name="shield" />
+                {back?.ask_whose === true && whose === null ? t('dpay.card.first') : label(yes)}
+              </button>
             ) : (
               <button
                 type="button"

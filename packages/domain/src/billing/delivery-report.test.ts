@@ -96,6 +96,15 @@ describe('[05 v1.0.102 DZ-4; 12 test 45] the day report RIDERS and DELIVERY OPEN
     expect(t.find((l) => l.startsWith('Owed Faisal from 2026-12-18'))).toMatch(/ 100$/);
   });
 
+  it('[12r QA R-74] what was charged to a rider stands before what was taken off, so his lines end at his debt; none = no line', () => {
+    const riders = [{ ...DELIVERY.riders[0]!, short_owed_minor: 50_000, owed_repaid_minor: 4_000, owed_written_off_minor: 6_000, owed_covered_minor: 30_000, owed_charged: { count: 3, amount_minor: 679_500 }, owed_lifted_minor: 505_500 }];
+    const t = texts(buildReportDoc(report({ delivery: { ...DELIVERY, riders } }), { r1: 'Kashif' }, ctx));
+    const at = t.findIndex((l) => l.startsWith('  Not received, charged (3)'));
+    expect(t[at]).toMatch(/ 6,795$/);
+    expect(t[at + 1]).toMatch(/^ {2}Charge taken off .* 5,055$/);
+    expect(texts(buildReportDoc(report({ delivery: DELIVERY }), { r1: 'Kashif' }, ctx)).some((l) => l.includes('Not received, charged'))).toBe(false);
+  });
+
   it('an older report or a day with no delivery prints neither section; an empty open part prints no DELIVERY OPEN', () => {
     expect(texts(buildReportDoc(report(), {}, ctx)).some((l) => l === 'RIDERS' || l === 'DELIVERY OPEN')).toBe(false);
     const none = { paid_out: { count: 0, amount_minor: 0 }, refunds_owed: { count: 0, amount_minor: 0 }, money_held: { count: 0, amount_minor: 0 }, floats: [], receivables: [] };

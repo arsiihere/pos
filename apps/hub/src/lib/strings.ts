@@ -98,6 +98,12 @@ export const EN = {
   'approve.dropped_cashier_kiosk': '{screens} is not offered on a cashier screen — taken off.',
   'approve.kind_fell_back': 'Its usual screens are chosen instead.',
   'approve.suggest_phone_of': "{name}'s phone",
+  // 12r v0.9 A-1: the rider app's phone
+  'approve.suggest_rider_of': "{name}'s rider phone",
+  'approve.kind_rider': 'Rider phone',
+  'approve.no_riders': 'No one here has the Rider role yet. Give it to someone in the owner app.', // 05a v1.0.20
+  'devices.group_rider': 'Rider phones',
+  'devices.type_rider_word': 'Rider phone',
   'approve.suggest_kds': 'Kitchen screen',
   'approve.access_label': 'Who can sign in',
   'approve.access_everyone': 'Everyone',
@@ -146,6 +152,7 @@ export const EN = {
   'approve.preview_kds_name': 'Kitchen screen · {station}',
   'approve.preview_kds': 'It opens the station view and shows new tickets.',
   'approve.preview_cashier': 'It opens the staff sign-in.',
+  'approve.preview_rider': 'The rider app goes on and asks for the PIN.', // ⚠️ 12r QA R-26 (10)
   'approve.audit_note': 'Approving is recorded with your name.',
   // 00-S08 outcome line under Approve (Pulse 00 CHANGES §3); {what} is bold.
   'approve.outcome': 'The new screen will open as {what}. {next}',
@@ -419,6 +426,8 @@ export const EN = {
   'devices.already_removed': '{name} was already removed.',
   'devices.remove_title': 'Remove {name}?',
   'devices.remove_body': 'It will stop working at once and anyone logged in on it is logged out.',
+  'devices.remove_out': '{orders} are out with {name}. Settle first.', // ⚠️ 12r §3.9 (QA R-15)
+  'devices.remove_out_one': '{orders} is out with {name}. Settle first.',
   'devices.remove_reason': 'Reason (optional)',
   'devices.remove_help': 'Shown in the device list and the audit log',
   'devices.remove_self': 'This is the screen you are using. You will be signed out here, and it must be paired again before anyone can use it.',
@@ -507,6 +516,9 @@ export const EN = {
   'errors.DEVICE_LOCKED_OUT': 'Too many wrong PINs on this screen. Wait, then try again.',
   'errors.IP_LOCKED_OUT': 'Too many tries from this device. Wait, then try again.',
   'errors.STAFF_NOT_FOUND': 'This person is not on the staff list.',
+  'errors.RIDER_INVALID': 'Someone on the list is not a rider. Pick riders only.', // 12r v0.9 RP-2
+  'errors.RIDER_APP_OFF': 'The rider app is off. The owner turns it on in the owner app, under Delivery.', // 12r v0.12 SW-2
+  'errors.RIDER_APP_REQUIRED': 'This code is not from the rider app. Open the rider app on the phone and use the code it shows.', // 05a v1.0.21
   'errors.PERMISSION_DENIED': 'You do not have permission for this. Ask a manager.',
   'errors.PERMISSION_DENIED_devices': "You can't add screens.",
   'errors.PERMISSION_DENIED_devices_body': 'Ask a manager.',
@@ -574,6 +586,15 @@ export const UR: Partial<Record<StringKey, string>> = {
   'approve.kind_label': 'یہ کون سی اسکرین ہے؟',
   'approve.kind_cashier': 'کیشیئر اسکرین',
   'approve.kind_kitchen': 'کچن اسکرین',
+  // 12r v0.9 A-1 — Urdu draft, needs native review
+  'approve.kind_rider': 'رائیڈر کا فون',
+  'approve.no_riders': 'ابھی کسی کے پاس رائیڈر کا کردار نہیں۔ مالک کی ایپ میں کسی کو دیں۔',
+  'devices.group_rider': 'رائیڈرز کے فون',
+  'devices.type_rider_word': 'رائیڈر کا فون',
+  'approve.suggest_rider_of': "{name}'s rider phone",
+  'errors.RIDER_INVALID': 'فہرست میں کوئی شخص رائیڈر نہیں۔ صرف رائیڈر چنیں۔',
+  'errors.RIDER_APP_OFF': 'رائیڈر ایپ بند ہے۔ مالک اسے مالک والی ایپ میں ڈیلیوری کے صفحے سے آن کرتا ہے۔',
+  'errors.RIDER_APP_REQUIRED': 'یہ کوڈ رائیڈر ایپ کا نہیں ہے۔ فون پر رائیڈر ایپ کھولیں اور جو کوڈ وہ دکھائے وہ لکھیں۔',
   'approve.station_label': 'کون سا اسٹیشن؟',
   'approve.submit': 'منظور کریں',
   'approve.preview_title': 'نئی اسکرین یوں کھلے گی',
@@ -582,6 +603,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'approve.dropped_tablet': '{screens} ٹیبلٹ پر دستیاب نہیں — ہٹا دیا گیا۔',
   'approve.dropped_cashier_kiosk': '{screens} کیشیئر اسکرین پر دستیاب نہیں — ہٹا دیا گیا۔',
   'approve.kind_fell_back': 'اس کی معمول کی اسکرینیں چن لی گئیں۔',
+  'approve.preview_rider': 'رائیڈر ایپ آگے چلے گی اور پن مانگے گی۔',
   'approve.preview_kds': 'یہ اسٹیشن کا منظر کھولے گی اور نئی ٹکٹیں دکھائے گی۔',
   // Urdu draft — needs native review (Pulse 00 CHANGES §3).
   'approve.outcome': 'نئی اسکرین یوں کھلے گی: {what}۔ {next}',
@@ -687,6 +709,8 @@ export const UR: Partial<Record<StringKey, string>> = {
   'devices.not_seen': '{n} منٹ سے نظر نہیں آئی',
   'devices.kitchen_session': 'کچن اسکرین',
   'devices.remove': 'ہٹائیں',
+  'devices.remove_out': '{orders} ابھی {name} کے پاس ہیں۔ پہلے حساب کریں۔', // ⚠️ 12r §3.9 (QA R-15)
+  'devices.remove_out_one': '{orders} ابھی {name} کے پاس ہے۔ پہلے حساب کریں۔',
   'lockouts.title': 'لاک ہوئے',
   'lockouts.unlock': 'لاک کھولیں',
   'lockouts.unlock_name': '{name} کا لاک کھولیں',

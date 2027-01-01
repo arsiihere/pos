@@ -233,6 +233,10 @@ describe('[05 v1.0.88 QA23-8] after approval the counter shows the request\'s ty
     m.render(<ReturnGivePanel bill={bill(null)} ret={ret(null)} clock={() => '1:00 PM'} busy={false} err={null} onGive={nothing} />);
     await flush(2);
     expect($('[data-ret-why]')!.textContent).toBe('Other · 1 × Halwa Puri');
+    // 12r QA R-26 (2): a paid delivery that came back and was cancelled
+    m.render(<ReturnGivePanel bill={bill(null)} ret={{ ...ret(null), reason_code: 'delivery_came_back' } as never} clock={() => '1:00 PM'} busy={false} err={null} onGive={nothing} />);
+    await flush(2);
+    expect($('[data-ret-why]')!.textContent).toBe('Delivery came back · 1 × Halwa Puri');
   });
 
   it('the bill column\'s discount row and the discount sheet\'s "Replaces…" line read the note too', async () => {

@@ -20,6 +20,7 @@ import { allPointsReady } from '../../kds/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { isMarkedIn } from './attendance.js';
 import { printRiderSlips, type SlipKey } from '../slips.js';
+import { riderAppOn } from '../rider-app.js';
 
 export const DispatchTripPayload = z
   .object({
@@ -47,6 +48,11 @@ export type NotDispatchable =
 const BLOCKING_KINDS = MANAGER_REQUEST_KINDS.filter((k) => k !== 'close_without_buyer_id');
 const IN_KINDS = BLOCKING_KINDS.map((k) => `'${k}'`).join(', ');
 
+/** ⚠️ 12r v0.9 RC-9: an open blocking request (R-2) on an order or a bill of the key `k`; shared with #3 `after_came_back`. */
+export const REQUEST_OPEN = `EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.kind IN (${IN_KINDS}) AND (
+      (a.subject_stream_type = 'order' AND a.subject_stream_id IN (SELECT d.order_id FROM delivery_orders d WHERE d.bill_key = k.bill_key))
+   OR (a.subject_stream_type = 'bill' AND a.subject_stream_id IN (SELECT b.bill_id FROM delivery_bills b WHERE b.bill_key = k.bill_key))))`;
+
 // 1: the trip id already used — its rider and the roots it carried
 const TRIP_OF = `SELECT t.rider_staff_id, (SELECT json_group_array(k.root_order_id) FROM delivery_keys k WHERE k.trip_id = t.trip_id) AS roots
   FROM delivery_trips t WHERE t.trip_id = ?`;
@@ -63,9 +69,7 @@ SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id,
   (SELECT o.placed_at FROM orders o WHERE o.order_id = k.root_order_id) AS placed_at,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
      FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
-  EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.kind IN (${IN_KINDS}) AND (
-      (a.subject_stream_type = 'order' AND a.subject_stream_id IN (SELECT d.order_id FROM delivery_orders d WHERE d.bill_key = k.bill_key))
-   OR (a.subject_stream_type = 'bill' AND a.subject_stream_id IN (SELECT b.bill_id FROM delivery_bills b WHERE b.bill_key = k.bill_key)))) AS request_open,
+  ${REQUEST_OPEN} AS request_open,
   EXISTS (SELECT 1 FROM delivery_invoices i WHERE i.bill_key = k.bill_key AND i.dead = 0 AND i.units_returned > 0) AS returned
 FROM wanted w LEFT JOIN delivery_keys k ON k.root_order_id = w.order_id
 ORDER BY w.n`;
@@ -98,11 +102,14 @@ function refuse(order_id: string, reason: NotDispatchable): never {
 }
 
 /** R-1: holds `deliver-orders` (allowed) and does not hold `dispatch-delivery`. 0 statements (directory in memory). */
-export function requireRider(ctx: CommandCtx, rider_staff_id: string): void {
-  const rider = ctx.directory.resolve(rider_staff_id, 'deliver-orders');
-  const dispatcher = ctx.directory.resolve(rider_staff_id, 'dispatch-delivery');
-  const holdsDispatch = dispatcher.grant === 'allowed' || dispatcher.grant === 'requires_approval';
-  if (rider.grant !== 'allowed' || holdsDispatch) throw new DomainError('RIDER_INVALID', { rider_staff_id });
+export function requireRider(ctx: Pick<CommandCtx, 'directory'>, rider_staff_id: string): void {
+  if (!mayRide(ctx.directory, rider_staff_id)) throw new DomainError('RIDER_INVALID', { rider_staff_id });
+}
+
+/** The rule itself, memory only; 05a §6.8 `may_ride` reads it for the rider phone's people picker. */
+export function mayRide(directory: Pick<CommandCtx['directory'], 'resolve'>, staff_id: string): boolean {
+  const dispatcher = directory.resolve(staff_id, 'dispatch-delivery').grant;
+  return directory.resolve(staff_id, 'deliver-orders').grant === 'allowed' && dispatcher !== 'allowed' && dispatcher !== 'requires_approval';
 }
 
 // ⚠️ 12 v1.5: the slips moved to delivery/slips.ts (shared with #13); the label is re-exported here
@@ -149,7 +156,9 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     if (k.state === 'cancelled') refuse(k.order_id, 'cancelled');
     const orders = ordersOf.get(k.order_id)!;
     const live = orders.filter((o) => o.cancelled === 0);
-    if (live.length < orders.length) refuse(k.order_id, 'partly_cancelled');
+    // ⚠️ 12 v1.11 R-2, second round (12r QA R-52): the cancelled ROOT (its dish and the charge are gone); a cancelled addition stops nothing
+    // ⚠️ 12r v0.12 SW-5 (12-Q72): with the rider app off 12 v1.7's R-2: any cancelled order beside a live one
+    if (riderAppOn() ? orders.some((o) => o.order_id === k.order_id && o.cancelled === 1) : live.length < orders.length) refuse(k.order_id, 'partly_cancelled');
     if (k.request_open === 1) refuse(k.order_id, 'cancel_pending');
     if (live.some((o) => notReady.has(o.order_id))) refuse(k.order_id, 'not_ready');
     const paid = live.length > 0 && live.every((o) => o.billed === 1);

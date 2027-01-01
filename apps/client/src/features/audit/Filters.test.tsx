@@ -29,10 +29,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function render(api: AuditApi) {
+/** `app`: ⚠️ 12r v0.12 SW-3, the branch's rider app is on */
+function render(api: AuditApi, app = false) {
+  const shell = { ...shellFor(undefined, undefined, api), ...(app ? { config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: true } }) } } : {}) } as never;
   m = mount();
   m.render(
-    <ShellContext.Provider value={shellFor(undefined, undefined, api)}>
+    <ShellContext.Provider value={shell}>
       <AuditLog />
     </ShellContext.Provider>,
   );
@@ -130,6 +132,13 @@ describe('[04 §8; VU2b] audit filters', () => {
     expect(calls.at(-1)!.q.staff_id).toBe('S-DANISH');
     expect(flt(mm, 1).textContent).toBe('StaffDanish');
     expect(flt(mm, 1).classList.contains('is-set')).toBe(true);
+  });
+
+  it('[12r v0.12 SW-3] with the rider app on the filter also offers its 7 actions (12r v0.9, v0.10 U-1)', async () => {
+    const mm = render(fakeApi({ first: { entries: [], next_cursor: null } }, STAFF).api, true);
+    await flush();
+    mm.click(flt(mm, 2));
+    expect(pop(mm)!.querySelectorAll('.pop__r[role="checkbox"]').length).toBe(135);
   });
 
   it('[04 #60; O5] Actions: grouped ticks, group All, Show 4 actions → action list; "Voids" with a count; Clear → all actions', async () => {

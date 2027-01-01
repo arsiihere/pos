@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { Ico } from '../alerts/ui';
 import type { MessageKey } from '../../i18n/en';
 import type { ApprovePayload, DevicesApi, DeviceRow, PendingRequest, PickPerson, PickPoint, PickStation, SetProfilePayload } from './api';
+import { useRiderApp } from '../staff/orders/delivery/shared/rider-app';
 
 // 05a §6.3 (approve form, defaults by hint), §6.4 (edit form), §8 (tasks 32): the two forms share the profile fields.
 // The display code is the proof the approver stands next to the device: it is typed every time and never prefilled,
@@ -21,6 +22,7 @@ export interface Profile {
 /** §6.3 "Form defaults (client)": phone → listed, dine_in; kiosk or no hint → everyone, takeaway + cashier + manager; tablet → everyone, dine_in + manager. */
 export function defaultsFor(hint: DeviceType | null): Profile {
   if (hint === 'phone') return { access: 'listed', staffIds: [], screens: ['dine_in'], pointId: '' };
+  if (hint === 'rider') return { access: 'listed', staffIds: [], screens: [], pointId: '' }; // 12r v0.9 RP-2: people only
   if (hint === 'tablet') return { access: 'everyone', staffIds: [], screens: ['dine_in', 'manager'], pointId: '' };
   return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'], pointId: '' };
 }
@@ -45,6 +47,9 @@ const ERR_KEYS: Record<string, true> = {
   'devices.err.PAIRING_REQUEST_NOT_FOUND': true,
   'devices.err.STATION_NOT_FOUND': true,
   'devices.err.STAFF_NOT_FOUND': true,
+  'devices.err.RIDER_INVALID': true,
+  'devices.err.RIDER_APP_REQUIRED': true,
+  'devices.err.RIDER_APP_OFF': true,
   'devices.err.POINT_NOT_FOUND': true,
   'devices.err.DEVICE_NOT_FOUND': true,
   'devices.err.PERMISSION_DENIED': true,
@@ -77,6 +82,7 @@ export function suggestName(hardware: DeviceType, firstPerson: string | null, ex
     counter: t('devices.suggest.counter'),
     tablet: t('devices.suggest.tablet'),
     phone: t('devices.suggest.phone'),
+    rider: t('devices.suggest.rider'),
     kds: t('devices.suggest.kds'),
     kdsNone: t('devices.suggest.kds_none'),
   };
@@ -107,20 +113,24 @@ export function ProfileFields({
   const only = (a: Profile['access']) => (s: ScreenKey) => a === 'listed' || !LISTED_ONLY_SCREENS.includes(s);
   const offered = screensOffered(hardware).filter(only(value.access));
   const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const rider = hardware === 'rider'; // 12r v0.9 RP-2: always listed, no screens: only the people are asked
   return (
     <>
-      <fieldset className="dv__field">
-        <legend>{t('devices.form.access')}</legend>
-        {(['everyone', 'listed'] as const).map((a) => (
-          <label key={a}>
-            <input type="radio" name="dv-access" checked={value.access === a} onChange={() => onChange({ ...value, access: a, screens: value.screens.filter(only(a)) })} />
-            {t(a === 'everyone' ? 'devices.everyone' : 'devices.form.listed')}
-          </label>
-        ))}
-      </fieldset>
+      {!rider && (
+        <fieldset className="dv__field">
+          <legend>{t('devices.form.access')}</legend>
+          {(['everyone', 'listed'] as const).map((a) => (
+            <label key={a}>
+              <input type="radio" name="dv-access" checked={value.access === a} onChange={() => onChange({ ...value, access: a, screens: value.screens.filter(only(a)) })} />
+              {t(a === 'everyone' ? 'devices.everyone' : 'devices.form.listed')}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {value.access === 'listed' && (
         <fieldset className="dv__field" data-field="people">
           <legend>{t('devices.form.people')}</legend>
+          {rider && people.length === 0 && <p>{t('devices.form.no_riders')}</p>}
           {people.map((p) => (
             <label key={p.staff_id}>
               <input type="checkbox" checked={value.staffIds.includes(p.staff_id)} onChange={() => onChange({ ...value, staffIds: toggle(value.staffIds, p.staff_id) })} />
@@ -129,22 +139,24 @@ export function ProfileFields({
           ))}
         </fieldset>
       )}
-      <fieldset className="dv__field" data-field="screens">
-        <legend>{t('devices.form.screens')}</legend>
-        {offered.map((s) => (
-          <label key={s}>
-            <input
-              type="checkbox"
-              checked={value.screens.includes(s)}
-              onChange={() => {
-                const screens = toggle(value.screens, s);
-                onChange({ ...value, screens, pointId: needsPoint(screens) ? value.pointId : '' });
-              }}
-            />
-            {screenLabel(s)}
-          </label>
-        ))}
-      </fieldset>
+      {!rider && (
+        <fieldset className="dv__field" data-field="screens">
+          <legend>{t('devices.form.screens')}</legend>
+          {offered.map((s) => (
+            <label key={s}>
+              <input
+                type="checkbox"
+                checked={value.screens.includes(s)}
+                onChange={() => {
+                  const screens = toggle(value.screens, s);
+                  onChange({ ...value, screens, pointId: needsPoint(screens) ? value.pointId : '' });
+                }}
+              />
+              {screenLabel(s)}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {needsPoint(value.screens) && (
         <label className="dv__field" data-field="point">
           {t('devices.form.point')}
@@ -163,8 +175,8 @@ export function ProfileFields({
 }
 
 /** What blocks Save (the hub re-checks every rule). */
-export function profileReady(p: Profile): boolean {
-  if (p.screens.length === 0) return false;
+export function profileReady(p: Profile, hardware: DeviceType): boolean {
+  if (hardware !== 'rider' && p.screens.length === 0) return false;
   if (p.access === 'listed' && (p.staffIds.length < 1 || p.staffIds.length > 20)) return false;
   if (needsPoint(p.screens) && p.pointId === '') return false;
   return true;
@@ -226,7 +238,9 @@ export function SaveButton({ busy, disabled, onClick, children }: { busy: boolea
   );
 }
 
-const HARDWARE: DeviceType[] = ['tablet', 'cashier_kiosk', 'kds', 'phone'];
+const HARDWARE: DeviceType[] = ['tablet', 'cashier_kiosk', 'kds', 'phone', 'rider'];
+/** the kinds named after their first person */
+const named = (h: DeviceType) => h === 'phone' || h === 'rider';
 
 export function ApproveForm({
   api,
@@ -245,6 +259,7 @@ export function ApproveForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const app = useRiderApp(); // ⚠️ 12r v0.12 SW-3
   const hint = request?.hardware_hint ?? null;
   const [hardware, setHardware] = useState<DeviceType>(hint ?? 'cashier_kiosk');
   const [preset, setPreset] = useState(false); // OT-1: the "Order taker tablet" preset is picked
@@ -275,13 +290,14 @@ export function ApproveForm({
     // ⚠️ Changed by 05a v1.0.14 (HA-10, QA28 #7): was setProfile(defaultsFor(h)) on every switch, silently
     const current = { ...profile, pointId: profile.pointId === '' ? null : profile.pointId };
     const next = profileForKind(current, touched && h !== 'kds', { ...defaultsFor(h), pointId: null }, screensOffered(h));
-    setProfile({ ...next.profile, screens: next.profile.screens as ScreenKey[], pointId: next.profile.pointId ?? '' });
+    const staffIds = h === 'rider' ? next.profile.staffIds.filter((id) => people.some((x) => x.staff_id === id && x.may_ride === true)) : next.profile.staffIds;
+    setProfile({ ...next.profile, staffIds, screens: next.profile.screens as ScreenKey[], pointId: next.profile.pointId ?? '' });
     setNote(droppedNote(h, next.dropped as ScreenKey[], next.fellBack));
-    const first = people.find((x) => x.staff_id === next.profile.staffIds[0]);
-    if (!edited) setName(suggestName(h, h === 'phone' && first !== undefined ? first.display_name : null, existingNames));
+    const first = people.find((x) => x.staff_id === staffIds[0]);
+    if (!edited) setName(suggestName(h, named(h) && first !== undefined ? first.display_name : null, existingNames));
   };
   const isKds = hardware === 'kds';
-  const ready = code.trim() !== '' && name.trim() !== '' && (isKds ? stationId !== '' : profileReady(profile));
+  const ready = code.trim() !== '' && name.trim() !== '' && (isKds ? stationId !== '' : profileReady(profile, hardware));
 
   const submit = async () => {
     setBusy(true);
@@ -293,7 +309,7 @@ export function ApproveForm({
           ...base,
           access: profile.access,
           ...(profile.access === 'listed' ? { staff_ids: profile.staffIds } : {}),
-          screens: profile.screens,
+          ...(hardware === 'rider' ? {} : { screens: profile.screens }),
           ...(needsPoint(profile.screens) ? { point_id: profile.pointId } : {}),
         };
     const answer = await api.approve(payload, api.newCommandId());
@@ -317,7 +333,7 @@ export function ApproveForm({
       <label className="dv__field" data-field="hardware">
         {t('devices.form.hardware')}
         <select value={preset ? ORDER_TAKER : hardware} onChange={(e) => pickHardware(e.target.value as DeviceType)}>
-          {HARDWARE.map((h) => (
+          {HARDWARE.filter((h) => h !== 'rider' || app || hint === 'rider').map((h) => (
             <option key={h} value={h}>
               {t(`devices.hw.${h}` as MessageKey)}
             </option>
@@ -350,9 +366,9 @@ export function ApproveForm({
             setTouched(true);
             setProfile(next);
             const first = people.find((x) => x.staff_id === next.staffIds[0]);
-            if (!edited && hardware === 'phone' && first !== undefined) setName(suggestName('phone', first.display_name));
+            if (!edited && named(hardware) && first !== undefined) setName(suggestName(hardware, first.display_name));
           }}
-          people={people}
+          people={hardware === 'rider' ? people.filter((p) => p.may_ride === true) : people} // 05a v1.0.20 §6.8
           points={points}
         />
       )}

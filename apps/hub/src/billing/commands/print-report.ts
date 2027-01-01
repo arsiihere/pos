@@ -7,11 +7,10 @@
 // (2) no `ref_id` = the latest Z; none → `404 Z_REPORT_NOT_FOUND { business_date: null }`; (3) an X with a `ref_id` →
 // 400; (4) an X with no open day (or no branch config) → `409 BUSINESS_DAY_NOT_OPEN`; (5) printer = payload `printer_id`
 // (active, else `404 PRINTER_NOT_FOUND`) → `report` route → default → skipped (`printed: false`, logged with ids only,
-// R8); (6) the job id as above. Statements: X ≤ 15 (14 with `printer_id`; ⚠️ 05 v1.0.40 DG-12: the X build is 10), Z ≤ 9 (actual 7, 6 with `printer_id`).
+// R8); (6) the job id as above. Statements: X 17 (16 with `printer_id`; + 4 with a delivery block, + 2 with a supplier's line), Z ≤ 9 (actual 7, 6 with `printer_id`).
 // H16-5: staff names are read from `staff_names` at render only; they reach the Doc (print_jobs), never a log line, an
 // event or the result.
-import { suppliersReport } from '../../suppliers/report.js';
-import { buildReport, buildReportDoc, currencyExponent, dayReportNo, DomainError, type ReportDocInput } from '@pos/domain';
+import { buildReportDoc, currencyExponent, dayReportNo, DomainError, type ReportDocInput } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand } from '../../commands/registry.js';
@@ -19,7 +18,7 @@ import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
-import { loadReportInput, reportStaffIds, staffNamesOf } from '../queries/reports.js';
+import { openDayReport, reportStaffIds, staffNamesOf } from '../queries/reports.js';
 import { activePrinter } from './print-check-bill.js';
 
 export const PrintReportPayload = z
@@ -54,8 +53,8 @@ const REPORT_JOB = `INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_
 
 /**
  * §6.22. Permission `view-reports` (registry, resolved before the handler; a non-approvable command). X: the open day
- * (0) → printer (payload 1, else route 1 + row 1) → `loadReportInput` (7) + `buildReport` → names (1) →
- * `printDocument` (2) + `bill_print_jobs` (1) = 13 (12). Z: the stored Z (1) → printer (1 / 2) → names (1) →
+ * (0) → printer (payload 1, else route 1 + row 1) → `openDayReport` (11), the screen's own → names (1) →
+ * `printDocument` (2) + `bill_print_jobs` (1) = 17 (16). Z: the stored Z (1) → printer (1 / 2) → names (1) →
  * `printDocument` (2) + `bill_print_jobs` (1) = 7 (6). The printer is resolved before the build, so a refused or a
  * skipped print builds nothing. Fixed whatever the number of shifts, invoices or payments.
  */
@@ -100,9 +99,9 @@ function printReportCommand(log: Log) {
         at = z.issued_at;
       } else {
         at = ctx.clock.branchNow();
-        const input = loadReportInput(db, config!, { kind: 'x', z_no: null, business_date, opened_at: day!.opened_at, issued_at: at }); // +9
-        // R-84 (2): ids only, never a name or an amount
-        report = { ...buildReport(input, { warn: (w) => log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning') }), ...suppliersReport(db) }; // ⚠️ 14 v0.3 M-2: + 1, + 2 with a supplier's line
+        // 12r QA R-34: the screen's own report (+11; + 4 with a delivery block, + 2 with a supplier's line). R-84 (2): the
+        // warning carries ids only, never a name or an amount
+        report = openDayReport(db, config!, { business_date, opened_at: day!.opened_at, now: at }, (w) => log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning'));
       }
       const doc = buildReportDoc(report, staffNamesOf(db, reportStaffIds(report)), {
         // +1

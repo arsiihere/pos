@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG_PATH } from './config/schema.js';
 // 10a built restore, restore-worker (A24, A24-L), db-version, newer-data (A24a) and booted (I-3 step 0). db-version (I-3 step d, A3g) is built (task 10a). verify-backup (A20) is built (task 8). P2 adds selftest, inspect-seq, record-update.
 
 const USAGE =
-  'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id>]';
+  'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id> | map install <file>]';
 
 const configPath = (): string => process.env.POS_HUB_CONFIG ?? DEFAULT_CONFIG_PATH;
 
@@ -33,6 +33,12 @@ async function dispatch(command: string, args: string[]): Promise<void> {
   if (command === 'app-release') {
     const { runAppRelease } = await import('./app-update/cli.js');
     await runAppRelease({ configPath: configPath(), args, wallNow: Date.now, out: process.stdout });
+    return;
+  }
+  if (command === 'map') {
+    // 12r v0.10 MP-2 (row T-1): the city map for the delivery board
+    const { runMap } = await import('./map/cli.js');
+    await runMap({ configPath: configPath(), args, out: process.stdout });
     return;
   }
   if (command === 'restore' || command === 'restore-worker') {

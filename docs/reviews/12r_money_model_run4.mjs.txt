@@ -1,0 +1,268 @@
+// Hostile run 4: a throwaway model of 12r v0.7 door money. Written from
+// 3.7a, DP-1..13, 6.2-6.4 and 12 v1.7 3.8 only, before 12r_money_model.mjs.txt was opened.
+// Usage (save as model.mjs):
+//   node model.mjs 2000000            v0.7 as written
+//   node model.mjs 2000000 all        with the eleven rule changes below
+//   node model.mjs 2000000 low,reopen any of them; also 'later' (R4-M1), which is not in 'all'
+//   node model.mjs compare <path of 12r_money_model.mjs.txt saved as .mjs> 1000000
+// Amounts are paisa. TRUTH (who really paid, ate, holds cash) is kept apart from
+// the BOOKS (what the spec's rules see). At the end everything knowable is
+// corrected by the spec's own ways out, and TRUTH is compared with the BOOKS.
+
+export const FIXES = ['lateRow','low','already','overVerify','recheckNo','reopen','cashCameBack','lift','chargeCash','cashWins','bag'];
+// lateRow      #17 may create the row of an order+trip nobody recorded
+// low          row 6, seen < due: cash booked - (due - seen), not min(booked, seen)
+// already      phone + return card ask "already paid?"; a Cash tap alone never decides row 8
+// overVerify   'not received' cancels what is still owed, and charges what was already returned
+// recheckNo    correcting to Received runs DP-10 again
+// reopen       a counted payment taken off its bill puts its row back to 'unmatched'
+// cashCameBack settle asks "extra: from which order?"; that order's re-send counts it as brought
+// lift         every correction away from Rider lifts the rider's charge
+// chargeCash   'Rider' charges the order's CASH price (what he took), not the wallet price
+// cashWins     an earlier trip's payment cannot be ticked when this trip's rider says he took cash
+// bag          every Came back is confirmed with the bag on the counter
+//
+// In: 1-3 orders, two riders, floats, rupee rounding per mode, card as its own kind and price, a dish taken off,
+// a wallet amount too high or too low, wrong taps, late taps, nobody recorded it, typed by hand, false numbers,
+// another order's real number, wrong Came back after cash and after a wallet, re-send, cancel, paid twice, extra
+// cash, lost cash, short as loss / owed / repaid / written off, a bill reopened after the settle, not received
+// (three choices, changed up to twice), not received and then received, a number used again in between.
+// Not in: two dishonest people together (every false payment that the account can show IS shown), returns rejected
+// and asked again, part write-off then repay, two hubs, partial returns of food. Shares of wrong histories are
+// NOT real-life rates: the dice are loaded.
+
+export function rng(seed){ let a=seed>>>0; return ()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}; }
+
+export function history(seed){               // every random choice, made once
+  const r=rng(seed), p=x=>r()<x, pick=a=>a[Math.floor(r()*a.length)];
+  const n=1+Math.floor(r()*3), orders=[];
+  for(let i=0;i<n;i++){
+    const net=30000+Math.floor(r()*170000);
+    const rupee=x=>Math.round(x/100)*100;     // the bill is rounded to the rupee per mode
+    const due={cash:rupee(net*1.16),wallet:rupee(net*1.05),card:rupee(net*(p(.5)?1.05:1.08))};
+    const ate=p(.9), kind=ate?pick(['cash','cash','wallet','wallet','card']):(p(.12)?'wallet':'none');
+    const amt= kind==='none'?0: kind==='cash'?due.cash : due[kind]+(p(.08)?pick([10000,20000]):p(.06)?-pick([1000,30000]):0);
+    orders.push({due,ate,kind,paid:amt,
+      comp:p(.03),                              // a refused dish is comped after the door payment
+      tapOut:ate?(p(.06)?'back':p(.08)?'none':'delivered'):'back',
+      tapPay:kind==='cash'?(p(.03)?'wallet':'cash'):kind==='none'?'none':(p(.05)?'cash':kind),
+      noRecord:p(.04), late:p(.12), found:p(.85), typed:p(.4), falseNo:p(.3), stealsNo:p(.03),
+      notice:p(.8), resend:p(.8), second:p(.7)?'B':'A', paysAgain:p(.1), bTapCash:p(.7), found2:p(.6),
+      lateMoney:p(.08), reuse:p(.1), fakeOver:p(.1), careless:p(.1),
+      reopen:p(.02), reopenAs:pick(['cash','same']) });
+  }
+  return {seed,orders,float:pick([0,0,50000,100000]),topUp:p(.45),lose:p(.12)?pick([10000,50000]):0,extraKept:p(.3),
+    owed:p(.6),repay:pick([0,0,.5,1]),writeOff:p(.25),owed2:p(.6),repay2:pick([0,.5,1]),
+    charge:pick(['cashier','rider','restaurant']),change:pick([null,null,'cashier','rider','restaurant']),change2:pick([null,null,null,'rider']),
+    chargeRepaid:p(.5)};
+}
+
+export function run(h,fx=new Set(),trace=null){
+  const say=trace?(s=>trace.push(s)):()=>{};
+  const F=k=>fx.has(k), cash={A:0,B:0}, settles=[], recv=[], issues=[], flags=new Set(), log={returns:[]};
+  let drawer=0, wallet=0, cashierPays=0, restaurantLoss=0;
+  const used=new Map();                          // number -> dp/payment that counts
+  const O=h.orders.map((o,i)=>({...o,i,no:`N${i}`,due:{...o.due},cust:0,food:false,state:'OUT',dps:[],real:[],booked:null,cover:null,extraCash:0,trip:1}));
+  // ---- the door, trip 1
+  cash.A+=h.float; drawer-=h.float;
+  for(const o of O){ o.food=o.ate; o.cust+=o.paid;
+    if(o.kind==='cash') cash.A+=o.paid;        // change came out of the float: net = the price
+    else if(o.kind!=='none'){ wallet+=o.paid; o.real.push({amt:o.paid,mode:o.kind,no:o.no,trip:1,row:null}); }
+    if(o.comp&&o.ate&&o.kind!=='cash') for(const k in o.due) o.due[k]-=Math.min(20000,Math.floor(o.due[k]/200)*100); }
+  const tap=(o,trip,rider,mode,no,truth)=>{                                    // #16
+    if(o.dps.some(d=>d.trip===trip)){flags.add('late tap on a typed row');return;}
+    const d={o,trip,rider,mode,no,truth,seen:null,state:'live',owedC:0,payee:null}; if(truth) truth.row=d;
+    if(o.state==='BACK'||o.state==='CANCELLED'){d.state='unmatched';d.payee='customer';}
+    else if(o.state==='SETTLED'){d.state='unmatched';}
+    o.dps.push(d); return d; };
+  const settle=(rider,list,trip,float,opt)=>{                                   // #8
+    const s={rider,short:0,repaid:0,usedShort:0,orders:[],owed:false,wo:0}; let should=float;
+    for(const o of list){
+      let t=null;
+      for(const d of o.dps){ if(d.state!=='live'&&d.state!=='unmatched') continue;
+        const real=d.truth; d.found = real? (F('later')||opt.found(o)) : false;   // later: the order waits, unsettled, until the account was looked at
+        if(F('cashWins')&&d.trip!==trip&&o.bTap==='cash') d.found=false;
+        if(!d.found&&!real&&o.falseNo&&d.trip===trip){               // ticked on a number that never arrives
+          d.found=true; if(o.stealsNo&&O.length>1){const v=O.find(x=>x!==o&&x.real.length);if(v&&!used.has(v.no)) d.no=v.no;} }
+        if(d.found&&!t&&!used.has(d.no)){ const seen=real?real.amt:o.due[d.mode]+(o.fakeOver?20000:0); if(seen>=o.due[d.mode]){t=d;d.seen=seen;} } }
+      const mine=o.real.find(x=>!x.row&&x.trip===trip);
+      if(!t&&mine&&!o.dps.some(d=>d.state==='live')&&o.typed&&opt.found(o)&&mine.amt>=o.due[mine.mode]&&!used.has(mine.no)){  // DP-9
+        const same=o.dps.some(d=>d.trip===trip);
+        if(!same){t={o,trip,rider,mode:mine.mode,no:mine.no,truth:mine,seen:mine.amt,state:'live',owedC:0,typed:true};mine.row=t;o.dps.push(t);} }
+      if(t){ t.state='settled'; t.owedC=t.seen-o.due[t.mode]; t.payee=t.owedC?'customer':null; used.set(t.no,t); o.cover={kind:'door',dp:t}; t.booked=o.due[t.mode]; s.orders.push({o,cash:0}); }
+      else { const c=o.due.cash; let ask=c; if(F('cashCameBack')&&o.extraCash){ask=Math.max(0,c-o.extraCash);}
+        should+=ask; const b={o,cash:c,s,back:false,dues:{...o.due}}; o.booked=b; o.cover={kind:'cash',b}; s.orders.push(b); }
+      for(const d of o.dps) if(d!==t&&d.state==='live') d.state='not_counted';
+      o.state='SETTLED'; }
+    let has=Math.min(cash[rider],opt.has); let give=Math.max(0,Math.min(has,should)-opt.lose);
+    if(opt.topUp&&give<should) give=should;                                   // pays from his pocket
+    if(has>should&&opt.extra) give=has;                                       // hands in all he holds
+    cash[rider]-=give; drawer+=give; s.short=Math.max(0,should-give); s.extra=Math.max(0,give-should); s.extraLeft=s.extra; for(const o of list) o.stl=s;
+    if(s.extra){ for(const o of O) if(o.kind==='cash'&&o.state==='BACK'&&o.trip===trip&&o.food) {o.extraCash=Math.min(s.extraLeft,o.paid);s.extraLeft-=o.extraCash;} }
+    if(s.short&&opt.owed){ s.owed=true; }
+    settles.push(s); say(`settle ${rider}: should ${should/100}, given ${give/100}, short ${s.short/100}`); };
+  // taps before the settle
+  const outcome=o=>{ if(o.tapOut==='back') o.state='BACK'; else o.state='DELIVERED'; };
+  const doTap=o=>{ if(!o.noRecord&&(o.tapPay==='wallet'||o.tapPay==='card'))
+      { const real=o.real.find(x=>x.trip===1); tap(o,1,'A',o.tapPay,real?real.no:`F${o.i}`,real&&real.mode===o.tapPay?real:(real||null)); } };
+  for(const o of O){ if(!o.late){ if(o.tapOut!=='back')doTap(o); else if(o.kind!=='none'&&o.kind!=='cash'&&!o.noRecord) doTap(o); } outcome(o);
+    if(o.state==='BACK') for(const d of o.dps){d.state='unmatched';d.payee='customer';} }
+  settle('A',O.filter(o=>o.state==='DELIVERED'),1,h.float,{has:1e12,found:o=>o.found,topUp:h.topUp,lose:h.lose,extra:!h.extraKept,owed:h.owed});
+  for(const o of O) if(o.late) doTap(o);
+  // came back: again or cancel
+  for(const o of O.filter(o=>o.state==='BACK')){
+    const fix=o.food;                                       // he ate: a wrong Came back
+    const known=o.notice||F('bag')||o.dps.length>0;         // DP-13 asks only when a door payment is there
+    if(fix?!known:!o.resend){ o.state='CANCELLED'; if(fix&&o.kind==='cash'&&!o.extraCash) flags.add('false came back, cash kept'); continue; }
+    o.trip=2;o.state='DELIVERED'; const R=fix?'A':o.second;o.r2=R; o.food=true; let hold=0;
+    if(fix){ o.bTap='none'; if(o.kind==='cash') hold=o.extraCash?0:o.paid; if(o.extraCash) flags.add('cash brought for a wrong came back'); }
+    else { const owes=o.cust===0; if(owes||o.paysAgain){ hold=o.due.cash; cash[R]+=hold; o.cust+=hold; o.paid2=hold; o.bTap='cash'; }
+           else o.bTap=F('already')?'already':(o.bTapCash?'cash':'none'); }
+    settle(R,[o],2,0,{has:hold,found:x=>x.found2,topUp:h.topUp,lose:0,extra:true,owed:h.owed2}); }
+  // debts move
+  for(const s of settles) if(s.owed){ const x=Math.round(s.short*(s===settles[0]?h.repay:h.repay2)/100)*100; s.repaid=x; cash[s.rider]-=x; drawer+=x; if(h.writeOff) s.wo=s.short-x; }
+  // bill reopened after the settle
+  for(const o of O) if(o.reopen&&o.cover?.kind==='door'&&o.state==='SETTLED'){ const d=o.cover.dp;   // the wallet payment comes off, the rider pays cash
+      flags.add('reopened'); used.delete(d.no); const rider=o.trip===2?o.r2:'A'; const u=F('cashCameBack')?Math.min(o.due.cash,o.stl.extraLeft):0; o.stl.extraLeft-=u; cash[rider]-=o.due.cash-u; drawer+=o.due.cash-u;
+      const s={rider,short:0,repaid:0,usedShort:0,orders:[]}; settles.push(s); const b={o,cash:o.due.cash,s,back:false,dues:{...o.due}}; o.booked=b;o.cover={kind:'cash',b}; d.offBill=true;
+      if(F('reopen')){d.state='unmatched';d.owedC=0;} }
+  // ---- To verify (DP-12)
+  for(const o of O) for(const d of o.dps) if(d.state==='settled'&&!d.offBill){
+    if(!d.truth&&d.owedC&&o.careless){ d.overOut=d.owedC; cash[d.rider]+=d.owedC; drawer-=d.owedC; d.owedC=0; }   // fake Rs 200 too much, handed out before anyone looked
+    if(d.truth&&!(o.lateMoney)) continue;                      // seen in the account
+    if(!d.truth&&d.no[0]==='N') continue;                      // another order's real number looks good to the manager
+    used.delete(d.no); d.owedKeep=d.owedC;
+    if(!d.truth) d.owedC=0;                                    // spec is silent; a manager can still 'resolve' it with a note
+    let amt=(F('chargeCash')&&!d.truth)?o.due.cash:d.booked; if(F('cashCameBack')&&!d.truth){const u=Math.min(amt,o.stl.extraLeft);o.stl.extraLeft-=u;amt-=u; d.offset=u;}
+    const seq=[h.charge]; if(h.change&&h.change!==h.charge)seq.push(h.change); if(h.change2&&seq.at(-1)!==h.change2)seq.push(h.change2);
+    const deb=[]; for(const w of seq){
+      if(w==='rider'){ if(!deb.length) deb.push({rider:d.rider,amt,repaid:0,lifted:false}); else if(F('lift')) deb[0].lifted=false; else issues.push('verify: second rider charge hits the unique index'); }
+      else if(F('lift')) deb.forEach(x=>x.lifted=true); }
+    const last=seq.at(-1), x=deb.find(x=>!x.lifted); d.nr=true; d.nrLast=last; d.debt=x;
+    if(x&&last!=='rider') issues.push('verify: rider and another both carry one payment');
+    if(x){ if(h.chargeRepaid){x.repaid=x.amt;cash[x.rider]-=x.amt;drawer+=x.amt;} recv.push(x); }
+    if(x&&F('overVerify')&&d.overOut){ x.over=d.overOut; cash[x.rider]-=x.over; drawer+=x.over; }
+    if(d.truth){                                               // the money arrives after all: Received
+      const j=O.find(q=>q!==o&&q.reuse&&q.kind==='cash'&&q.cover?.kind==='cash'&&!q.booked.back&&q.booked.s.short===0);
+      if(j){ // meanwhile the same number was accepted for another order whose rider kept the cash
+        const r=j.booked.s.rider; if(F('recheckNo')) {/* the second 'Received' is refused until the other one is judged */} else { cash[r]+=j.booked.cash; drawer-=j.booked.cash; flags.add('one number counted twice after a late Received'); } }
+      used.set(d.no,d); if(x){ cash[x.rider]+=x.repaid; drawer-=x.repaid; recv.splice(recv.indexOf(x),1); } d.nr=false; } }
+  // ---- all money is found; every way out the spec has is used (#17)
+  const unpaid=s=>Math.max(0,s.short-s.repaid-s.usedShort);
+  const toRider=(d,b,seen)=>{ const w=b.dues[d.mode]; let c=b.cash; if(seen<w) c=F('low')?Math.max(0,b.cash-(w-seen)):Math.min(b.cash,seen);
+      const u=Math.min(c,unpaid(b.s)); b.s.usedShort+=u; b.back=true; cash[b.s.rider]+=c-u; drawer-=c-u; used.set(d.no,d); d.owedC=seen>w?seen-w:0; d.state=d.owedC?'settled':'closed'; log.returns.push({to:'rider',o:b.o.i,c:c-u}); };
+  const toCust=(d,x)=>{ d.o.cust-=x; drawer-=x; used.set(d.no,d); d.state='closed'; d.owedC=0; log.returns.push({to:'customer',o:d.o.i,c:x}); };
+  for(const o of O) for(const t of o.real){
+    let d=t.row;
+    if(!d){ if(o.cover?.dp?.truth===t) continue;
+      if(!F('lateRow')){ flags.add('real payment with no row'); continue; }
+      const old=o.dps.find(x=>x.trip===t.trip&&!x.truth); if(old&&old.state!=='settled'){d=old;d.truth=t;d.no=t.no;d.mode=t.mode;} else {d={o,trip:t.trip,rider:'A',mode:t.mode,no:t.no,truth:t,state:'unmatched',owedC:0};o.dps.push(d);} t.row=d; }
+    if(used.has(d.no)&&used.get(d.no)!==d){ flags.add('number already used by another order'); continue; }
+    if(d.state==='settled'){ if(d.offBill){flags.add('counted payment taken off its bill');continue;} if(d.owedC) toCust(d,d.owedC); continue; }
+    if(d.state==='closed') continue;
+    d.seen=t.amt; const b=o.booked;
+    if(o.state==='CANCELLED'||o.state==='BACK') toCust(d,t.amt);
+    else if(o.cover?.kind==='cash'&&!b.back){
+      const later = b.s.rider!==undefined && o.trip!==d.trip;                  // row 8
+      let c=false; if(later&&!d.offBill){ c = !!o.paid2 || (!F('already')&&o.bTap==='cash'); }
+      if(c) toCust(d,t.amt); else { toRider(d,b,t.amt); if(d.owedC) toCust(d,d.owedC); } }
+    else toCust(d,t.amt); }
+  // ---- compare truth with books
+  const out=[];
+  for(const o of O){ const m=o.kind==='none'||(o.paid2&&!o.real.length)?'cash':o.kind;
+    if(!o.food){ if(o.cust!==0) out.push({who:'customer',d:o.cust,o:o.i,why:'paid, no food'}); continue; }
+    const under=Math.min(0,o.paid-o.due[m==='none'?'cash':m]);
+    const want=[o.due.cash,o.due.wallet,o.due.card].map(x=>x);
+    if(o.cust<o.due[m]&&!(o.paid<o.due[m]&&o.cust===o.paid)) out.push({who:'customer',d:o.cust-o.due[m],o:o.i,why:'too little'});
+    else if(o.cust>o.due[m]&&o.cust>Math.max(...want)&&!o.comp) out.push({who:'customer',d:o.cust-o.due[m],o:o.i,why:'too much'});
+    else if(o.cust>o.due[m]&&o.real.length&&!o.paid2&&o.cust!==o.due[m]) out.push({who:'customer',d:o.cust-o.due[m],o:o.i,why:'too much'}); }
+  for(const R of ['A','B']){ let g=cash[R]; for(const s of settles) if(s.rider===R) g-=unpaid(s);
+    for(const x of recv) if(x.rider===R&&!x.repaid) g-=x.amt;
+    for(const o of O) for(const d of o.dps) if(d.nr&&d.rider===R&&!d.debt&&!d.truth&&o.kind==='cash'&&!o.booked){ const u=d.offset??Math.min(o.due.cash,o.stl.extraLeft); if(d.offset===undefined){o.stl.extraLeft-=u; if(u) out.push({who:d.nrLast,d:-u,why:'carries a payment whose cash is in the drawer as extra'});} g-=o.due.cash-u+(d.overOut&&F('overVerify')?d.overOut:0); }   // another person carries it: the manager's choice
+    // short amounts the rider honestly carries: an underpaid wallet he accepted
+    let carry=0; for(const o of O) for(const t of o.real){ const w=o.due[t.mode]; if(t.amt<w&&o.food&&o.cover?.kind==='cash'&&o.booked.s.rider===R) carry+=w-t.amt; }
+    if(g+carry<0) out.push({who:'rider '+R,d:g+carry,why:'poor'}); else if(g>0) out.push({who:'rider '+R,d:g,why:'rich'}); }
+  for(const i of issues) out.push({who:'books',d:0,why:i});
+  return {out,flags:[...flags],O,settles,log,cash};
+}
+
+export function cause(h,res){ const f=res.flags, w=res.out.map(x=>x.why).join();
+  if(f.includes('one number counted twice after a late Received')) return 'D  one number counted twice after a late Received';
+  if(w.includes('verify:')) return 'V  verify: change of the choice leaves two charges / breaks the index';
+  if(f.includes('counted payment taken off its bill')) return 'R  counted payment taken off a reopened bill, no way out';
+  if(f.includes('real payment with no row')) return 'N  real payment nobody recorded, no way out';
+  if(f.includes('false came back, cash kept')) return 'B  Came back tapped, cash kept, order cancelled: nobody checks the bag';
+  if(f.includes('cash brought for a wrong came back')) return 'X  cash after a wrong Came back, asked again on the re-send';
+  if(f.includes('number already used by another order')) return 'S  cashier ticked another order\'s real number (only the manager can see)';
+  if(h.orders.some((o,i)=>res.O[i].bTap==='cash'&&!res.O[i].paid2&&o.paid>0)) return 'C  second rider tapped Cash though the customer had already paid';
+  if(h.orders.some(o=>o.paid>0&&o.kind!=='cash'&&o.paid<res.O[h.orders.indexOf(o)].due[o.kind])) return 'L  wallet a little too low: rider loses more than what is missing';
+  if(res.O.some(o=>o.dps.some(d=>d.overOut&&d.nr))) return 'O  fake payment with "too much": the change went out before Not received';
+  if(res.O.some(o=>o.dps.some(d=>d.nr&&d.debt&&!d.truth)&&o.stl?.extra>0)) return 'E  false wallet tap, his cash went in as "extra", then charged again';
+  if(res.O.some(o=>o.dps.some(d=>d.nr&&d.debt&&!d.truth))) return 'K  Not received -> Rider: charged the wallet price, he took the cash price';
+  if(res.O.some(o=>o.dps.some(d=>d.nr)&&o.stl?.extra>0)) return 'E  false wallet tap, his cash went in as "extra", then charged again';
+  if(res.O.some(o=>o.paid2&&o.cover?.kind==='door')) return 'W  earlier trip\'s wallet ticked while the second rider took cash';
+  if(res.O.some(o=>o.food&&o.kind==='cash'&&o.state==='CANCELLED')) return 'B  Came back tapped, cash kept, order cancelled: nobody checks the bag';
+  if(f.includes('reopened')&&res.O.some(o=>o.stl?.extra>0)) return 'E  false wallet tap, his cash went in as "extra", then charged again';
+  return '?  other'; }
+
+
+// ------------------------------------------------------------------ the old model on MY histories
+// Its rules (arrive, used, settle's booking, compute, answer) and its checks run word for word; only its dice are
+// replaced by my history. Not expressible there: cash handed in as "extra", floats, a second choice of who pays,
+// a number re-used while "not received", a reopened bill, a return on a payment nobody recorded, Bilal's tap.
+export async function oldModel(path){
+  const { readFileSync } = await import('node:fs'); let s=readFileSync(path,'utf8');
+  const sub=(a,b)=>{ if(!s.includes(a)) throw new Error('old model changed: '+a.slice(0,60)); s=s.replace(a,b); };
+  sub('export function run(seed, fixes) {','export function run(h, fixes) { const seed = h.seed;');
+  sub('const log = [], bad','const walDue = o => o.w, cashDue = o => o.c; const log = [], bad');
+  s=s.replaceAll('walDue(o.f)','walDue(o)').replaceAll('cashDue(o.f)','cashDue(o)').replaceAll('walDue(so.o.f)','walDue(so.o)');
+  // the settle: found / false ticks / hand-typed / handed in / owed, from the history
+  sub('const seen = m?.visible ? m.amt : null;','const seen = m && (s.second ? o.h.found2 : o.h.found) ? m.amt : null;');
+  sub('(seen === null && !m && P(.12))','(seen === null && !m && o.h.falseNo)');
+  sub('z.visible && z.amt >= w && z.trip === so.trip); if (m && P(.6)','(s.second ? o.h.found2 : o.h.found) && z.amt >= w && z.trip === so.trip); if (m && o.h.typed');
+  sub("orders: [], short: 0, repaid: 0, used: 0, owed: false, rec: null };","orders: [], short: 0, repaid: 0, used: 0, owed: false, rec: null, second: settles.length > 0 };");
+  sub('let give = Math.min(should, have); if (give < should && P(.5)) give = should; else if (give < should && P(.3)) give += Math.round((should - give) / 2);','let give = Math.max(0, Math.min(should, have) - (s.second ? 0 : h.lose)); if (give < should && h.topUp) give = should;');
+  sub('s.owed = P(.6)','s.owed = s.second ? h.owed2 : h.owed');
+  const a=s.indexOf('  // ---- the history'), b=s.indexOf('  // ---- checks');
+  const driver=`
+  const nm = { A: 'Owais', B: 'Bilal' };
+  orders.length = 0; for (const q of h.orders) orders.push({ id: 'D' + (10 + orders.length), h: q, k: (q.kind === 'card' || q.tapPay === 'card') ? 'card' : 'wallet', state: 'waiting', trips: [], ate: false, cust: 0, back: 0, st: null });
+  for (const o of orders) { const cut = o.h.comp && o.h.ate && o.h.kind !== 'cash'; const x = v => cut ? v - Math.min(20000, Math.floor(v / 200) * 100) : v; o.c = x(o.h.due.cash); o.w = x(o.h.due[o.k]); o.f = 1; }
+  const late = [];
+  { const t = ++trip; for (const o of orders) { o.state = 'out'; o.trips.push(t); o.rider = 'Owais'; const q = o.h; let num = null; const how = q.kind === 'cash' ? (q.tapPay === 'wallet' ? 'lie' : 'cash') : q.kind === 'none' ? 'none' : 'wallet';
+      if (how === 'wallet') { num = 'N' + (++n); real.push({ o, amt: q.paid, num, rider: 'Owais', trip: t, visible: true }); o.cust += q.paid; }
+      if (how === 'cash' || how === 'lie') { o.cust += q.paid; riders.Owais.pocket += q.paid; (o.cashBy ??= []).push(['Owais', q.paid]); if (how === 'lie') num = 'F' + (++n); }
+      if (q.ate) o.ate = true; o.visit = { took: q.ate, how, t, num, amt: q.paid }; o.saidCash = q.tapPay === 'cash';
+      if ((how === 'wallet' || how === 'lie') && !q.noRecord && q.tapPay !== 'cash') { const tp = { o, trip: t, rider: 'Owais', shown: q.due[o.k], num }; if (q.late) late.push(tp); else arrive(tp); }
+      if (q.tapOut === 'back') { cb(o); if (q.ate && (how === 'cash' || how === 'lie')) o.outside = true; } else o.state = 'delivered'; } }
+  settle('Owais'); for (const t of late) arrive(t);
+  for (const o of orders) if (o.state === 'came_back') { const q = o.h, fix = o.ate, known = q.notice || rows.some(w => w.o === o);
+    if (fix ? !known : !q.resend) { o.state = 'cancelled'; continue; }
+    const R = fix ? 'Owais' : nm[q.second], t = ++trip; o.state = 'out'; o.trips.push(t); o.rider = R; const owes = !fix && o.cust === 0;
+    if (owes || (!fix && q.paysAgain)) { o.cust += o.c; riders[R].pocket += o.c; (o.cashBy ??= []).push([R, o.c]); o.visit = { took: true, how: 'cash', t }; } else o.visit = { took: true, how: 'none', t };
+    o.ate = true; o.state = 'delivered'; settle(R); }
+  for (const s of settles) if (s.rec) { const x = Math.round(s.short * (s === settles[0] ? h.repay : h.repay2) / 100) * 100; s.rec.repaid += x; riders[s.rider].pocket -= x; if (h.writeOff) s.rec.woff += s.short - x; }
+  for (const p of pay05) { const m = p.real; if (!m) { p.v = 'no'; p.charge = h.charge; if (p.charge === 'rider') { p.rec = { id: id('R'), rider: p.rider, s: p.sid, amt: p.amt, repaid: h.chargeRepaid ? p.amt : 0, woff: 0, cov: 0, charge: true }; riders[p.rider].pocket -= p.rec.repaid; recv.push(p.rec); } } else p.v = 'ok'; }
+  const Pold = P; for (let k = 0; k < 6; k++) { ask(); answer(); }
+`;
+  s=s.slice(0,a)+driver+s.slice(b);
+  // asks and answers: always asked, always approved
+  sub("if (w.state !== 'settled' && P(.5))","if (w.state !== 'settled')"); sub('if (!m.visible || !P(.6)) continue;',''); sub('if (P(.6)) { pending.splice','{ pending.splice'); sub("if (P(.1)) { hit('return rejected'); continue } ",'');
+  return import('data:text/javascript;base64,'+Buffer.from(s).toString('base64'));
+}
+
+export async function compare(path,N){
+  const old=await oldModel(path), t={}, ex={}, kinds={};
+  for(let i=1;i<=N;i++){ const h=history(i), m=run(h), o=old.run(h,old.ALL), mb=m.out.length>0, ob=o.bad.length>0;
+    const key=mb&&ob?'both wrong':mb?'only mine wrong':ob?'only old wrong':'both right'; t[key]=(t[key]??0)+1;
+    if(key==='only mine wrong'||key==='only old wrong'){ const k=key+' | '+(mb?cause(h,m).slice(0,1)+' ':'')+(mb?(o.cov['rider check skipped']||o.cov['wrong Came back after cash (outside)']||o.cov['payment nobody recorded (outside)']?'(old model skipped its check)':'(old model checked it and saw nothing)'):[...new Set(o.bad.map(b=>b[0]))].join()); kinds[k]=(kinds[k]??0)+1; (ex[k]??=[]).length<3&&ex[k].push(i);} }
+  console.log(`the same ${N} histories in both models, v0.7 rules`); for(const k in t) console.log(String(t[k]).padStart(8),k);
+  for(const [k,v] of Object.entries(kinds).sort((a,b)=>b[1]-a[1])) console.log(String(v).padStart(8),k,'e.g.',ex[k].join()); }
+
+if(import.meta.url===`file://${process.argv[1]}`&&process.argv[2]==='compare'){ await compare(process.argv[3],+(process.argv[4]??1e6)); }
+else if(import.meta.url===`file://${process.argv[1]}`){
+  const N=+(process.argv[2]??1e6), fx=new Set((process.argv[3]??'none')==='all'?FIXES:(process.argv[3]??'none')==='none'?[]:process.argv[3].split(','));
+  const c={},ex={}; let bad=0;
+  for(let i=1;i<=N;i++){ const h=history(i),r=run(h,fx); if(r.out.length){bad++;const k=cause(h,r);c[k]=(c[k]??0)+1;(ex[k]??=[]).length<3&&ex[k].push(i);} }
+  console.log(`histories ${N}, fixes [${[...fx]}], wrong ${bad} (${(100*bad/N).toFixed(2)} %)`); for(const k of Object.keys(c).sort()) console.log(String(c[k]).padStart(8),k,'e.g. seeds',ex[k].join());
+}

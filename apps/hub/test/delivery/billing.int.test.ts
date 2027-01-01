@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
+import { riderOn } from '../helpers/rider-device';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
 import { keyCashDue } from '../../src/billing/delivery-reads';
@@ -36,7 +37,7 @@ async function directory(): Promise<DirectoryInput> {
     directory_version: base.directory_version + 1, // a second seed over startCustomers' own
     roles: [
       ...base.roles,
-      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('apply-discount'), grant('apply-comp'), grant('remove-comp'), grant('close-without-buyer-id')]),
+      role('R_D_DISP', [grant('dispatch-delivery'), grant('take-order'), grant('manage-own-shift'), grant('take-payment'), grant('deliver-orders'), grant('void-item'), grant('apply-discount'), grant('apply-comp'), grant('remove-comp'), grant('remove-service-charge'), grant('close-without-buyer-id')]),
       role('R_D_RIDER', [grant('deliver-orders')]),
     ],
     staff: [...base.staff, person('S_D_DISP', 'R_D_DISP'), person('S_D_RIDER', 'R_D_RIDER'), person('S_D_RIDER2', 'R_D_RIDER')],
@@ -240,6 +241,45 @@ describe('[⚠️ 12 v1.5 step-8 review F-5] [12 V-1, CH-5, test 43] RemoveComp 
     const d2 = await compedOut();
     ok(await h.call(dispatcher(), 'MarkDeliveryCameBack', { order_id: d2.order_id, trip_id: d2.trip_id, came_back_id: ulid(), reason: 'refused' }));
     expect((await removeComp(d2.line)).error?.code).not.toBe('DELIVERY_BILL_FROZEN');
+  });
+});
+
+describe("[12 CH-5, 12r RC-8, QA R-55] a rider's Came back whose bag nobody answered: no way changes what the order costs", () => {
+  const charge = (order_id: string, amount_minor: number) => h.call(dispatcher(), 'SetDeliveryCharge', { order_id, note_id: ulid(), amount_minor, reason: 'Late' });
+  const address = (order_id: string, area_id: string) => h.call(dispatcher(), 'SetDeliveryAddress', { order_id, area_id, address_text: 'House 9' });
+  const due = (order_id: string) => keyCashDue(db(), [`delivery:${order_id}`]).get(`delivery:${order_id}`)!.cash_due_minor;
+  const riderBack = async () => {
+    const d = await out();
+    ok(await h.call(riderOn(h.hub, 'S_D_RIDER'), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id: d.trip_id, came_back_id: ulid(), reason: 'refused' }));
+    return d;
+  };
+  const here = async (d: { order_id: string; trip_id: string }) => ok(await h.call(dispatcher(), 'ConfirmBag', { order_id: d.order_id, trip_id: d.trip_id, here: true }));
+
+  it('comp, delivery charge, an address with another charge → refused, the price stays; the same charge at another house goes; once answered all go', async () => {
+    const d = await riderBack();
+    const before = due(d.order_id);
+    expect((await comp(d.line)).error).toMatchObject(frozen(d.order_id, 'came_back'));
+    expect((await charge(d.order_id, 0)).error).toMatchObject(frozen(d.order_id, 'came_back'));
+    expect((await address(d.order_id, 'A2')).error).toMatchObject(frozen(d.order_id, 'came_back'));
+    expect(ok(await address(d.order_id, 'A1')).result).toMatchObject({ charge_minor: 10_000 });
+    expect(due(d.order_id)).toBe(before);
+    await here(d);
+    expect(ok(await address(d.order_id, 'A2')).result).toMatchObject({ charge_minor: 25_000 });
+    expect(ok(await charge(d.order_id, 0)).result).toEqual({ changed: true });
+    ok(await comp(d.line));
+  });
+
+  it('a comp asked before he left: the approval while the bag waits is refused, the request stays; once answered it goes', async () => {
+    const d = await placed();
+    const alert_id = ok(await comp(d.line)).result!['alert_id'] as string;
+    expect(alert_id).toEqual(expect.any(String));
+    ready(d.order_id);
+    const trip_id = ulid();
+    db().prepare("UPDATE delivery_keys SET state = 'came_back', bag = 'waiting', trip_id = ? WHERE root_order_id = ?").run(trip_id, d.order_id); // a dispatch is refused while it waits (R-2)
+    const answer = () => h.call(h.who('S_MGR'), 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b });
+    expect((await answer()).error).toMatchObject(frozen(d.order_id, 'came_back'));
+    db().prepare("UPDATE delivery_keys SET bag = 'here' WHERE root_order_id = ?").run(d.order_id);
+    ok(await answer());
   });
 });
 

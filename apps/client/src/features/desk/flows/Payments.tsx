@@ -72,10 +72,13 @@ export function PaymentsList({ payments, locked = false, meId, ownRemovable, clo
             </div>
           );
         })}
-      <div className="tk-hint">
-        <Ico n="shield" cls="ico ico--sm" />
-        {t(locked ? 'billing.desk.rm.locked' : 'billing.desk.rm.note')}
-      </div>
+      {/* 12r QA R-30: only where it is true; on a reopened bill also her own needs a manager */}
+      {(locked || ownRemovable) && (
+        <div className="tk-hint">
+          <Ico n="shield" cls="ico ico--sm" />
+          {t(locked ? 'billing.desk.rm.locked' : 'billing.desk.rm.note')}
+        </div>
+      )}
     </>
   );
 }

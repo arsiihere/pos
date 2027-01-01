@@ -25,6 +25,8 @@ export type LiveMessage =
   | { kind: 'print_job'; job_id: string; state: 'printed' | 'not_printed'; printer_name: string | null; order_id?: string | null }
   /** ⚠️ 12 v1.4 §3.11 (D3-M16): a delivery key changed (no content) — the Delivery screen reads Q1 again */
   | { kind: 'delivery_board_changed'; bill_keys: string[] }
+  /** 12r v0.10 §6.10: a rider's position is newer (no content) — an open map or Find line reads `rider-live` again */
+  | { kind: 'rider_moved' }
   /** 02q C-6, S-1a: phones that choose, orders that wait for their five seconds; `part('guests')` for a later mount */
   | { kind: 'guests'; tables: GuestsNow };
 
@@ -94,6 +96,7 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
       else if (frame.type === 'permissions') publish({ kind: 'permissions' });
       else if (frame.type === 'device_profile') publish({ kind: 'device_profile' });
       else if (frame.type === 'delivery_board_changed') publish({ kind: 'delivery_board_changed', bill_keys: [...frame.bill_keys] });
+      else if (frame.type === 'rider_moved') publish({ kind: 'rider_moved' });
       else if (frame.type === 'guests') {
         parts['guests'] = frame.tables;
         publish({ kind: 'guests', tables: frame.tables });

@@ -1,23 +1,25 @@
 // ⚠️ Changed by 12 v1.4 (04 v1.0.12 row V-1; 12 CH-4, CH-5): the delivery rules of VoidItems and its approved apply.
 // - Freeze (CH-5): while the key is OUT or DELIVERED (unpaid — a billed order is refused before), a void on any order
 //   of the key → `409 DELIVERY_BILL_FROZEN { order_id, state }`, on the direct path, at raise and at apply (the request
-//   stays open; its requester withdraws it). CAME_BACK lifts it. 1 statement, only for a delivery order.
+//   stays open; its requester withdraws it). CAME_BACK lifts it (⚠️ 12r v0.9 RC-8: a rider's own, once its bag is checked). 1 statement, only for a delivery order.
 // - Disposition `none` is the charge line's (no food, no stock): the charge line takes only `none`, and `none` is
 //   refused on any other line → `400 VALIDATION_FAILED { path: lines.N.disposition }`. Memory (the snapshot's item).
 import { CHARGE_LINE_DISPOSITION, DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
+import { refuseWhileBagWaits } from '../billing/delivery-locks.js';
 import type { ReadOrderHead, ReadOrderLine } from '../orders/exports.js';
 import { liveChargeLine, liveFoodLeft, refuseChargeAlone } from '../orders/charge-line.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 
-const KEY_STATE = 'SELECT k.state FROM orders o JOIN delivery_keys k ON k.bill_key = o.table_key WHERE o.order_id = ?';
+const KEY_STATE = 'SELECT k.state, k.bag FROM orders o JOIN delivery_keys k ON k.bill_key = o.table_key WHERE o.order_id = ?';
 const FROZEN = new Set(['out', 'delivered']);
 
 /** CH-5: the void freeze of a delivery key. 0 statements for another order type, else 1. */
 export function requireDeliveryNotFrozen(db: Database.Database, order: Pick<ReadOrderHead, 'order_id' | 'order_type'>): void {
   if (order.order_type !== 'delivery') return;
-  const state = db.prepare(KEY_STATE).pluck().get(order.order_id) as string | undefined;
-  if (state !== undefined && FROZEN.has(state)) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: order.order_id, state });
+  const k = db.prepare(KEY_STATE).get(order.order_id) as { state: string; bag: string | null } | undefined;
+  refuseWhileBagWaits(order.order_id, k);
+  if (k !== undefined && FROZEN.has(k.state)) throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: order.order_id, state: k.state });
 }
 
 /**

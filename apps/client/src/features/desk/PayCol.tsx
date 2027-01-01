@@ -762,8 +762,9 @@ export function TakenNote({ text, change }: { text: ReactNode | null; change: nu
   );
 }
 
-/** `blocked` (PC-2): the money is in but something still stops the close — never "Close it" */
-export function PaySettled({ disabled, blocked = false, onClose, footTop, top, whyText }: { disabled: boolean; blocked?: boolean; onClose: () => void; footTop?: ReactNode; top?: ReactNode; whyText?: ReactNode }) {
+/** `blocked` (PC-2): the money is in but something still stops the close — never "Close it".
+ *  `top` also carries the bill's payments (on a reopened bill with Remove: row 9 of 12r §3.7a starts here, QA R-30); `err`: why Remove or Close was refused */
+export function PaySettled({ disabled, blocked = false, onClose, footTop, top, whyText, err = null }: { disabled: boolean; blocked?: boolean; onClose: () => void; footTop?: ReactNode; top?: ReactNode; whyText?: ReactNode; err?: ReactNode }) {
   return (
     <PayShell
       body={
@@ -778,6 +779,7 @@ export function PaySettled({ disabled, blocked = false, onClose, footTop, top, w
             </div>
           )}
           {top}
+          {err !== null && <ErrSlot>{err}</ErrSlot>}
         </>
       }
       foot={

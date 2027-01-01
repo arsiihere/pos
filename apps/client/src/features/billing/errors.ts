@@ -106,7 +106,7 @@ export const BILLING_KIND_KEYS_05_2 = [
 ] as const satisfies readonly MessageKey[];
 
 /** §9 codes whose `details.reason` picks the text (`errors.<code>.<reason>`). */
-// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }; DB-12: + INVOICE_NOT_RETURNABLE
+// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }, ⚠️ 12r v0.10 DP-12b: + number_used, door_payment_low, door_payment_changed, rider_said_cash; DB-12: + INVOICE_NOT_RETURNABLE
 const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED', 'PAYMENT_NOT_VERIFIABLE', 'INVOICE_NOT_RETURNABLE']);
 
 const has = (key: string): key is MessageKey => key in en;
@@ -139,6 +139,10 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 12r QA R-12 (RC-8): a Came back is frozen only while its bag is not answered
+  if (code === 'DELIVERY_BILL_FROZEN' && details['state'] === 'came_back') return 'errors.bag_not_checked';
+  // ⚠️ 12r v0.10 §3.7a: RemovePayment of cash that already went back to its rider
+  if (code === 'DELIVERY_STATE_CHANGED' && details['reason'] === 'cash_given_back') return 'errors.DELIVERY_STATE_CHANGED.cash_given_back';
   // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
   if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
   // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum

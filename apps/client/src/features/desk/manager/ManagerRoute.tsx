@@ -6,6 +6,7 @@ import { billingApi, type BillingTransport } from '../../billing/api';
 import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { ClosingFormsRow, FormsCard } from '../../forms/FormsCard';
+import { t } from '../../../i18n';
 import { dt } from '../i18n';
 import { liveManager } from '../data/manager-live';
 import type { ManagerData, ManagerRequest } from '../data/manager-types';
@@ -15,6 +16,8 @@ import { ManagerHome, type ManagerCan } from './ManagerHome';
 import { MoneyTrail } from './MoneyTrail';
 import { TodaySoFar } from './TodaySoFar';
 import { ToVerify } from './ToVerify';
+import { RidersMap } from '../../staff/orders/delivery/map/RidersMap';
+import { useRiderTripsShown } from '../../staff/orders/delivery/map/use-riders';
 import { dayHeader } from './parts';
 
 // 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
@@ -23,7 +26,7 @@ import { dayHeader } from './parts';
 // 05 v1.0.41; the Money trail from the 04 audit log when the person holds `view-audit-log`), with the context slot
 // "Manager tools · Day {d} · open". The 05a permission gates stay in StaffApp (`gated`); this file only draws.
 
-export type ManagerScreenName = 'home' | 'today' | 'days' | 'trail' | 'verify' | 'day-close';
+export type ManagerScreenName = 'home' | 'today' | 'days' | 'trail' | 'verify' | 'day-close' | 'riders';
 
 export interface ManagerRouteProps {
   screen: ManagerScreenName;
@@ -77,6 +80,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [shell.api, shell.config, shell.permissions, shell.clock],
   );
+  const ridersTile = useRiderTripsShown(p.can?.riders === true); // 12r v0.10 GH-1
   const online = shell.online;
   const offset = shell.clock.utcOffsetMs;
   const toast = useCallback((m: { text: string; tone: 'ok' | 'warn' }) => shell.toasts.show(m), [shell.toasts]);
@@ -96,7 +100,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager', ...(p.screen === 'home' ? {} : { home: '/manager' }) }); // ⚠️ 05 v1.0.86 QA23-11
+    slot.set({ label: p.screen === 'riders' ? t('dl.trips.title') : dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager', ...(p.screen === 'home' ? {} : { home: '/manager' }) }); // ⚠️ 05 v1.0.86 QA23-11
     return () => slot.set(null);
   }, [shell.contextSlot, day, p.dayOpen, closedHere, p.screen]);
 
@@ -131,6 +135,13 @@ export function ManagerRoute(p: ManagerRouteProps) {
       return <MoneyTrail key={dayKey} {...common} />;
     case 'verify':
       return <ToVerify key={dayKey} {...common} />;
+    case 'riders':
+      return (
+        // 12r v0.10 §8.3 (12-Q69): the board's Trips, for a manager on any staff device
+        <div className="osc dl">
+          <RidersMap at="manager" />
+        </div>
+      );
     case 'day-close':
       return (
         <DayClose
@@ -152,7 +163,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           key={dayKey}
           {...common}
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
-          can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
+          can={p.can !== undefined ? { ...p.can, riders: ridersTile } : { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
           {...inventory}
           forms={<FormsCard from="manager" />}

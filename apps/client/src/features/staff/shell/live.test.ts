@@ -104,3 +104,14 @@ describe('[12 §3.11] delivery_board_changed', () => {
     expect(seen).toEqual([{ kind: 'delivery_board_changed', bill_keys: ['delivery:O1'] }]);
   });
 });
+
+// 12r v0.10 §6.10: a rider's position is newer (no content): the map and the Find line read `rider-live` again.
+describe('[12r §6.10] rider_moved', () => {
+  it('is published', () => {
+    const bus = createLiveBus(() => 0);
+    const seen: unknown[] = [];
+    bus.subscribe((m) => seen.push(m));
+    bus.frame({ type: 'rider_moved' });
+    expect(seen).toEqual([{ kind: 'rider_moved' }]);
+  });
+});

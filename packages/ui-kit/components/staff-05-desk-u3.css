@@ -56,6 +56,18 @@
    inside the page, never past its right edge */
 .dk-sub { min-width: 0; }
 .dk-main .dk-sub div.dk-sub__inline { flex-wrap: wrap; row-gap: 6px; padding-block: 8px; min-width: 0; }
+/* 12r QA R-44: one order's number, amount and time wrap as one, never apart; a kitchen line's number stays with its text */
+.dk-x-keep { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.dk-sub__inline .dk-x-keep > .money { margin-inline: 0 !important; }
+.dk-x-together { display: block; min-width: 0; }
+/* 12r QA R-60: a payment to verify is a line of its own */
+.dk-x-verline { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; padding-block: 4px; }
+.dk-x-verline > .mono { overflow-wrap: anywhere; }
+.dk-x-verline > .dk-ver-acts { margin-inline-start: auto; }
+@media (max-width: 700px) {
+  .dk-x-verline > .dk-ver-acts { flex-wrap: wrap; gap: 8px 16px; max-width: 100%; }
+  .dk-x-verline > .dk-ver-acts > .tk-btn { padding-inline: 12px; }
+}
 
 /* ⚠️ 05 v1.0.50 S1 (R3-10): a card method whose typed total matches the POS total turns green */
 .dk-sub.dk-sub--ok > div:first-child { background: var(--ok-tint); }

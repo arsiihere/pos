@@ -748,6 +748,22 @@ export function requireViewReports(directory: StaffDirectory, staffId: string | 
 }
 
 /**
+ * 12r QA R-34 (lead 2026-12-30): THE report of the open day, for the screen (`x-report`) and the paper (`PrintReport`), so
+ * the two never differ again. 11 statements (+ 4 with a delivery block, + 2 with a supplier's line).
+ */
+export function openDayReport(db: Database.Database, config: BranchConfig, day: { business_date: string; opened_at: number; now: number }, warn?: Warn): ReportDocInput {
+  const input = loadReportInput(db, config, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: day.now }); // 1–9
+  // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
+  const desk = deskReport(db, config, { day: day.business_date, opened_at: day.opened_at }); // 10
+  // ⚠️ 05 v1.0.102 DZ-1: RIDERS and DELIVERY OPEN (0 statements without a delivery block, else 4)
+  const delivery = deliveryReport(db, config, { business_date: day.business_date, opened_at: day.opened_at, issued_at: day.now });
+  const built = buildReport(input, warn === undefined ? undefined : { warn });
+  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X's credit notes' delivery charges (statement 1's column; +0), absent when 0
+  const creditCharge = creditDeliveryChargeMinor(input);
+  return { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery, ...suppliersReport(db) }; // ⚠️ 14 v0.3 M-2: + 1, + 2 with a supplier's line
+}
+
+/**
  * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.76 QA17-19: + the kitchen still working (1). ⚠️ 05 v1.0.74 QA16-17: + the held rounds (1). ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
@@ -755,15 +771,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn, reminderFailed?: ReminderFai
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null || ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–9
-  // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
-  const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
-  // ⚠️ 05 v1.0.102 DZ-1: RIDERS and DELIVERY OPEN (0 statements without a delivery block, else 4)
-  const delivery = deliveryReport(ctx.db, ctx.branchConfig, { business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now });
-  const built = buildReport(input, warn === undefined ? undefined : { warn });
-  // ⚠️ 12 v1.6 (QA R3-13, owner D-16): the X's credit notes' delivery charges (statement 1's column; +0), absent when 0
-  const creditCharge = creditDeliveryChargeMinor(input);
-  const report: ReportDocInput = { ...built, ...(creditCharge === 0 ? {} : { credits: { ...built.credits, delivery_charge_minor: creditCharge } }), ...desk, ...delivery, ...suppliersReport(ctx.db) }; // ⚠️ 14 v0.3 M-2: + 1, + 2 with a supplier's line
+  const report = openDayReport(ctx.db, ctx.branchConfig, { business_date: day.business_date, opened_at: day.opened_at, now: ctx.now }, warn); // 1–10
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
@@ -775,7 +783,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn, reminderFailed?: ReminderFai
   const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
   const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
   const inventory_count = openDayCount(ctx.db, ctx.branchConfig, reminderFailed); // 20 ⚠️ 05 v1.0.104 DI-1: 0 with nothing to count
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(delivery.delivery === undefined ? {} : { delivery_open: delivery.delivery.open }), ...(inventory_count === undefined ? {} : { inventory_count }) };
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open, ...(report.delivery === undefined ? {} : { delivery_open: report.delivery.open }), ...(inventory_count === undefined ? {} : { inventory_count }) };
 }
 
 export const XReportQuery = z.object({}).strict();

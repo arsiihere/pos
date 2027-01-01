@@ -8,6 +8,11 @@ export const DeliveryDeliveredPayload = z
     order_id: DeliveryId,
     trip_id: DeliveryId,
     delivered_at: z.number().int(),
+    // ⚠️ 12r v0.9 §6.1 (additive, optional): who marked it (absent on old events and on SettleRider's own = the desk),
+    // what the rider said about the money (RC-7), a wrong Came back corrected on the same trip (RC-9)
+    by: z.enum(['rider', 'desk']).optional(),
+    rider_said: z.enum(['cash', 'already_paid']).optional(),
+    after_came_back: z.literal(true).optional(),
   })
   .strict();
 export type DeliveryDeliveredPayload = z.infer<typeof DeliveryDeliveredPayload>;

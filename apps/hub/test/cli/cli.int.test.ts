@@ -28,7 +28,7 @@ describe('[10 §3.1a A3e] src/cli.ts dispatcher', () => {
     const r = tsx('src/cli.ts', 'nope');
     expect(r.status).toBe(2);
     expect(r.stderr).toContain(
-      'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id>]',
+      'usage: hub [run | issue-admin-bootstrap | app-release | restore | restore-worker | db-version | verify-backup | newer-data <file> | booted <dir> <restore_id> | map install <file>]',
     );
   });
 

@@ -139,6 +139,14 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   rider_marked_out: { group: 'orders_tables', tone: 'info', icon: 'user' },
   blacklist_requested: { group: 'orders_tables', tone: 'warn', icon: 'shield' },
   blacklist_request_answered: { group: 'orders_tables', tone: 'info', icon: 'shield' },
+  // 12r v0.9 row U-1
+  delivery_bag_checked: { group: 'orders_tables', tone: 'info', icon: 'box' },
+  delivery_came_back_corrected: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
+  door_payment_recorded: { group: 'bills_payments', tone: 'info', icon: 'list' },
+  door_payment_returned: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  door_payment_resolved: { group: 'bills_payments', tone: 'info', icon: 'check' },
+  door_payment_charged_to_rider: { group: 'bills_payments', tone: 'warn', icon: 'user' },
+  door_payment_charge_lifted: { group: 'bills_payments', tone: 'ok', icon: 'undo' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   // ⚠️ 05 v1.0.101 FB-6
@@ -175,9 +183,14 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   card_settlement_recorded: { group: 'shifts_cash', tone: 'info', icon: 'list' },
 };
 
+/** ⚠️ 12r v0.12 SW-3: only the rider app writes them: with it off the filter does not offer them; rows that exist are shown */
+const RIDER_APP_ACTIONS: ReadonlySet<AuditAction> = new Set([
+  'delivery_bag_checked', 'delivery_came_back_corrected', 'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
+]);
+
 /** The actions of a group, in AUDIT_ACTIONS order except the two drawn groups (frame order). */
-export function groupActions(g: AuditGroup): AuditAction[] {
-  return (Object.keys(ACTION_META) as AuditAction[]).filter((a) => ACTION_META[a].group === g);
+export function groupActions(g: AuditGroup, riderApp = true): AuditAction[] {
+  return (Object.keys(ACTION_META) as AuditAction[]).filter((a) => ACTION_META[a].group === g && (riderApp || !RIDER_APP_ACTIONS.has(a)));
 }
 
 /** The "Voids" preset (frame AuditEmpty: 4 actions). */
@@ -196,11 +209,22 @@ export function actionText(action: string): string {
  * to the safe is "Cash to safe" (never "Petty cash"), a return's cash out (`payment_added` with a `return_id`) is
  * "Given back"; every other row its action's words.
  */
-export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Record<string, unknown>): string {
+export function entryActionText(e: Pick<AuditEntryView, 'action' | 'carried_by'>, detail: Record<string, unknown>): string {
+  if (e.carried_by != null) return carriedText(e.carried_by);
   if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 02q QA P1-33: and any other money out of a bill (05 D-14, §3.5 (7)): it is no payment added
   if (e.action === 'payment_added' && (typeof detail['return_id'] === 'string' || detail['direction'] === 'out')) return t('audit.action.given_back');
   return actionText(e.action);
+}
+
+/** ⚠️ 12r v0.12 DP-12 (QA R-35): THE words of who carries a payment that never came: the activity log, its CSV and the Money trail */
+export function carriedText(c: NonNullable<AuditEntryView['carried_by']>): string {
+  return c.charge === 'restaurant' ? t('audit.not_received.restaurant') : fill(t('audit.not_received.by'), { name: c.name ?? '—' });
+}
+
+/** ⚠️ 12r v0.12 DP-12 (QA R-35): "Rs 500 owed back to him" on a charge taken off after he had repaid some; else null */
+export function owedBackText(e: Pick<AuditEntryView, 'owed_back_minor'>): string | null {
+  return (e.owed_back_minor ?? 0) > 0 ? fill(t('audit.charge_lifted.owed_back'), { amount: amountText(e.owed_back_minor!) }) : null;
 }
 
 /**
@@ -213,7 +237,8 @@ export function differenceText(d: NonNullable<AuditEntryView['difference']>): st
 }
 
 /** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
-export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference'>): string | null {
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor'>): string | null {
+  if (e.owed_back_minor != null) return owedBackText(e);
   // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
   if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
   const words = reasonText(e.action, e.reason);
@@ -264,6 +289,9 @@ const OUTCOME: Record<string, { tone: AuditTone; icon: AuditIconName }> = {
   resumed: { tone: 'ok', icon: 'clock' },
   available: { tone: 'ok', icon: 'check' },
   unavailable: { tone: 'danger', icon: 'x' },
+  // 12r v0.9 RC-8 (delivery_bag_checked)
+  here: { tone: 'ok', icon: 'box' },
+  missing: { tone: 'danger', icon: 'x' },
   full: { tone: 'mute', icon: 'undo' },
   corrections: { tone: 'mute', icon: 'undo' },
 };
@@ -312,6 +340,9 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   invoice_credited: 'billing.report.credit_reason.',
   bill_items_returned: 'billing.return_reason.',
   item_returned: 'billing.return_reason.',
+  customer_archived: 'cust.why.', // 12r v0.10 §6.8
+  delivery_came_back: 'dd.reason.', // ⚠️ 04 v1.0.18 (row U-2)
+  rider_short_written_off: 'dc.wo.',
 };
 const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
 
@@ -389,6 +420,15 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
 }
 
 const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received']); // ⚠️ 05 v1.0.50 S1: − stray_card_charge
+
+/** ⚠️ 04 v1.0.18 (row U-2): a row of a delivery or of a rider: the CSV names its order and its rider as the screen does */
+export const isDeliveryRow = (action: string): boolean => /^(delivery_|door_payment_|rider_)/.test(action);
+
+/** ⚠️ 04 v1.0.19 (row U-3, 12r QA R-14): when it was tapped, if that is a minute or more before it arrived here; else null */
+export function tappedAt(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): number | null {
+  const at = detail['happened_at'];
+  return typeof at === 'number' && e.recorded_at - at >= 60_000 ? at : null;
+}
 
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {

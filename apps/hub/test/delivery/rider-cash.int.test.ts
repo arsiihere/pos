@@ -127,7 +127,7 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     });
 
     const { body, statements } = q();
-    expect(statements).toBe(5);
+    expect(statements).toBe(6); // 12r v0.10 §6.7: + 1, the door payments and the free extra
     expect(body.meta.truncated).toBe(false);
     const r = body.data.riders.find((x) => x.staff_id === 'S_D_RIDER')!;
     expect(r.name).toBe('Bilal');
@@ -143,7 +143,7 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     expect(r.should_bring_minor).toBe(da.cash_due_minor + db_.cash_due_minor + 50_000);
     expect(r.out_now).toBe(1);
     expect(r.short_today_minor).toBe(2_000);
-    expect(r.receivables).toEqual([{ receivable_id: 'RC1', open_minor: 3_000, business_date: date }]);
+    expect(r.receivables).toEqual([{ receivable_id: 'RC1', kind: 'short', open_minor: 3_000, business_date: date }]);
     expect(JSON.stringify(body)).not.toMatch(/House 5|0300/);
     expect(q('S_NOBODY').body.data.riders).toEqual([]);
   });
@@ -180,11 +180,11 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     book('S_MIX', settle('S_MIX', 2_000), 2_000);
 
     const { body, statements } = q();
-    expect(statements).toBe(3); // keys, floats, money: no key, so no keyCashDue / closeBlockers; the field adds none
+    expect(statements).toBe(4); // 12r v0.10 §6.7: + 1, what is owed on door payments // keys, floats, money: no key, so no keyCashDue / closeBlockers; the field adds none
     const of = (id: string) => body.data.riders.find((x) => x.staff_id === id)!;
     expect(of('S_LOSS')).toMatchObject({ short_today_minor: 1_000, short_today_outcome: 'loss' });
     expect(of('S_OWED')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'owed' });
-    expect(of('S_OWED').receivables).toEqual([{ receivable_id: 'RCV_STO2', open_minor: 12_000, business_date: date }]);
+    expect(of('S_OWED').receivables).toEqual([{ receivable_id: 'RCV_STO2', kind: 'short', open_minor: 12_000, business_date: date }]);
     expect(of('S_PART')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'owed' });
     expect(of('S_WOFF')).toMatchObject({ short_today_minor: 12_000, short_today_outcome: 'written_off' });
     expect(of('S_WOFF').receivables).toEqual([]);
@@ -229,12 +229,12 @@ describe('[12 v1.4 Q2, S-3; test 35] rider-cash', () => {
     // day 3 (the open one, same date), nothing counted yet
     closeAndStartAgain();
     const before = q('S_D_RIDER');
-    expect(before.statements).toBe(3);
+    expect(before.statements).toBe(4); // 12r v0.10 §6.7: + 1
     // nothing short this day → short today 0 (the sheet shows no "Short today" line); he is listed by the earlier owed short
     const asad = before.body.data.riders.find((x) => x.staff_id === 'S_D_RIDER')!;
     expect(asad.short_today_minor).toBe(0);
     expect(asad).not.toHaveProperty('short_today_outcome');
-    expect(asad.receivables).toEqual([{ receivable_id: 'RCV_STD2', open_minor: 41_000, business_date: date }]);
+    expect(asad.receivables).toEqual([{ receivable_id: 'RCV_STD2', kind: 'short', open_minor: 41_000, business_date: date }]);
 
     // a short this day is short today, alone, with its own outcome
     settle(6_500);

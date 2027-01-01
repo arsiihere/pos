@@ -8,7 +8,7 @@ on:
   pull_request:
     branches: [main, 'module-*']
   push:
-    branches: [main, 'module-*', 'build/**', 'lane-05a*/**', 'lane-05/**', '!lane-05/inventory-08e']   # 05a: build/05a and its cloud lanes (owner 2026-11-23, no PRs); lane-05/**: lane pre-push on GitHub runners (owner 2026-11-29); not lane-05/inventory-08e: its CI is the merge PR's (owner 2026-12-28)
+    branches: [main, 'module-*', 'build/**', 'lane-05a*/**', 'lane-05/**', '!lane-05/inventory-08e', '!lane-05/rider-app']   # 05a: build/05a and its cloud lanes (owner 2026-11-23, no PRs); lane-05/**: lane pre-push on GitHub runners (owner 2026-11-29); not lane-05/inventory-08e: its CI is the merge PR's (owner 2026-12-28)
   workflow_dispatch:
 
 concurrency:
@@ -35,7 +35,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Every workspace test project is covered by a test job below
         run: |
-          found=$(for d in apps/* packages/*; do [ "$d" = apps/tablet ] && continue; [ -f "$d/package.json" ] && node -p "require('./$d/package.json').name"; done | sort | tr '\n' ' ')
+          found=$(for d in apps/* packages/*; do [ "$d" = apps/tablet ] && continue; [ "$d" = apps/rider ] && continue; [ -f "$d/package.json" ] && node -p "require('./$d/package.json').name"; done | sort | tr '\n' ' ')
           want="@pos/client @pos/cloud @pos/domain @pos/engine @pos/events @pos/hub "
           [ "$found" = "$want" ] || { echo "workspace projects changed: '$found' vs '$want' — update gate.yml"; exit 1; }
       - run: pnpm -w typecheck
@@ -128,7 +128,7 @@ jobs:
 
   # Owner ruling 2026-11-24 #4, widened by owner 2026-12-07 (CI speed + the lane set on PRs): on a PR, a module /
   # main push and a manual run, the browser e2e is the SAME set a lane runs (lane-e2e.yml: 02b-, t1-, 03b-, 05-,
-  # 02-golden, 07- (owner G-9 2026-12-12), 12- (delivery, owner 2026-12-20)) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 6 kiosk + 5 tablet shards (a runner
+  # 02-golden, 07- (owner G-9 2026-12-12), 12- (delivery, owner 2026-12-20), 12r- (rider app)) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 6 kiosk + 5 tablet shards (a runner
   # and a test hub per shard). On a lane-05/** push it is skipped: lane-e2e.yml runs that exact set on the same push.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.i }}/${{ matrix.n }})

@@ -12,6 +12,9 @@ export const PAYMENT_REMOVE_REASONS_V3 = [...PAYMENT_REMOVE_REASONS_V2, 'own_pay
 export const PaymentRemovedPayloadV3 = PaymentRemovedPayload.extend({
   reason_code: z.enum(PAYMENT_REMOVE_REASONS_V3),
   not_received_reason: z.enum(NOT_RECEIVED_REASONS).optional(),
+  // ⚠️ Changed by 12r v0.10 (§5, R29 additive): the open business day, set when the payment carries an open Rider charge
+  // (DP-12b): the fold lifts it, and its move is a line of that day
+  business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 })
   .strict()
   .refine((p) => (p.reason_code === 'payment_not_received') === (p.not_received_reason !== undefined), {

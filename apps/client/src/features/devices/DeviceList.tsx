@@ -14,7 +14,7 @@ import { EditForm } from './EditForm';
 // (`main.body` › `section.lcard`, the card's body scrolls), `.btn`, `.ico`, `.msg`, `.st`; no kit `pos-*` class (the
 // staff entry does not load the kit: unstyled buttons, unsized icons, a page that did not scroll).
 
-export const GROUPS = ['waiting', 'kitchen', 'personal', 'counter', 'floor', 'pass', 'back_office'] as const;
+export const GROUPS = ['waiting', 'kitchen', 'personal', 'riders', 'counter', 'floor', 'pass', 'back_office'] as const;
 export type GroupKey = (typeof GROUPS)[number];
 
 const BY_FIRST_SCREEN: Record<ScreenKey, Exclude<GroupKey, 'waiting'>> = {
@@ -30,17 +30,18 @@ const BY_FIRST_SCREEN: Record<ScreenKey, Exclude<GroupKey, 'waiting'>> = {
 };
 
 /**
- * §6.8 m-15, first match wins: Kitchen (kds), Personal (listed, one person), then by the first screen. A staff device
+ * §6.8 m-15, first match wins: Kitchen (kds), Rider phones (12r v0.9 A-1, one person or several), Personal (listed, one person), then by the first screen. A staff device
  * with no screens (no profile, a bug) has no first screen and is listed under Back office, where it is looked at.
  */
 export function groupOf(d: DeviceRow): Exclude<GroupKey, 'waiting'> {
   if (d.device_type === 'kds') return 'kitchen';
+  if (d.device_type === 'rider') return 'riders';
   if (d.access === 'listed' && d.people.length === 1) return 'personal';
   const first = d.screens[0];
   return first === undefined ? 'back_office' : BY_FIRST_SCREEN[first];
 }
 
-const HARDWARE_ICON: Record<DeviceType, IconName> = { tablet: 'tablet', cashier_kiosk: 'cash', kds: 'flame', phone: 'phone' };
+const HARDWARE_ICON: Record<DeviceType, IconName> = { tablet: 'tablet', cashier_kiosk: 'cash', kds: 'flame', phone: 'phone', rider: 'phone' };
 
 /** Hardware is an icon only, never a heading (§6.8); the label is for screen readers. */
 export function HardwareIcon({ hardware }: { hardware: DeviceType | null }) {
@@ -63,7 +64,7 @@ function DeviceItem({ d, onEdit }: { d: DeviceRow; onEdit: (d: DeviceRow) => voi
       <div className="dv__main">
         <strong>{d.device_name}</strong>
         <small>
-          {d.device_type === 'kds' ? '' : `${who} · ${d.screens.map(screenText).join(', ')}`}
+          {d.device_type === 'kds' ? '' : d.device_type === 'rider' ? who : `${who} · ${d.screens.map(screenText).join(', ')}`}
         </small>
       </div>
       {d.needs_review && <span className="st c-warn">{t('devices.needs_review')}</span>}

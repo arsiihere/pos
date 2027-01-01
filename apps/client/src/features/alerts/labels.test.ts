@@ -317,6 +317,11 @@ describe('[02a §8, 02b §3.9] 02 kinds (23b)', () => {
   });
 
   it('[02a §8 Table sheet] TABLE_HANDOVER_STALE → "Bill paid, waiting for cleaning"', () => {
+    // ⚠️ 12r QA R-31 (§3.7a): the approval of "Remove payment" after its cash went back: the reason, as the cashier reads it
+    expect(answerErrorText('DELIVERY_STATE_CHANGED', { reason: 'cash_given_back' })).toContain('already given back to the rider');
+    // QA R-55
+    expect(answerErrorText('DELIVERY_BILL_FROZEN', { state: 'came_back' })).toBe('Say first if the bag is here.');
+    expect(answerErrorText('DELIVERY_STATE_CHANGED', {})).not.toContain('given back');
     expect(answerErrorText('TABLE_HANDOVER_STALE', {})).toContain('Bill paid, waiting for cleaning');
   });
 
@@ -503,6 +508,8 @@ describe('[05 v1.0.61 QA8-1 R8-1] an answer the hub could not apply says so — 
 describe('[05 v1.0.61 QA8-NIT] a drop the drawer cannot give, told to the approver', () => {
   it('"More than this drawer can drop." — never "ask a manager" (the approver is the manager)', () => {
     expect(answerErrorText('DROP_OVER_DRAWER', {})).toBe('More than this drawer can drop.');
+    // 12r QA R-40: cash back for a door payment is no drop
+    expect(answerErrorText('DROP_OVER_DRAWER', {}, { kind: 'door_payment_return' })).toBe('That is more than the cash in this drawer.');
   });
 });
 

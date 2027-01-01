@@ -8,6 +8,7 @@ export {
   MIN_EFFECTIVE_FROM,
   newOrderCashDue,
   ruleInForce,
+  withModesOn,
   type BuiltInBillingDefaults,
   type HubBilling,
 } from '@pos/events';

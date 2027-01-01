@@ -111,13 +111,13 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path === '/suppliers') return 'suppliers'; // ⚠️ 14 v0.3 §8
   if (path === '/delivery') return 'delivery'; // ⚠️ 12 §11 task 11
   // ⚠️ 05 v1.0.86 QA23-11: every Manager tools page (Money trail, Closed days, To verify too) is the Manager tools tab
-  if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
+  if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices', '/rider-trips'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }
 
 /** 02b v1.0.37 SH-3: the desk lane's routes that fill the context slot besides the Takeaway and Cash desk tabs — My
  *  shift ("My shift · Shift since …") and Manager tools ("Manager tools · Day … · open") (build-shots A-17). */
-const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail', '/to-verify', '/day-close'];
+const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail', '/to-verify', '/day-close', '/rider-trips'];
 
 /** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
 export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>

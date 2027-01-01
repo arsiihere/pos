@@ -1,8 +1,9 @@
 import { hubTimeText } from '../../app/hub-clock';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import type { AuditApi, AuditEntryView, AuditQuery } from './api';
 import { isoDay, DAY_MS, type DayRange } from './days';
-import { actorName, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, shortId } from './labels';
+import { actorName, billText, detailOf, entryActionText, entryReasonText, methodOf, isDeliveryRow, outcomeOf, shortId, tappedAt } from './labels';
 
 // 04 v1.0.4 §8 Export CSV (V17; 04-D09): the browser pages the same §6.5 audit-log query (same filters, the range is ≤ 31 days
 // by construction) by meta.next_cursor at the largest page (limit 200) and builds the file itself; no other endpoint.
@@ -25,7 +26,8 @@ function rupees(minor: number | null): string | null {
   return minor === null ? null : (minor / 100).toFixed(2);
 }
 
-export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): string {
+/** `riderApp` false (⚠️ 12r v0.12 SW-3): the columns of a delivery's row as before the rider app */
+export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number, riderApp = true): string {
   const head = [
     t('audit.f.date'),
     t('audit.col.time'),
@@ -43,7 +45,8 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
   const lines = [head.map(field).join(SEP)];
   for (const e of entries) {
     const d = detailOf(e);
-    const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : null;
+    const item = typeof d['item'] === 'string' ? d['item'] : typeof d['device_name'] === 'string' ? d['device_name'] : riderApp && isDeliveryRow(e.action) ? (e.advance_staff_name ?? null) : null;
+    const tapped = riderApp ? tappedAt(e, d) : null;
     const units = typeof d['units'] === 'number' ? d['units'] : null;
     const method = methodOf(e, d);
     const who = actorName(e) ?? (e.actor_staff_id === null ? null : shortId(e.actor_staff_id));
@@ -51,10 +54,10 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
     lines.push(
       [
         isoDay(e.recorded_at, utcOffsetMs),
-        hubTimeText(e.recorded_at, utcOffsetMs),
+        tapped === null ? hubTimeText(e.recorded_at, utcOffsetMs) : `${hubTimeText(e.recorded_at, utcOffsetMs)}, ${fill(t('audit.tapped'), { t: hubTimeText(tapped, utcOffsetMs) })}`,
         who,
         entryActionText(e, d),
-        e.table_name ?? e.table_code,
+        e.table_name ?? e.table_code ?? (riderApp && isDeliveryRow(e.action) ? billText(e.bill_identifier ?? null) : null),
         item,
         units,
         entryReasonText(e),

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import type { HubResult } from '../../../api/hub-admin';
-import { t } from '../../../i18n';
 import type { BillingTransport } from '../../billing/api';
 import type { ToVerifyRow } from '../../billing/contracts';
 import { phoneVerifyApi } from '../data/devices-live';
@@ -88,7 +87,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-4] phoneVerifyApi over a scripted tra
     expect(m.container.querySelector('.ph-top2 small')!.textContent).toBe('3 to verify · Rs 8,420');
   });
 
-  it('Matched sends VerifyPayment { verified } and reloads; the hub’s own_payment refusal is the permission toast', async () => {
+  it('Matched sends VerifyPayment { verified } and reloads; the hub’s own_payment refusal says that someone else must check it', async () => {
     const toasts: string[] = [];
     const { transport, log } = scripted({
       pages: { '': { payments: [row('P-1', 'T7', 599_600, at(14, 6))], next_cursor: null } },
@@ -99,7 +98,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-4] phoneVerifyApi over a scripted tra
     m.click(m.container.querySelector('.ph-acts .tk-btn--ok'));
     await flush(8);
     expect(log).toEqual(['GET /queries/to-verify?limit=50&state=unverified', 'VerifyPayment {"payment_id":"P-1","outcome":"verified"}', 'GET /queries/to-verify?limit=50&state=unverified']);
-    expect(toasts).toEqual([t('errors.PERMISSION_DENIED')]);
+    expect(toasts).toEqual(['Someone else must check your own payment']); // 12r v0.12 DP-12, second round (QA R-33)
   });
 
   it('a failed page: the error line with Try again; no cards', async () => {

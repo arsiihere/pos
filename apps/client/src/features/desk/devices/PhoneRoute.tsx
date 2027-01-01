@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AnswerSender, HubLink } from '../../alerts/answer';
+import { againIn } from '../../alerts/request-facts';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import type { BillingTransport } from '../../billing/api';
 import { useShell } from '../../staff/shell/hooks';
@@ -34,9 +35,20 @@ export function PhoneRoute(p: PhoneRouteProps) {
     // ⚠️ 05 v1.0.56 L3 (R5-45): every other manager card gets the cashier's reason and note too
     const transport = shell.api as unknown as BillingTransport;
     // ⚠️ 05 v1.0.65 QA10-3 / QA10-4: one read, the facts the desk and the inbox show (alerts/request-facts)
-    void withRequestFacts(transport, rowCards).then((r) => live && setRequests(r));
+    // 12r QA R-88: a read that got no answer is asked again while the page is open
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (n: number): void => {
+      let missed = false;
+      void withRequestFacts(transport, rowCards, () => (missed = true)).then((r) => {
+        if (!live) return;
+        setRequests(r);
+        if (missed) timer = setTimeout(() => read(n + 1), againIn(n));
+      });
+    };
+    read(0);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [rowCards, shell.api]);
   const toast = useCallback((m: { text: string; tone: 'ok' | 'warn' }) => shell.toasts.show(m), [shell.toasts]);

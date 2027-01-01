@@ -1176,13 +1176,13 @@ function adminWarnings() {
   return parts;
 }
 // --- 00-S16 devices ---
-const GROUPS = [['cashier_kiosk', 'devices.group_cashier'], ['kds', 'devices.group_kitchen'], ['tablet', 'devices.group_tablet'], ['phone', 'devices.group_phone']];
-const TYPE_ICON = { cashier_kiosk: 'screen', kds: 'flame', tablet: 'tablet', phone: 'phone' };
+const GROUPS = [['cashier_kiosk', 'devices.group_cashier'], ['kds', 'devices.group_kitchen'], ['tablet', 'devices.group_tablet'], ['phone', 'devices.group_phone'], ['rider', 'devices.group_rider']];
+const TYPE_ICON = { cashier_kiosk: 'screen', kds: 'flame', tablet: 'tablet', phone: 'phone', rider: 'phone' };
 const DEVICE_HEADS = ['devices.col_name', 'devices.col_seen', 'devices.col_session', ''];
 // ⚠️ Changed by 05a v1.0.14 (HA-11, QA28 #17): one function, deviceKindLine; a phone names its listed people (was the
 // removed owner_name: "Phone · — only").
 function deviceType(d) {
-  const words = { phone: T['devices.type_phone_word'], tablet: T['devices.type_tablet'], cashier: T['devices.type_cashier'], kds: T['devices.type_kds'], only: T['devices.type_only'], everyone: T['devices.type_everyone'] };
+  const words = { phone: T['devices.type_phone_word'], rider: T['devices.type_rider_word'], tablet: T['devices.type_tablet'], cashier: T['devices.type_cashier'], kds: T['devices.type_kds'], only: T['devices.type_only'], everyone: T['devices.type_everyone'] };
   return deviceKindLine(Object.assign({}, d, { station_name: d.device_type === 'kds' ? stationName(d.station_id) : null }), words);
 }
 // In use (n) · Removed (n): the filter that replaced the Show removed switch; Removed refetches with include_revoked.
@@ -1306,7 +1306,7 @@ function deviceRow(d, manage) {
   // §6.8: who can sign in and the screens, from the profile (a kitchen screen has none).
   const profileText = d.device_type === 'kds' || !d.access ? null
     : (d.access === 'listed' ? t('devices.access_listed', { names: (d.people || []).map((p) => p.display_name).join(', ') }) : t('devices.access_everyone'))
-      + ' · ' + (d.screens || []).map((key) => t(SCREEN_KEY[key])).join(', ');
+      + (d.device_type === 'rider' ? '' : ' · ' + (d.screens || []).map((key) => t(SCREEN_KEY[key])).join(', '));
   if (d.needs_review && !removed) tags.push(chip('warn', 'alert', t('devices.needs_review')));
   // ⋯ holds the rare facts (paired, how) and Remove; read-only admins get no menu (frame DevicesReadOnly).
   const more = removed || !can('manage-devices') ? null : moreMenu(li, {
@@ -1314,7 +1314,7 @@ function deviceRow(d, manage) {
     label: t('devices.more', { name: d.device_name }),
     title: d.device_name,
     info: { title: t('devices.menu_paired', { date: day(d.paired_at), name: d.paired_by_name || '—' }), detail: profileText },
-    items: [{ name: 'remove_' + d.device_id, label: t('devices.menu_remove', { name: d.device_name }), icon: 'x', danger: true, disabled: !manage, onSelect: () => removeDialog(d) }],
+    items: [{ name: 'remove_' + d.device_id, label: t('devices.menu_remove', { name: d.device_name }), icon: 'x', danger: true, disabled: !manage, onSelect: () => openRemove(d) }],
   });
   if (phone()) {
     const lines = [deviceType(d)];
@@ -1358,6 +1358,9 @@ function editView() {
     state.editing = { device_id: d.device_id, version: d.profile_version || 0, name: d.device_name, access: d.access || 'everyone', staffIds: (d.people || []).map((p) => p.staff_id), screens: (d.screens || []).slice(), pointId: d.point_id || null, commandId: newCommandId() };
   }
   const e = state.editing;
+  // 05a v1.0.20 §6.8: a rider phone's picker shows who may ride, and who is on it already
+  const pickable = d.device_type === 'rider' ? staff.filter((p) => p.may_ride || (d.people || []).some((q) => q.staff_id === p.staff_id)) : staff;
+  const rider = d.device_type === 'rider'; // 12r v0.9 RP-2: a rider phone has a name and people only
   const parts = [];
   const form = node('form', 'pos-card pos-stack');
   form.name = 'edit_form';
@@ -1400,10 +1403,10 @@ function editView() {
     opt.addEventListener('click', () => { e.access = value; if (value === 'everyone') { e.staffIds = []; e.screens = e.screens.filter((key) => !LISTED_ONLY.includes(key)); } paint(); });
     seg.appendChild(opt);
   }
-  form.appendChild(field('approve.access_label', seg));
-  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', staff.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
+  if (!rider) form.appendChild(field('approve.access_label', seg));
+  if (e.access === 'listed') form.appendChild(field('approve.people_label', tiles('edit_people', pickable.map((p) => [p.staff_id, p.display_name]), (id) => e.staffIds.includes(id), (id) => { e.staffIds = toggle(e.staffIds, id); })));
   const offered = (ctx.offered[d.device_type] || []).filter((key) => e.access === 'listed' || !LISTED_ONLY.includes(key)); // 14 v0.3 P-43
-  form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
+  if (!rider) form.appendChild(field('approve.screens_label', tiles('edit_screens', offered.map((key) => [key, t(SCREEN_KEY[key])]), (key) => e.screens.includes(key), (key) => { e.screens = toggle(e.screens, key); if (!e.screens.includes('pass')) e.pointId = null; })));
   if (e.screens.includes('inventory')) {
     const note = node('div', 'pos-banner pos-banner--info'); // the line alone, no icon (picture 10)
     note.appendChild(node('p', '', t('approve.inventory_note')));
@@ -1415,10 +1418,11 @@ function editView() {
   status.name = 'edit_status';
   form.appendChild(status);
   const save = button(t('edit.save'), 'pos-btn--primary pos-btn--lg', 'check', async () => {
-    if (e.access === 'listed' && e.staffIds.length === 0) return status.replaceChildren(banner('danger', t('edit.need_people')));
-    if (e.screens.length === 0) return status.replaceChildren(banner('danger', t('edit.need_screen')));
+    if (e.access === 'listed' && e.staffIds.length === 0) return status.replaceChildren(banner('danger', t(rider ? 'approve.err_people' : 'edit.need_people')));
+    if (!rider && e.screens.length === 0) return status.replaceChildren(banner('danger', t('edit.need_screen')));
     if (e.screens.includes('pass') && !e.pointId) return status.replaceChildren(banner('danger', t('edit.need_point')));
-    const payload = { device_id: e.device_id, expected_version: e.version, device_name: e.name.trim().slice(0, 40) || d.device_name, access: e.access, screens: e.screens };
+    const payload = { device_id: e.device_id, expected_version: e.version, device_name: e.name.trim().slice(0, 40) || d.device_name, access: e.access };
+    if (!rider) payload.screens = e.screens;
     if (e.access === 'listed') payload.staff_ids = e.staffIds;
     if (e.screens.includes('pass') && e.pointId) payload.point_id = e.pointId;
     save.disabled = true;
@@ -1450,6 +1454,12 @@ function editView() {
   parts.push(form);
   frame('devices', 'edit.title', [], parts);
 }
+// ⚠️ 12r §3.9 (QA R-15): the orders on the road as they are now, not as when this list was opened
+async function openRemove(d) {
+  if (d.device_type === 'rider') await load(['devices']);
+  const now = d.device_type === 'rider' && state.data.devices ? state.data.devices.devices.find((x) => x.device_id === d.device_id) : null;
+  removeDialog(now || d);
+}
 function removeDialog(d) {
   const reason = node('input', 'pos-input');
   reason.name = 'remove_reason';
@@ -1474,6 +1484,8 @@ function removeDialog(d) {
     const cut = text.indexOf('. ');
     parts.push(cut === -1 ? banner('warn', text, '', '', 'alert') : banner('warn', text.slice(0, cut + 1), text.slice(cut + 2), '', 'alert'));
   }
+  // ⚠️ 12r §3.9 (QA R-15): it warns, it does not stop (a stolen phone must go at once)
+  for (const who of d.out || []) parts.push(banner('warn', t(who.orders.length === 1 ? 'devices.remove_out_one' : 'devices.remove_out', { orders: who.orders.join(', '), name: who.name }), '', '', 'alert'));
   parts.push(field);
   const id = newCommandId();
   const run = async () => {

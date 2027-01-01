@@ -73,10 +73,11 @@ export function isDineOnlyTablet(device_id: string): boolean {
 
 /**
  * M-8, ⚠️ Changed by 05a v1.0.14 (HA-5): the unrevoked staff devices with a profile: every one can open hub admin
- * (HA-1: admin opens on any paired staff device by role; `board` is not built). Memory, 0 statements.
+ * (HA-1: admin opens on any paired staff device by role; `board` is not built). 12r v0.9 RP-4: never a rider phone.
+ * Memory, 0 statements.
  */
 export function adminDeviceCount(): number {
-  return profiles.size;
+  return [...profiles.keys()].filter((id) => deviceTypes.get(id) !== 'rider').length;
 }
 
 /** `writer.addAfterCommit` hook: rebuild the map when the commit holds one of the three events. */

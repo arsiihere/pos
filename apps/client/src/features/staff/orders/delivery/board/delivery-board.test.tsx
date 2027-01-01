@@ -54,7 +54,7 @@ const BOARD: DeliveryBoardData = {
   paused_areas: [{ area_id: 'A4', until_ms: NOW + 60 * MIN }],
 };
 
-const SNAPSHOT = { delivery: { areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN, is_active: true }, { area_id: 'A4', name: 'Old Town', travel_ms: 20 * MIN, is_active: true }] } };
+const SNAPSHOT = { delivery: { rider_app_enabled: true, areas: [{ area_id: 'A1', name: 'Garden Block', travel_ms: 15 * MIN, is_active: true }, { area_id: 'A4', name: 'Old Town', travel_ms: 20 * MIN, is_active: true }] } };
 
 let m: Mounted | null = null;
 afterEach(() => {
@@ -69,6 +69,8 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: unknown }> = [];
   const toasts: Array<{ text: string; sub?: string; tone?: string; action?: { label: string; run(): void } }> = [];
+  const left: unknown[] = [];
+  const waits: string[] = [];
   const rush = createRushSlot();
   const slots: unknown[] = [];
   const shell = {
@@ -87,14 +89,14 @@ function harness(o: { board?: () => unknown; dispatch?: (p: unknown) => unknown;
     },
     config: { subscribe: () => () => {}, snapshot: () => SNAPSHOT },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
-    toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {} },
+    toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {}, waitsFor: () => waits, left: (...x: unknown[]) => void left.push(x) },
     rush,
     contextSlot: { set: (v: unknown) => slots.push(v), get: () => null, subscribe: () => () => {} },
     phone: o.phone ?? false,
     portrait: o.portrait ?? false,
     permissions: { allowed: o.may ?? (() => true) },
   } as unknown as Shell;
-  return { shell, live, queries, commands, toasts, rush, slots };
+  return { shell, live, queries, commands, toasts, left, waits, rush, slots };
 }
 
 async function render(h: ReturnType<typeof harness>, props: Parameters<typeof DeliveryBoard>[0] = {}) {
@@ -171,8 +173,9 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     m!.click(m!.button('Send Asad', sheet));
     expect(document.querySelector('.dl-load')).toBeNull();
     expect(h.toasts.at(-1)).toMatchObject({ text: 'Asad goes with D11 D16 D18', sub: 'Slips print in 5 s' });
-    // the bags leave Ready at once; nothing is sent before the Undo time
-    expect(q('[data-order="D16"]')).toBeNull();
+    // ⚠️ Changed by 12r QA R-52 (lead 2026-12-30): the bags stay, on their way, until the hub said yes; nothing is sent before the Undo time
+    const going = q('[data-order="D16"]') as HTMLButtonElement;
+    expect([going.className.includes('dl-bag--going'), going.disabled]).toEqual([true, true]);
     expect(h.commands).toEqual([]);
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
@@ -195,9 +198,76 @@ describe('[12 §8 Board, G-B17, G-B18, G-B16, #2] pick, load check, send with un
     m!.click(q('[data-order="D16"]'));
     m!.click(m!.button('Send 1 bag with Asad'));
     m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    expect(q('[data-order="D16"]')!.className).toContain('dl-bag--going');
     await act(async () => void vi.advanceTimersByTime(UNDO_MS));
     await flush();
-    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet' });
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: not ready yet', stay: true });
+    // 12r QA R-52: it never left its place, and it can be picked again
+    expect(q('[data-order="D16"]')!.className).not.toContain('dl-bag--going');
+    m!.click(q('[data-order="D16"]'));
+    expect(q('.dl-sum')!.textContent).toContain('1 picked');
+  });
+
+  it.each([
+    [{ kind: 'network' }, 'Not sent — the hub did not answer. A delivery is never sent later: send it again when the hub is back.'],
+    [{ kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Sana' } }, "This drawer is Sana's — take cash on your own drawer, or ask for a handover"],
+  ])('[12r R-66, R-67] a send that did not go says that he was not sent, or whose drawer it is', async (error, text) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const h = harness({ dispatch: () => ({ ok: false, error }) });
+    await render(h);
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text, stay: true });
+  });
+
+  it('[12r QA R-73] not sent: the message names the bags; sent after all, or seen on the road, it is taken back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let up = false;
+    let out = false;
+    const h = harness({
+      board: () => ({ ok: true, data: out ? { ...BOARD, deliveries: BOARD.deliveries.map((x) => (x.order_id === 'D16' ? { ...x, state: 'out' as const, rider: owais } : x)) } : BOARD }),
+      dispatch: () => (up ? { ok: true, data: { trip_id: 'T', printed: true } } : { ok: false, error: { kind: 'network' } }),
+    });
+    await render(h);
+    const send = async () => {
+      m!.click(q('[data-order="D16"]'));
+      m!.click(m!.button('Send 1 bag with Asad'));
+      m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+      await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+      await flush();
+    };
+    await send();
+    expect(h.toasts.at(-1)).toMatchObject({ stay: true, about: { orders: [{ id: 'D16', token: 'D16' }], until: 'gone' } });
+    up = true;
+    h.left.length = 0;
+    await send();
+    expect(h.left).toEqual([[['D16'], 'sent']]);
+    out = true;
+    h.waits.push('D16', 'D18');
+    act(() => h.live.frame({ type: 'delivery_board_changed', bill_keys: ['delivery:D16'] }));
+    await act(async () => void vi.advanceTimersByTime(1_000));
+    await flush();
+    expect(h.left.at(-1)).toEqual([['D16'], 'gone']);
+  });
+
+  it('[12r QA R-73] another counter was faster: the refusal names the rider who has the bag', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let gone = false;
+    const taken = { ...BOARD, deliveries: BOARD.deliveries.map((x) => (x.order_id === 'D16' ? { ...x, state: 'out' as const, rider: owais, trip_id: 'T9' } : x)) };
+    const h = harness({
+      board: () => ({ ok: true, data: gone ? taken : BOARD }),
+      dispatch: () => ((gone = true), { ok: false, error: { kind: 'api', status: 409, code: 'DELIVERY_NOT_DISPATCHABLE', details: { order_id: 'D16', reason: 'already_out' } } }),
+    });
+    await render(h);
+    m!.click(q('[data-order="D16"]'));
+    m!.click(m!.button('Send 1 bag with Asad'));
+    m!.click(m!.button('Send Asad', document.querySelector('.dl-load')!));
+    await act(async () => void vi.advanceTimersByTime(UNDO_MS));
+    await flush();
+    expect(h.toasts.at(-1)).toMatchObject({ tone: 'warn', text: 'D16 cannot go: it is on the road with Owais', stay: true });
   });
 
   it('a bag that cannot go opens the drawer slot (lane DETAIL)', async () => {

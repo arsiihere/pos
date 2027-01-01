@@ -40,7 +40,7 @@ export interface DevicesData {
   /** M-8: the count when it is 0 or 1, else null */
   admin_warning: 0 | 1 | null;
   /** §6.8 (v1.0.2 G-f): every directory person, sorted by name, for the forms' people picker */
-  staff: DevicePerson[];
+  staff: PickPerson[];
 }
 
 /** §6.3 payload. `kds` ⇒ `station_id` and nothing else; a staff device ⇒ `access` and `screens`. */
@@ -70,6 +70,8 @@ export interface SetProfilePayload {
 export interface PickPerson {
   staff_id: string;
   display_name: string;
+  /** 05a v1.0.20 §6.8: a rider by 12 R-1: the only people a rider phone's picker offers */
+  may_ride?: boolean;
 }
 
 export interface PickPoint {

@@ -19,7 +19,10 @@ export function EditForm({ api, device, people: directory, onDone, onCancel, onR
   const [err, setErr] = useState<{ text: string; stale: boolean } | null>(null);
   const { points } = usePlaces(api);
   const have = new Set(directory.map((p) => p.staff_id));
-  const people = [...directory, ...device.people.filter((p) => !have.has(p.staff_id))];
+  // 05a v1.0.20 §6.8: a rider phone's picker shows who may ride, and who is on it already
+  const listed = new Set(device.people.map((p) => p.staff_id));
+  const offered = device.device_type === 'rider' ? directory.filter((p) => p.may_ride === true || listed.has(p.staff_id)) : directory;
+  const people = [...offered, ...device.people.filter((p) => !have.has(p.staff_id))];
 
   const stale = err?.stale ?? false;
   const submit = async () => {
@@ -31,7 +34,7 @@ export function EditForm({ api, device, people: directory, onDone, onCancel, onR
       device_name: name.trim(),
       access: profile.access,
       ...(profile.access === 'listed' ? { staff_ids: profile.staffIds } : {}),
-      screens: profile.screens,
+      ...(device.device_type === 'rider' ? {} : { screens: profile.screens }), // 12r v0.9 RP-2
       ...(needsPoint(profile.screens) ? { point_id: profile.pointId } : {}),
     };
     const answer = await api.setProfile(payload, api.newCommandId());
@@ -52,7 +55,7 @@ export function EditForm({ api, device, people: directory, onDone, onCancel, onR
         <button type="button" className="btn" onClick={onCancel}>
           {t('common.cancel')}
         </button>
-        <SaveButton busy={busy} disabled={stale || name.trim() === '' || !profileReady(profile)} onClick={() => void submit()}>
+        <SaveButton busy={busy} disabled={stale || name.trim() === '' || !profileReady(profile, device.device_type)} onClick={() => void submit()}>
           {t('devices.save')}
         </SaveButton>
       </div>

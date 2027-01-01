@@ -1,4 +1,4 @@
-export type DeviceType = 'tablet' | 'cashier_kiosk' | 'kds' | 'phone';
+export type DeviceType = 'tablet' | 'cashier_kiosk' | 'kds' | 'phone' | 'rider'; // ⚠️ 12r v0.9 §3.3: + 'rider', the rider app's phone
 
 export type SessionKind = 'staff' | 'admin' | 'station';
 

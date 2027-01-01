@@ -14,7 +14,7 @@ import { money } from '../format';
 
 export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'kitchen_unfired' | 'kitchen' | 'card' | 'refunds' | 'verify' | 'fiscal' | 'inventory' | DeliveryCheckId;
 /** ⚠️ 05 v1.0.102 DZ-3: one warning row per non-empty part of the X's `delivery_open` */
-export type DeliveryCheckId = 'delivery_paid_out' | 'delivery_floats' | 'delivery_owed' | 'delivery_held' | 'delivery_refunds';
+export type DeliveryCheckId = 'delivery_paid_out' | 'delivery_floats' | 'delivery_owed' | 'delivery_held' | 'delivery_refunds' | 'delivery_door_open' | 'delivery_door_not_checked';
 export interface CheckRow {
   id: CheckId;
   state: 'ok' | 'bad' | 'warn';
@@ -111,6 +111,9 @@ export function deliveryRows(c: DayCheck): CheckRow[] {
   if (d.receivables.length > 0) rows.push(row('delivery_owed', 'billing.day_close.delivery_owed', d.receivables.length, sum(d.receivables), d.receivables.map((r) => `${name(r.rider_staff_id)} ${money(r.amount_minor)} · ${r.from_business_date}`).join(', ')));
   if (d.money_held.count > 0) rows.push(row('delivery_held', 'billing.day_close.delivery_held', d.money_held.count, d.money_held.amount_minor));
   if (d.refunds_owed.count > 0) rows.push(row('delivery_refunds', 'billing.day_close.delivery_refunds', d.refunds_owed.count, d.refunds_owed.amount_minor));
+  // ⚠️ 12r v0.10 DP-11, §3.7a row 3: a warning, never a block
+  if (d.door_open !== undefined) rows.push(row('delivery_door_open', 'billing.day_close.delivery_door_open', d.door_open.count, d.door_open.amount_minor));
+  if (d.door_not_checked !== undefined) rows.push(row('delivery_door_not_checked', 'billing.day_close.delivery_door_not_checked', d.door_not_checked.count, d.door_not_checked.amount_minor));
   return rows;
 }
 

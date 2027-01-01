@@ -1,6 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { bootGoldenHub, itemId, PEOPLE, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
+import { en as EN } from '../src/i18n/en';
+import { ur as UR } from '../src/i18n/ur';
 
 // ⚠️ 05 v1.0.91 QA26 desk rows (docs/reviews/00-qa26.md, lead rulings 13 Dec), each replayed on one golden hub at the
 // counter (kiosk project; the QA's 1568 × 711 Chrome window):
@@ -176,6 +178,32 @@ test('[05 v1.0.91 QA26-10, QA26-4] a 2-person split at 1568 × 711 (en, ur): the
       await expect(exact).toBeVisible();
       await fits(page, `${lang} cash, person 1`);
       const start = (await exact.boundingBox())!;
+      // 12r QA R-54: a refusal of two lines in the slot: the letters are whole, above and below the line
+      for (const height of [QA.height, 1080]) {
+        await page.setViewportSize({ width: QA.width, height });
+        const slot = await page.evaluate((words) => {
+          const banner = document.createElement('div');
+          banner.className = 'tk-banner tk-banner--danger';
+          banner.innerHTML = '<span></span>';
+          const span = banner.firstChild as HTMLElement;
+          span.textContent = words;
+          document.querySelector('.dk-pay [data-msgslot]')!.prepend(banner);
+          const cs = getComputedStyle(span);
+          const pen = document.createElement('canvas').getContext('2d')!;
+          pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const ink = pen.measureText(words);
+          const [box, text] = [banner.getBoundingClientRect(), span.getBoundingClientRect()];
+          const [line, pad] = [parseFloat(cs.lineHeight), parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)];
+          return { ink: ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent, line, room: text.height, lines: Math.round((text.height - pad) / line), above: text.top - box.top, below: box.bottom - text.bottom };
+        }, Array(lang === 'ur' ? 3 : 4).fill((lang === 'ur' ? UR : EN)['errors.bag_not_checked']).join(' '));
+        await test.info().attach(`refusal-${lang}-${height}`, { body: await page.locator('.dk-pay').screenshot(process.env['R38_PIC'] === undefined ? {} : { path: `${process.env['R38_PIC']}/refusal_${lang}_${height}.png` }), contentType: 'image/png' });
+        if (height === QA.height) await fits(page, `${lang} refusal`);
+        await page.evaluate(() => document.querySelector('.dk-pay [data-msgslot] > .tk-banner')!.remove());
+        expect(slot.ink + slot.line, `${lang} ${height}: the letters of two lines are cut`).toBeLessThanOrEqual(slot.room + 1);
+        expect(slot.lines).toBe(2);
+        expect(Math.min(slot.above, slot.below), `${lang} ${height}: the lines are cut by the banner`).toBeGreaterThanOrEqual(-0.5);
+      }
+      await page.setViewportSize(QA);
       // person 1 pays Rs 500 cash: the change block shows over the people row
       await page.locator('.dk-pay .tk-notes button', { hasText: '500' }).click();
       await page.keyboard.press('Enter');

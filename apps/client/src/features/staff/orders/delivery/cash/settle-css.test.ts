@@ -33,4 +33,10 @@ describe('[12 v1.6 pre-pilot 4] the settle sheet fits its note count', () => {
     expect(sels.length).toBeGreaterThan(0);
     for (const s of sels) expect(s).toContain('.dl-settle-dlg');
   });
+  // the settle with door payments has its own class: with the rider app off the window is `main`'s
+  it('[12r QA R-101; SW-3] the rider app\'s styles name no window of `main`: only .dl-door-dlg', () => {
+    const own = readFileSync(join(KIT, 'staff-12r-counter.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(own).toContain('.dl-door-dlg');
+    expect(own).not.toContain('.dl-settle-dlg');
+  });
 });

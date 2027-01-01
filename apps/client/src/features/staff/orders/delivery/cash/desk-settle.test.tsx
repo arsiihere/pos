@@ -21,9 +21,10 @@ const faisal: RiderCash = {
   name: 'Faisal',
   out_since: NOW - 70 * MIN,
   out_now: 0,
+  phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
-    { order_id: 'O5', bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: null, token_label: 'D3', state: 'delivered', door_dues: [{ mode_ids: ['jazz'], due_minor: 132_000 }], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
   ],
   came_back: [],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],

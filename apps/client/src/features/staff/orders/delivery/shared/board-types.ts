@@ -22,6 +22,8 @@ export interface BoardDelivery {
   rider?: { staff_id: string; name: string };
   trip_id?: string;
   came_back_reason?: string;
+  /** ⚠️ 12r RC-8 (QA R-47): the bag of a came-back key is lost; it may still be picked (cooked again) */
+  bag_lost?: true;
   /** ⚠️ 12 v1.6 (QA round 2, bug 33; R-2): a came-back unpaid COD key of a blacklisted customer — the hub refuses it */
   cod_blacklisted?: true;
   /** ⚠️ 12 v1.6 (QA R3-07, owner D-23): a pay-first delivery sent held — not in the kitchen until it is paid */
@@ -39,6 +41,8 @@ export interface BoardDelivery {
   placed_by_name?: string;
   placed_at?: number;
   came_back_at?: number | null;
+  /** ⚠️ 12r v0.12 RC-2 (QA R-14): the rider's tap */
+  delivered_at?: number | null;
   /** 12 delivery QA ui (bug 35; D-4): the note typed when it came back; DR-1 device only */
   came_back_note?: string | null;
   ready_eta_ms?: number | null;

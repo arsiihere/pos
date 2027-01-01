@@ -7,6 +7,7 @@ import { createDevicesApi, type DeviceRow, type PendingRequest } from './api';
 import { ApproveForm, defaultsFor } from './ApproveForm';
 import { DeviceList } from './DeviceList';
 import { EditForm } from './EditForm';
+import { ShellContext } from '../staff/shell/hooks';
 
 // 05a §6.3 (approve form, defaults by hint), §6.4 (edit form, CONFIG_STALE, DEVICE_ACCESS_SELF), §3.6 (screens per
 // hardware), §8; task 32. The hub side is not built: a fetch stub at the api boundary answers the spec'd shapes.
@@ -434,5 +435,91 @@ describe('[05a K-2, §8] #/devices?edit=<device_id>: opens the edit form for tha
       expect(m.container.querySelector('[data-field="name"]'), id).toBeNull();
       expect(m.text()).toContain('Dev T1');
     }
+  });
+});
+
+describe('[12r v0.9 RP-2, A-1] a rider phone', () => {
+  const APP_ON = { config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: true } }) } } as never;
+  const kinds = () => [...(field('hardware') as HTMLSelectElement).options].map((o) => o.value);
+
+  it('[12r v0.12 SW-3] the kind "rider" is offered only with the rider app on; a rider request keeps its own kind', async () => {
+    const { api } = setup();
+    const form = (key: string, hint: 'phone' | 'rider') => <ApproveForm key={key} api={api} people={RIDERS} request={req(hint)} onDone={() => {}} onCancel={() => {}} />;
+    m.render(form('off', 'phone'));
+    await flush();
+    expect(kinds()).not.toContain('rider');
+    m.render(form('own', 'rider'));
+    await flush();
+    expect(kinds()).toContain('rider');
+    m.render(<ShellContext.Provider value={APP_ON}>{form('on', 'phone')}</ShellContext.Provider>);
+    await flush();
+    expect(kinds()).toContain('rider');
+  });
+
+  const RIDERS = [{ ...STAFF[0]!, may_ride: true }, { ...STAFF[1]!, may_ride: false }, { staff_id: 'S3', display_name: 'Chand', may_ride: false }];
+  const names = () => [...m.container.querySelectorAll('[data-field="people"] label')].map((l) => l.textContent);
+
+  it('approve: a rider request asks for people only, waits for one, names the phone after him and sends no screens', async () => {
+    const { api, sent } = setup();
+    m.render(<ApproveForm api={api} people={RIDERS} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect((field('hardware') as HTMLSelectElement).value).toBe('rider');
+    expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
+    expect(m.container.querySelector('[name="dv-access"]')).toBeNull();
+    expect(names()).toEqual(['Ali']); // 05a v1.0.20
+    type(field('code'), '4821');
+    const approve = () => m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined);
+    expect(approve().hasAttribute('disabled')).toBe(true);
+    act(() => m.container.querySelector<HTMLInputElement>('[data-field="people"] input')!.click());
+    expect((field('name') as HTMLInputElement).value).toBe("Ali's rider phone");
+    m.click(approve());
+    await flush();
+    expect(sent[0]?.payload).toEqual({ request_id: 'R1', display_code: '4821', device_type: 'rider', device_name: "Ali's rider phone", access: 'listed', staff_ids: ['S1'] });
+  });
+
+  it('[05a v1.0.21] a request that is not from the rider app is refused in words', async () => {
+    const { api } = setup(() => reply(422, { error: { code: 'RIDER_APP_REQUIRED', details: {} } }));
+    m.render(<ApproveForm api={api} people={RIDERS} request={{ ...req('rider'), device_name: ' ' }} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    type(field('code'), '4821');
+    act(() => m.container.querySelector<HTMLInputElement>('[data-field="people"] input')!.click());
+    m.click(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined));
+    await flush();
+    expect(m.text()).toContain('This code is not from the rider app.');
+  });
+
+  it('edit: name and people only; a person who is not a rider is said in words', async () => {
+    const { api, sent } = setup(() => reply(422, { error: { code: 'RIDER_INVALID', details: { rider_staff_id: 'S2' } } }));
+    const device: DeviceRow = { device_id: 'D9', device_name: 'Bike 1', device_type: 'rider', revoked_at: null, access: 'listed', people: [STAFF[1]!], screens: [], point_id: null, profile_version: 3, needs_review: false };
+    m.render(<EditForm api={api} device={device} people={RIDERS} onDone={() => {}} onCancel={() => {}} onReload={() => {}} />);
+    await flush();
+    expect(m.container.querySelector('[data-field="screens"]')).toBeNull();
+    expect(names()).toEqual(['Ali', 'Bilal']); // Ali may ride; Bilal, who no longer may, is on it already
+    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[0]!.click());
+    m.click(m.button('Save'));
+    await flush();
+    expect(sent[0]?.payload).toEqual({ device_id: 'D9', expected_version: 3, device_name: 'Bike 1', access: 'listed', staff_ids: ['S2', 'S1'] });
+    expect(m.text()).toContain('is not a rider');
+  });
+
+  it('[05a v1.0.20] a person picked for a phone who may not ride is dropped when the kind turns to rider; nobody rides → the form says so', async () => {
+    const { api } = setup();
+    m.render(
+      <ShellContext.Provider value={APP_ON}>
+        <ApproveForm api={api} people={RIDERS} request={req('phone')} onDone={() => {}} onCancel={() => {}} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    act(() => m.container.querySelectorAll<HTMLInputElement>('[data-field="people"] input')[1]!.click()); // Bilal
+    const hw = field('hardware') as HTMLSelectElement;
+    act(() => {
+      hw.value = 'rider';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    type(field('code'), '4821');
+    expect(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined).hasAttribute('disabled')).toBe(true);
+    m.render(<ApproveForm key="none" api={api} people={STAFF} request={req('rider')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect(m.text()).toContain('No one here has the Rider role yet');
   });
 });

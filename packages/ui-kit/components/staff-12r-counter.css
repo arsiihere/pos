@@ -1,0 +1,111 @@
+/* 12r v0.10 §3.6 RC-5, RC-8, RC-9 (frames RiderBag, RiderNoBag): the bag question under an order that came back, and
+   "Delivered or Came back?" on an OUT stop, inside the desk's rider sheet and settle sheet. */
+.pu .dk-row.dl-bagrow { flex-wrap: wrap; }
+.pu .dk-row.dl-bagrow[data-bag-state="waiting"] { border-color: var(--action); }
+.pu .dl-bagq { flex: 1 0 100%; display: flex; flex-direction: column; gap: 10px; padding-block: 4px 8px; }
+.pu .dl-bagq > b { font-size: 19px; }
+.pu .dl-bagq small { font-size: 15px; color: var(--ink-muted); }
+.pu .dl-ask { display: flex; flex-wrap: wrap; gap: 10px; }
+.pu .dl-ask > .tk-btn { flex: 1 1 auto; min-height: 48px; justify-content: center; white-space: normal; }
+.pu .dl-bagq .dl-ask > .tk-btn { flex: 1 1 220px; min-height: 64px; }
+.pu .dl-ask > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); font-weight: 700; }
+.pu .dl-ask > .tk-field { flex: 1 0 100%; }
+/* 12r QA R-09: the dishes under "Refused an item" */
+.pu .dl-ask[data-refused] { padding-block: 10px 4px; }
+.pu .dl-ask[data-refused] > :is(b, small) { flex: 1 0 100%; }
+[dir="rtl"] .pu .dl-bagq label, .pu [dir="rtl"] .dl-bagq label, .pu[dir="rtl"] .dl-bagq label { line-height: 1.9; }
+
+/* 12r v0.10 §3.7 DP-5, DP-14, DP-16 (frames SettleDoor, DoorCheck, ExtraFor): the door payments under their order, the check sheet
+   and the order extra cash is for. */
+.pu .dk-row.dl-doored { flex-wrap: wrap; }
+.pu .dk-row.dl-doored:has([data-door="open"]) { border-color: var(--action); }
+.pu .dl-door { flex: 1 0 100%; display: flex; flex-direction: column; gap: 10px; padding-block: 2px 8px; }
+.pu .dl-door small { font-size: 16px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-door__p { display: flex; flex-direction: column; gap: 10px; }
+.pu .dl-door .dl-ask > .tk-btn { flex: 1 1 150px; min-height: 56px; }
+.pu .dl-door .dl-ask > b { flex: 1 0 100%; font-size: 18px; }
+.pu .dl-door__done { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pu .dl-door__done .tk-chip { height: auto; min-height: 34px; white-space: normal; }
+.pu .dl-door__done > .tk-btn { margin-inline-start: auto; min-height: 48px; }
+.pu .dl-chk { display: flex; flex-wrap: wrap; gap: 24px; padding-block: 12px; }
+.pu .dl-chk__f { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pu .dl-chk__f .tk-field { flex: none; }
+.pu .dl-chk__f .tk-input { height: 60px; font-size: 20px; }
+.pu .dl-chk__f p { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.45; }
+.pu .dl-pic { flex: 0 1 300px; width: 300px; max-width: 100%; height: 420px; object-fit: contain; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-sunken); }
+.pu .dl-pic--none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 15px; color: var(--ink-muted); }
+.pu .dl-picbox { display: flex; justify-content: center; padding-block: 12px; }
+.pu .dl-picbox .dl-pic { flex-basis: auto; width: 100%; height: min(640px, 65vh); }
+.pu .dl-extra { display: grid; grid-template-columns: 1fr; gap: 8px; padding-block: 12px; }
+.pu .dl-extra button { border: 1.5px solid var(--control-edge); border-radius: 14px; background: var(--surface-raised); color: inherit; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 84px; padding: 0 16px; text-align: start; }
+.pu .dl-extra button > span:not(.money) { flex: 1; min-width: 0; }
+.pu .dl-extra b { display: block; font-size: 20px; }
+.pu .dl-extra small { display: block; font-size: 15px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-extra .money { font-size: 22px; font-weight: 800; }
+[dir="rtl"] .pu .dl-door small, .pu[dir="rtl"] .dl-door small, .pu [dir="rtl"] .dl-door small { line-height: 1.9; }
+/* the settle sheet's buttons stay in view under a long list, the main one wider (frames SettleDoor, DoorCheck, ExtraFor). QA R-101:
+   `.dl-door-dlg` = the settle with door payments and its sheets; `main`'s own (RiderSettle.tsx, the app off) keeps `main`'s look */
+.pu .dlg.dl-door-dlg :is(.dl-foot, .dlg__f) { position: sticky; bottom: -22px; z-index: 2; margin-bottom: -22px; padding: 12px 0 22px; background: var(--surface); }
+.pu .dlg.dl-door-dlg .dlg__f { display: flex; gap: 12px; }
+.pu .dl-foot { display: flex; flex-direction: column; gap: 10px; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn { flex: 1 1 0; min-height: 72px; font-size: 20px; white-space: normal; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn + .tk-btn { flex-grow: 2; }
+.pu .dlg.dl-door-dlg .dlg__f > .tk-btn[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
+.pu .scrim--sheet > .dlg.dl-door-dlg :is(.dl-foot, .dlg__f) { bottom: -26px; margin-bottom: -26px; padding-bottom: 26px; }
+.pu .dlg.dl-door-dlg .dl-foot .dlg__f { position: static; margin: 0; padding: 0; }
+.pu .scrim--sheet > .dlg.dl-door-dlg .dl-foot .dlg__f { margin: 0; padding: 0; }
+
+/* 12r v0.10 §3.7a, DP-12 (frames DoorList, DoorReturnCard, DoorVerify) */
+.pu .dl-extra button.is-sel { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
+.pu .dl-extra button[aria-disabled="true"] { opacity: .5; }
+.pu .dl-extra button > b.money { margin-inline-start: auto; font-size: 22px; font-weight: 800; }
+.pu .dl-dp { display: flex; flex-direction: column; gap: 12px; padding-block: 12px; }
+.pu .dl-dp__q { flex: none; }
+.pu .dl-dp__q input { flex: 1; min-width: 0; min-height: 48px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; user-select: text; }
+.pu .dl-dp .tk-banner { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pu .dl-dp .dl-said__t { flex: none; } /* its 240 px are a width: here the notice is a column (QA R-51) */
+.pu .dl-dpc { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border: 1.5px solid var(--control-edge); border-radius: 18px; background: var(--surface-raised); }
+.pu .dl-dpc.is-quiet { opacity: .8; }
+.pu .dl-dpc__h { display: flex; align-items: center; gap: 18px; }
+.pu .dl-dpc__h > span:not(.money) { flex: 1; min-width: 0; }
+.pu .dl-dpc__h b { display: block; font-size: 18px; }
+.pu .dl-dpc__h small { display: block; font-size: 16px; font-weight: 600; color: var(--ink-muted); }
+.pu .dl-dpc__h .dl-dpc__d { min-width: 62px; font-size: 26px; font-weight: 800; }
+.pu .dl-dpc__h .money { font-size: 22px; font-weight: 800; white-space: nowrap; }
+.pu .dl-dpc .dl-ask:empty { display: none; }
+.pu .dl-dpc .dl-ask > .tk-btn { min-height: 56px; }
+[dir="rtl"] .pu .dl-dpc__n, .pu[dir="rtl"] .dl-dpc__n, .pu [dir="rtl"] .dl-dpc__n { text-align: end; }
+.pu .dl-ret { display: flex; flex-direction: column; gap: 12px; }
+.pu .dl-ret__top { display: flex; flex-wrap: wrap; gap: 20px; }
+.pu .dl-ret__top .dl-pic { flex: 0 1 200px; width: 200px; height: 270px; }
+.pu .dl-ret__kv { flex: 1 1 260px; min-width: 0; }
+.pu .dl-ret__kv p { margin: 12px 0 0; font-size: 17px; font-weight: 700; }
+.pu .dl-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 17px; }
+.pu .dl-kv b { text-align: end; overflow-wrap: anywhere; }
+.pu .dl-ret__q { font-size: 19px; }
+.pu .dl-ret .dl-extra { padding-block: 0; }
+.pu .dl-ver { max-height: calc(100% - 24px); overflow-y: auto; }
+.pu .dl-ver .dl-extra { padding-block: 0; }
+.pu .dl-ver .tk-field { flex: none; }
+.pu .dl-ver .dl-ask > .tk-btn { min-height: 56px; }
+.pu .dl-ver .dl-ask > .tk-btn--primary[aria-pressed="true"] { box-shadow: 0 3px 0 var(--action-edge); }
+[dir="rtl"] .pu .dl-ret__q, .pu[dir="rtl"] .dl-ret__q, .pu [dir="rtl"] .dl-ret__q { line-height: 2; padding-bottom: 8px; }
+
+/* 12r QA R-48: the settle while notes are counted (use-held-place.ts): it keeps its place, and grows downwards only. Both windows:
+   `.dl-count-dlg` = ours and `main`'s own, the app off (owner, 1 January 2027) */
+.pu .dlg.dl-count-dlg > * { flex: none; }
+.pu .dlg.dl-count-dlg { overflow-anchor: none; } /* QA R-87: use-held-place.ts keeps the place, not the browser beside it */
+.pu .scrim:not(.scrim--sheet) > .dlg.dl-count-dlg[data-held] { align-self: start; margin-top: calc(var(--held-top) - 24px); max-height: min(var(--held-max, 100dvh), calc(100dvh - var(--held-top) - var(--said-h, 0px) - 16px)); }
+.pu .scrim--sheet > .dlg.dl-count-dlg[data-held] { height: var(--held-height); max-height: calc(100dvh - var(--said-h, 0px) - 32px); }
+
+/* 12r QA R-56: a cash return's answer waits at the bottom (DoorReturnWatch): every window ends above it */
+:root[data-said] .pu .scrim { padding-bottom: calc(var(--said-h) + 12px); }
+:root[data-said] .pu .scrim--sheet { padding-bottom: var(--said-h); }
+:root[data-said] .pu.staff .dlg { max-height: calc(100dvh - var(--said-h) - 36px); }
+:root[data-said] .tk-dlg { max-height: calc(100vh - max(24px, 8vh) - var(--said-h) - 12px); }
+/* QA R-72: a message at the bottom stands above the notice too, so its words and its Undo can be used */
+:root[data-said] .pu.staff:not(.phone) :is(.toast, .tk-toast--bottom, .abns:not(.abns--phone):not(.abns--wide)) { margin-bottom: var(--said-h); }
+:root[data-said] .tk-drawer { max-height: calc(100vh - var(--said-h)); }
+
+/* 12r QA R-26 (17): "Rs" and its number stay on one line */
+.pu .dl-whole { white-space: nowrap; }

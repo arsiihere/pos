@@ -27,6 +27,8 @@ export const ADMIN_OWNER_DIST_DIR = appPath('client/dist/admin-owner/');
 // and the desk fetch that route with the device token and show its bytes from a blob: URL they make from the response
 // (CustomerDisplay `useQrImage`). Every other directive is byte-identical.
 export const CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' blob:";
+// ⚠️ 12r v0.10 MP-4 (row W-1): /staff/ alone, for the map (MapLibre): images from data: URLs; workers from the hub itself.
+export const STAFF_CSP = `${CSP} data:; worker-src 'self'`;
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -35,6 +37,10 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  // 12r v0.10 W-1: the map's street names, style and worker
+  '.pbf': 'application/x-protobuf',
+  '.json': 'application/json; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
@@ -55,7 +61,12 @@ export interface ClientDistOptions {
   // At load its placeholder `/*POS_PRECACHE*/ null` becomes `{"build":<index sha256>,"files":[…]}` — every servable
   // file but index.html and the worker — so a new build is a new worker (the browser installs it, the old cache goes).
   serviceWorker?: string;
+  /** default CSP */
+  csp?: string;
 }
+
+/** 12r v0.10 W-1: files that only the map needs (fonts, the lazy map chunk and its worker); served, never in the kiosk's precache list. */
+const MAP_ONLY = /^(map-fonts\/|assets\/(MapCanvas|maplibre-gl-worker)-)/;
 
 /** The placeholder a service worker file carries for its precache list (SW-1). */
 export const PRECACHE_PLACEHOLDER = '/*POS_PRECACHE*/ null';
@@ -74,8 +85,8 @@ export function withMeta(body: Buffer, meta: Record<string, string> | null): Buf
 }
 
 // Reads the file list and bodies once, at registration: a release that replaces the files on disk takes
-// effect at the next restart. Only listed files with a mapped extension are servable, so `.vite/manifest.json`
-// and `../` paths never are. A missing build is logged and its routes answer 404; the server still starts.
+// effect at the next restart. Only listed files with a mapped extension are servable, and none whose path has a part
+// starting with a dot (`.vite/manifest.json`); `../` paths never are. A missing build is logged and its routes answer 404; the server still starts.
 // The cloud has the same helper (§7.1: moved to a shared place only if the two copies drift, §12.4).
 // 05b H-1 (M-13): it returns the sha256 (hex) of the index.html it loaded, or null when the build has none.
 export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): { indexSha256: string | null } {
@@ -84,7 +95,7 @@ export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): 
   const indexSha256 = index === undefined ? null : createHash('sha256').update(index.body).digest('hex');
   const worker = o.serviceWorker === undefined ? undefined : files.get(o.serviceWorker);
   if (worker !== undefined && o.serviceWorker !== undefined) {
-    const list = [...files.keys()].filter((name) => name !== 'index.html' && name !== o.serviceWorker).sort();
+    const list = [...files.keys()].filter((name) => name !== 'index.html' && name !== o.serviceWorker && !MAP_ONLY.test(name)).sort();
     const filled = worker.body.toString('utf8').replace(PRECACHE_PLACEHOLDER, JSON.stringify({ build: indexSha256, files: list }));
     files.set(o.serviceWorker, { ...worker, body: Buffer.from(filled, 'utf8') });
   }
@@ -92,7 +103,7 @@ export function registerClientDist(app: FastifyInstance, o: ClientDistOptions): 
     const file = files.get(name);
     if (file === undefined) throw new DomainError('ROUTE_NOT_FOUND');
     const body = name === 'index.html' && o.indexMeta !== undefined ? withMeta(file.body, o.indexMeta()) : file.body;
-    return reply.header('content-security-policy', CSP).header('cache-control', file.cache).type(file.type).send(body);
+    return reply.header('content-security-policy', o.csp ?? CSP).header('cache-control', file.cache).type(file.type).send(body);
   };
   app.get(o.prefix, { config: o.routeConfig }, async (_request, reply) => send(reply, 'index.html'));
   app.get(`${o.prefix}*`, { config: o.routeConfig }, async (request, reply) =>
@@ -116,7 +127,9 @@ export function loadClientFiles(app: Pick<FastifyInstance, 'log'>, dir: string):
     const dot = entry.name.lastIndexOf('.');
     const type = dot === -1 ? undefined : TYPES[entry.name.slice(dot)];
     if (type === undefined) continue;
-    const name = relative(dir, path).split(sep).join('/');
+    const parts = relative(dir, path).split(sep);
+    if (parts.some((part) => part.startsWith('.'))) continue;
+    const name = parts.join('/');
     files.set(name, { type, cache: name.startsWith('assets/') ? IMMUTABLE : 'no-cache', body: readFileSync(path) });
   }
   return files;

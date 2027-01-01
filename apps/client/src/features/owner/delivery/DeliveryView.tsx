@@ -1,4 +1,5 @@
 import { deliveryCharge, type DeliveryChargeRule } from '@pos/domain';
+import type { DeliverySettingsBody } from '@pos/events';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudAdmin, TaxClass } from '../../../api/cloud-admin';
 import { Banner } from '../../../components/Banner';
@@ -42,6 +43,13 @@ interface Draft {
   enabled: boolean;
   default_charge: string;
   float_max: string;
+  /** ⚠️ 12r v0.12 SW-1 */
+  rider_app: boolean;
+  door_card: boolean;
+  /** ⚠️ 12r v0.10 MP-3: "31.36984, 74.18512", or empty */
+  point: string;
+  tracking: boolean;
+  online: boolean;
   item_name: string;
   item_tax_class: string;
   areas: AreaDraft[];
@@ -72,19 +80,33 @@ const areaDraft = (a: { area_id: string; name: string; travel_ms: number; min_or
 });
 
 type Part = 'settings' | 'item' | 'areas' | 'rules';
-type Parsed<T> = { ok: true; value: T } | { ok: false; field: string };
+type Parsed<T> = { ok: true; value: T } | { ok: false; field: string; why?: 'delivery.err.point_first' };
 
 function optionalRupees(text: string): { ok: true; value: number | null } | { ok: false } {
   if (text.trim() === '') return { ok: true, value: null };
   return parseRupees(text);
 }
 
-function parseSettings(d: Draft): Parsed<{ enabled: boolean; default_charge_minor: number; float_max_minor: number }> {
+type SettingsBody = Required<Pick<DeliverySettingsBody, 'enabled' | 'default_charge_minor' | 'float_max_minor' | 'rider_app_enabled' | 'door_card_enabled' | 'rider_tracking_enabled' | 'rider_online_enabled' | 'branch_lat' | 'branch_lng'>>;
+
+/** ⚠️ 12r v0.10 MP-3: the restaurant's point, typed or pasted as a map shows it; empty = none; undefined = not a point. */
+export function parsePoint(text: string): { lat: number; lng: number } | null | undefined {
+  if (text.trim() === '') return null;
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(text);
+  if (m === null) return undefined;
+  const [lat, lng] = [Number(m[1]), Number(m[2])];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+}
+
+function parseSettings(d: Draft): Parsed<SettingsBody> {
   const charge = parseRupees(d.default_charge);
   if (!charge.ok) return { ok: false, field: 'default_charge' };
   const float = parseRupees(d.float_max);
   if (!float.ok) return { ok: false, field: 'float_max' };
-  return { ok: true, value: { enabled: d.enabled, default_charge_minor: charge.value, float_max_minor: float.value } };
+  const point = parsePoint(d.point);
+  if (point === undefined) return { ok: false, field: 'branch_point' };
+  if (point === null && d.tracking) return { ok: false, field: 'branch_point', why: 'delivery.err.point_first' }; // GT-8
+  return { ok: true, value: { enabled: d.enabled, default_charge_minor: charge.value, float_max_minor: float.value, rider_app_enabled: d.rider_app, door_card_enabled: d.door_card, rider_tracking_enabled: d.tracking, rider_online_enabled: d.online, branch_lat: point?.lat ?? null, branch_lng: point?.lng ?? null } };
 }
 
 function parseAreas(d: Draft): Parsed<Array<{ area_id?: string; name: string; travel_ms: number; min_order_minor: number | null; is_active: boolean; aliases: string[] }>> {
@@ -141,6 +163,11 @@ async function read(api: CloudAdmin, branchId: string): Promise<{ ok: true; valu
         enabled: s.enabled,
         default_charge: formatRupees(s.default_charge_minor),
         float_max: formatRupees(s.float_max_minor),
+        rider_app: s.rider_app_enabled ?? false,
+        door_card: s.door_card_enabled ?? false,
+        point: s.branch_lat == null || s.branch_lng == null ? '' : `${s.branch_lat}, ${s.branch_lng}`,
+        tracking: s.rider_tracking_enabled ?? false,
+        online: s.rider_online_enabled ?? false,
         item_name: ci?.name ?? t('delivery.item.default_name'),
         item_tax_class: ci?.tax_class_id ?? '',
         areas: areas.data.areas.map(areaDraft),
@@ -148,6 +175,19 @@ async function read(api: CloudAdmin, branchId: string): Promise<{ ok: true; valu
       },
     },
   };
+}
+
+/** a setting with one sentence and its switch at the end (12r, frame OwnerDelivery) */
+function SwitchCard({ title, help, checked, onChange }: { title: string; help: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="pos-switchcard">
+      <span>
+        <strong>{title}</strong>
+        <small>{help}</small>
+      </span>
+      <Switch checked={checked} name={title} label="" onChange={onChange} />
+    </div>
+  );
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -190,7 +230,8 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
     loaded === null || draft === null
       ? { settings: false, item: false, areas: false, rules: false }
       : {
-          settings: draft.enabled !== loaded.stored.enabled || draft.default_charge !== loaded.stored.default_charge || draft.float_max !== loaded.stored.float_max,
+          settings: draft.enabled !== loaded.stored.enabled || draft.default_charge !== loaded.stored.default_charge || draft.float_max !== loaded.stored.float_max || draft.rider_app !== loaded.stored.rider_app || draft.door_card !== loaded.stored.door_card ||
+            draft.point !== loaded.stored.point || draft.tracking !== loaded.stored.tracking || draft.online !== loaded.stored.online,
           item: draft.item_name !== loaded.stored.item_name || draft.item_tax_class !== loaded.stored.item_tax_class,
           areas: !same(draft.areas, loaded.stored.areas),
           rules: !same(draft.rules, loaded.stored.rules),
@@ -236,9 +277,9 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
     if (draft === null || loaded === null || busy !== null) return;
     setBad(null);
     setErrors((e) => ({ ...e, [part]: undefined }));
-    const fail = (field: string) => {
+    const fail = (field: string, why: 'delivery.err.check_field' | 'delivery.err.point_first' = 'delivery.err.check_field') => {
       setBad(field);
-      setErrors((e) => ({ ...e, [part]: t('delivery.err.check_field') }));
+      setErrors((e) => ({ ...e, [part]: t(why) }));
     };
     let result: { ok: true } | { ok: false; text: string };
     let stored: Partial<Draft> = {};
@@ -247,11 +288,11 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
       const p = parseSettings(draft);
       if (!p.ok) {
         setBusy(null);
-        return fail(p.field);
+        return fail(p.field, p.why);
       }
       const r = await api.putDeliverySettings(branchId, p.value);
       result = r.ok ? { ok: true } : { ok: false, text: errorText(r.error) ?? t('errors.UNKNOWN') };
-      stored = { enabled: draft.enabled, default_charge: draft.default_charge, float_max: draft.float_max };
+      stored = { enabled: draft.enabled, default_charge: draft.default_charge, float_max: draft.float_max, rider_app: draft.rider_app, door_card: draft.door_card, point: draft.point, tracking: draft.tracking, online: draft.online };
     } else if (part === 'item') {
       if (draft.item_name.trim() === '' || draft.item_name.trim().length > 60) {
         setBusy(null);
@@ -341,6 +382,21 @@ export function DeliveryView({ api, branchId, branchIds, onBranch }: { api: Clou
           <input className="pos-input pos-input--mono" name="float_max" inputMode="decimal" dir="ltr" value={draft.float_max} onChange={(e) => set({ float_max: e.target.value })} />
           <span className="pos-field__help">{t('delivery.settings.float_max_help')}</span>
         </label>
+        {/* ⚠️ 12r v0.12 §3.1a SW-1, SW-3: the rider app; what counts only with it shows only with it */}
+        <SwitchCard title={t('delivery.settings.rider_app')} help={t('delivery.settings.rider_app_help')} checked={draft.rider_app} onChange={(on) => set({ rider_app: on })} />
+        {draft.rider_app && (
+          <>
+            {/* ⚠️ 12r v0.10 DP-1, MP-3, GT-8, RL-8 (01a v2.28, v2.26 S-1; frame OwnerDelivery) */}
+            <SwitchCard title={t('delivery.settings.door_card')} help={t('delivery.settings.door_card_help')} checked={draft.door_card} onChange={(on) => set({ door_card: on })} />
+            <SwitchCard title={t('delivery.settings.tracking')} help={t('delivery.settings.tracking_help')} checked={draft.tracking} onChange={(on) => set({ tracking: on })} />
+            <SwitchCard title={t('delivery.settings.online')} help={t('delivery.settings.online_help')} checked={draft.online} onChange={(on) => set({ online: on })} />
+            <label className={fieldClass('branch_point')}>
+              <span className="pos-field__label">{t('delivery.settings.point')}</span>
+              <input className="pos-input pos-input--mono" name="branch_point" autoComplete="off" dir="ltr" placeholder="31.36984, 74.18512" value={draft.point} onChange={(e) => set({ point: e.target.value })} />
+              <span className="pos-field__help">{t('delivery.settings.point_help')}</span>
+            </label>
+          </>
+        )}
         {footer('settings')}
       </section>
 

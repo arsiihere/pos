@@ -155,6 +155,77 @@ describe('[12 §3.2] delivery fold', () => {
     expect([...projection.eventTypes]).toEqual([...DELIVERY_EVENT_TYPES]);
   });
 
+  // 12r v0.9 §5 fold table, RC-6 – RC-9
+  const outcome = (root: string) => db.prepare('SELECT state, trip_id, rider_said, bag, came_back_reason, came_back_id, came_back_at, delivered_at FROM delivery_keys WHERE root_order_id = ?').get(root);
+  const cameBack = (order_id: string, trip_id: string, came_back_id: string, by?: 'rider' | 'desk') =>
+    fold('DeliveryCameBack', { order_id, trip_id, came_back_id, reason: 'refused', has_note: false, came_back_at: T + 50, ...(by === undefined ? {} : { by }) });
+  const trip = (trip_id: string, ...order_ids: string[]) => fold('TripDispatched', { trip_id, rider_staff_id: 'R1', order_ids, float_minor: 0 });
+
+  it('[12r RC-8] Came back: by the rider → bag waiting; by the desk or an old event without `by` → here; DeliveryBagChecked → missing, then here; a re-send clears it', () => {
+    for (const o of ['O1', 'O2', 'O3']) {
+      placed(o, o);
+      details(o);
+    }
+    trip('T1', 'O1', 'O2', 'O3');
+    cameBack('O1', 'T1', 'K1', 'rider');
+    cameBack('O2', 'T1', 'K2', 'desk');
+    cameBack('O3', 'T1', 'K3');
+    expect(['O1', 'O2', 'O3'].map((o) => (outcome(o) as { bag: string }).bag)).toEqual(['waiting', 'here', 'here']);
+    fold('DeliveryBagChecked', { order_id: 'O1', trip_id: 'T1', here: false, has_note: true });
+    expect(outcome('O1')).toMatchObject({ state: 'came_back', bag: 'missing' });
+    fold('DeliveryBagChecked', { order_id: 'O1', trip_id: 'T1', here: true, has_note: false });
+    expect(outcome('O1')).toMatchObject({ bag: 'here' });
+    trip('T2', 'O1');
+    expect(outcome('O1')).toMatchObject({ state: 'out', trip_id: 'T2', bag: null });
+  });
+
+  it('[12r RC-7, RC-9] rider_said kept with Delivered; after_came_back: CAME_BACK → DELIVERED, or SETTLED when paid, bag and came-back fields cleared; without it a came-back key does not move', () => {
+    for (const o of ['O1', 'O2']) {
+      placed(o, o);
+      details(o);
+    }
+    trip('T1', 'O1', 'O2');
+    fold('DeliveryDelivered', { order_id: 'O1', trip_id: 'T1', delivered_at: T + 9, by: 'rider', rider_said: 'cash' });
+    expect(outcome('O1')).toMatchObject({ state: 'delivered', rider_said: 'cash', bag: null });
+    cameBack('O2', 'T1', 'K2', 'rider');
+    fold('DeliveryDelivered', { order_id: 'O2', trip_id: 'T1', delivered_at: T + 50 });
+    expect(outcome('O2')).toMatchObject({ state: 'came_back', bag: 'waiting' });
+    fold('DeliveryDelivered', { order_id: 'O2', trip_id: 'T1', delivered_at: T + 50, by: 'desk', after_came_back: true });
+    expect(outcome('O2')).toEqual({ state: 'delivered', trip_id: 'T1', rider_said: null, bag: null, came_back_reason: null, came_back_id: null, came_back_at: null, delivered_at: T + 50 });
+    placed('O3', 'O3');
+    details('O3', 'C1', 'prepaid');
+    fold('OrdersBilled', { order_ids: ['O3'], bill_id: 'B3' });
+    trip('T3', 'O3');
+    cameBack('O3', 'T3', 'K3', 'rider');
+    fold('DeliveryDelivered', { order_id: 'O3', trip_id: 'T3', delivered_at: T + 50, by: 'desk', after_came_back: true });
+    expect(outcome('O3')).toMatchObject({ state: 'settled', bag: null });
+    expect(key('O3')).toMatchObject({ settled_via: 'prepaid' });
+  });
+
+  it('[12r R15 trips] delivery_trip_orders keeps every trip of an order, in dispatch order; a rebuild from the events = live, trips of before the build (no `by`) too', () => {
+    for (const o of ['O1', 'O2']) {
+      placed(o, o);
+      details(o);
+    }
+    trip('T1', 'O2', 'O1');
+    cameBack('O1', 'T1', 'K1'); // an event of before this build
+    trip('T2', 'O1');
+    cameBack('O1', 'T2', 'K4', 'rider');
+    fold('DeliveryBagChecked', { order_id: 'O1', trip_id: 'T2', here: false, has_note: true });
+    fold('DeliveryDelivered', { order_id: 'O2', trip_id: 'T1', delivered_at: T, by: 'rider', rider_said: 'already_paid' });
+    const trips = () => db.prepare('SELECT trip_id, root_order_id FROM delivery_trip_orders ORDER BY rowid').all();
+    expect(trips()).toEqual([
+      { trip_id: 'T1', root_order_id: 'O2' },
+      { trip_id: 'T1', root_order_id: 'O1' },
+      { trip_id: 'T2', root_order_id: 'O1' },
+    ]);
+    const before = [dump(), trips()];
+    projection.reset!(db);
+    expect(trips()).toEqual([]);
+    for (const e of log) projection.apply(db, e, 'catchup');
+    expect([dump(), trips()]).toEqual(before);
+  });
+
   it('[12 tests 52, 55] RiderSettled over a key SETTLED via desk in the same batch → via rider; a reopen of a rider- or desk-settled key stays SETTLED; replay gives the same', () => {
     // 55: a desk close of a DELIVERED key (SETTLED via desk), then the settle lists it → via rider
     placed('O1', 'O1');
@@ -183,19 +254,20 @@ describe('[12 §3.2] delivery fold', () => {
     expect(dump()).toEqual(before);
   });
 
-  it('[12 #23, D6-n7] eraseCustomerDeliveryTexts: only that customer\'s roots, only address_text / landmark, 1 statement', () => {
+  it('[12 #23, D6-n7] eraseCustomerDeliveryTexts: only that customer\'s roots: address, landmark, notes (12r v0.10 §6.8), not a staff reason; 1 statement', () => {
     placed('O1', 'O1');
     details('O1', 'C1');
     placed('O2', 'O2');
     details('O2', 'C2');
     const text = db.prepare('INSERT INTO delivery_texts (subject_id, field, text) VALUES (?, ?, ?)');
-    for (const [s, f] of [['O1', 'address_text'], ['O1', 'landmark'], ['O1', 'note'], ['O2', 'address_text']]) text.run(s, f, 'x');
+    for (const [s, f] of [['O1', 'address_text'], ['O1', 'landmark'], ['O1', 'note'], ['O1', 'bag_note'], ['N1', 'charge_reason'], ['O2', 'note'], ['O2', 'address_text']]) text.run(s, f, 'x');
     const counter = statementCounter(db);
-    expect(eraseCustomerDeliveryTexts({ tx: { db } } as never, 'C1')).toBe(2);
+    expect(eraseCustomerDeliveryTexts({ tx: { db } } as never, 'C1')).toBe(4);
     expect(counter.count).toBe(1);
     expect(db.prepare('SELECT subject_id, field FROM delivery_texts ORDER BY 1, 2').all()).toEqual([
-      { subject_id: 'O1', field: 'note' },
+      { subject_id: 'N1', field: 'charge_reason' },
       { subject_id: 'O2', field: 'address_text' },
+      { subject_id: 'O2', field: 'note' },
     ]);
   });
 

@@ -5,7 +5,7 @@
 import { deliveryCharge, DomainError, isPrintableText } from '@pos/domain';
 import { BlacklistedCodUsed, BlacklistedCodUsedPayload, DeliveryDetailsSet, DeliveryDetailsSetPayload, draftOf, type BranchConfig, type EventDraft, type SnapshotDelivery } from '@pos/events';
 import { z } from 'zod';
-import { branchCanCredit, deliveryChargeLocked } from '../billing/delivery-locks.js';
+import { branchCanCredit, deliveryChargeLocked, refuseWhileBagWaits } from '../billing/delivery-locks.js';
 import type { CommandCtx } from '../commands/registry.js';
 import { addressDrafts, blacklistState, customerOfPhone, savedAddress, writeCustomerTexts, type KnownCustomer } from '../customers/exports.js';
 import { requireAreaNotPaused } from '../delivery/pauses.js';
@@ -145,7 +145,7 @@ export function chargeLineInput(ctx: CommandCtx, delivery: SnapshotDelivery, are
 }
 
 // 1: the root of a delivery addition — its row, the key's state; billed / paid comes from deliveryChargeLocked (1)
-const ADDITION_ROOT = `SELECT o.order_type, o.business_date, o.cancelled_at, o.token, o.table_key, k.state
+const ADDITION_ROOT = `SELECT o.order_type, o.business_date, o.cancelled_at, o.token, o.table_key, k.state, k.bag
   FROM orders o LEFT JOIN delivery_keys k ON k.root_order_id = o.order_id WHERE o.order_id = ?`;
 
 /**
@@ -155,12 +155,13 @@ const ADDITION_ROOT = `SELECT o.order_type, o.business_date, o.cancelled_at, o.t
  */
 export function deliveryAdditionTarget(ctx: CommandCtx, order_id: string, business_date: string): { token: number | null } {
   const row = ctx.tx.db.prepare(ADDITION_ROOT).get(order_id) as
-    | { order_type: string; business_date: string; cancelled_at: number | null; token: number | null; table_key: string; state: string | null }
+    | { order_type: string; business_date: string; cancelled_at: number | null; token: number | null; table_key: string; state: string | null; bag: string | null }
     | undefined;
   if (row === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
   if (row.order_type !== 'delivery' || row.table_key !== `delivery:${order_id}` || row.business_date !== business_date) {
     throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'adds_to_order_id' });
   }
+  refuseWhileBagWaits(order_id, row);
   const state = row.state ?? 'waiting';
   if (state !== 'waiting' || row.cancelled_at !== null || deliveryChargeLocked(ctx.tx.db, row.table_key)) {
     throw new DomainError('DELIVERY_NOT_EDITABLE', { order_id, state: row.cancelled_at !== null ? 'cancelled' : state === 'waiting' ? 'paid' : state });

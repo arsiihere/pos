@@ -18,6 +18,7 @@ import type { BillOrderType } from '../commands/ensure-bill.js';
 import { hubBilling } from '../defaults.js';
 import { finalChoiceOf } from '../fiscal/status.js';
 import { modeNames } from './bill.js';
+import { lossMinor } from './desk-money.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { CLEANED_TABLES_JSON } from '../bill-identifier.js';
 import { DESK_QUERY_MAX, deskQueryMatches } from './desk-search.js';
@@ -90,8 +91,9 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        -- ⚠️ 05 v1.0.72 QA14-8: the bill's credit note numbers (a completed return is still found by its number)
        (SELECT json_group_array(ci.invoice_ref) FROM invoices ci WHERE ci.bill_id = b.bill_id AND ci.series = 'credit') AS credit_refs,
        -- ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its wallet payments marked Not received (the Paid list marks the row)
-       COALESCE((SELECT SUM(p.amount_minor) FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id
-                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND v.outcome = 'not_received'), 0) AS not_received_minor,
+       COALESCE((SELECT SUM(${lossMinor('p', 'v')}) FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id
+                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND v.outcome = 'not_received' AND v.cashier_from IS NOT NULL), 0) -- ⚠️ 12r v0.10 DP-12: the cashier's only
+      AS not_received_minor,
        -- ⚠️ 05 v1.0.48 QB-11 (R2-19): a live payment in of this bill taken in the caller's open shift (shift=mine)
        (EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open')

@@ -14,7 +14,7 @@ import type { HubDeps } from '../server.js';
 const Body = z.object({
   device_name: z.string().min(1).max(40),
   // 05a §6.1: a default for the form only (M-2).
-  hardware_hint: z.enum(['tablet', 'cashier_kiosk', 'kds', 'phone']).optional(),
+  hardware_hint: z.enum(['tablet', 'cashier_kiosk', 'kds', 'phone', 'rider']).optional(), // 12r v0.9 RP-1: + rider
 });
 
 const PENDING_CAP = 10;
@@ -102,6 +102,9 @@ export function registerPairRequestRoutes(app: FastifyInstance, deps: HubDeps): 
         // M92: the screen names its station while it opens.
         station_name: row.station_id === null ? null : (branchConfig()?.stations.find((station) => station.station_id === row.station_id)?.name ?? null),
         branch_name: provisionedOf(deps.config).branch_name,
+        // 12r v0.9 row H-5: the rider app builds its own command envelopes
+        tenant_id: provisionedOf(deps.config).tenant_id,
+        branch_id: provisionedOf(deps.config).branch_id,
       },
     };
   });

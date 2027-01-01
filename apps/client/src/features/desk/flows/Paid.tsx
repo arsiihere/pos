@@ -15,7 +15,8 @@ import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
 import { paidBillMinor, receiptLeft, receiptReturned, receiptShare, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, refundReady, refundRefBox, type DeskSplit } from '../model';
-import { returnLineText } from '@pos/domain';
+import { RETURN_REASONS, returnLineText, type ReturnReason as DomainReturnReason } from '@pos/domain';
+import { returnReasonKey } from '../../billing/errors';
 import type { VerifyState } from '../../billing/contracts';
 import { qtyText, shareWords } from '../../../i18n/line-qty';
 
@@ -532,7 +533,9 @@ const RETURN: Array<[ReturnReason, DeskKey]> = [
 ];
 export const returnReasonLabel = (c: string | undefined) => {
   const k = RETURN.find(([x]) => x === c)?.[1];
-  return k ? dt(k) : (c ?? '');
+  if (k) return dt(k);
+  // 12r QA R-26 (2): a delivery's own reasons (12 D-6) are not picked here, but they are read here
+  return (RETURN_REASONS as readonly string[]).includes(c ?? '') ? t(returnReasonKey(c as DomainReturnReason)) : (c ?? '');
 };
 
 export interface ReturnAsk {

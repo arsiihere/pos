@@ -1,5 +1,5 @@
 import { useContext, useEffect, useSyncExternalStore } from 'react';
-import type { HubResult } from '../../api/hub-admin';
+import type { HubError, HubResult } from '../../api/hub-admin';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { RequestNote } from '../billing/contracts';
@@ -29,6 +29,7 @@ export const FACT_KINDS: ReadonlySet<string> = new Set([
   'petty_cash',
   'petty_settle',
   'return_items',
+  'rider_short', // 12 v1.7 D-1 (a), H4-m15 (12r QA R-86)
 ]);
 
 export interface RequestFacts {
@@ -80,12 +81,18 @@ export function factsLine(kind: string, amount_minor: number | null | undefined,
 }
 
 /** the hub read, as the shell's transport serves it */
-export type RequestNoteReader = (alert_id: string) => Promise<HubResult<RequestNote>>;
+export type RequestNoteReader = (alert_id: string, kind: string) => Promise<HubResult<RequestNote>>;
 
-/** one cache of request facts per shell: each alert is read once (again when asked to refresh) */
+/** 12r QA R-88: the read got no answer (no network, let go at a sign-in, a fault of the hub). A refusal is an answer. */
+export const noAnswer = (e: HubError): boolean => e.kind !== 'api' || e.status >= 500;
+/** the wait before read n + 1 of a request whose reads got no answer */
+export const againIn = (n: number): number => [1_000, 2_000, 5_000][n] ?? 10_000;
+
+/** one cache of request facts per shell and person: an answer is read once; without an answer it is asked again while a card shows it */
 export interface RequestFactsStore {
   get(alert_id: string): RequestFacts | null | undefined;
-  load(alert_id: string, kind: string): void;
+  /** a card shows this request, until the returned function is called */
+  watch(alert_id: string, kind: string): () => void;
   subscribe(fn: () => void): () => void;
   version(): number;
 }
@@ -93,26 +100,39 @@ export interface RequestFactsStore {
 export function createRequestFactsStore(read: RequestNoteReader): RequestFactsStore {
   const cache = new Map<string, RequestFacts | null>();
   const pending = new Set<string>();
+  const cards = new Map<string, number>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const subs = new Set<() => void>();
   let v = 0;
-  const bump = () => {
-    v += 1;
-    for (const s of subs) s();
+  const load = (id: string, kind: string, n: number): void => {
+    if (cache.has(id) || pending.has(id) || timers.has(id)) return;
+    pending.add(id);
+    void read(id, kind)
+      .catch((): HubResult<RequestNote> => ({ ok: false, error: { kind: 'network' } }))
+      .then((r) => {
+        pending.delete(id);
+        if (r.ok || !noAnswer(r.error)) {
+          cache.set(id, r.ok ? factsOf(kind, r.data) : null);
+          v += 1;
+          for (const s of subs) s();
+        } else if (cards.has(id)) {
+          timers.set(id, setTimeout(() => (timers.delete(id), load(id, kind, n + 1)), againIn(n)));
+        }
+      });
   };
   return {
     get: (id) => cache.get(id),
-    load(id, kind) {
-      if (!FACT_KINDS.has(kind) || cache.has(id) || pending.has(id)) return;
-      pending.add(id);
-      void read(id)
-        .then((r) => {
-          cache.set(id, r.ok ? factsOf(kind, r.data) : null);
-        })
-        .catch(() => cache.set(id, null))
-        .finally(() => {
-          pending.delete(id);
-          bump();
-        });
+    watch(id, kind) {
+      if (!FACT_KINDS.has(kind)) return () => undefined;
+      cards.set(id, (cards.get(id) ?? 0) + 1);
+      load(id, kind, 0);
+      return () => {
+        const left = (cards.get(id) ?? 1) - 1;
+        if (left > 0) return void cards.set(id, left);
+        cards.delete(id);
+        clearTimeout(timers.get(id));
+        timers.delete(id);
+      };
     },
     subscribe(fn) {
       subs.add(fn);
@@ -122,24 +142,25 @@ export function createRequestFactsStore(read: RequestNoteReader): RequestFactsSt
   };
 }
 
-/** one store per shell (the shell's transport reads); outside a shell (unit renders) no facts are read */
-const STORES = new WeakMap<object, RequestFactsStore>();
+/** one store per shell and person (what a person may read is theirs); outside a shell (unit renders) no facts are read */
+const STORES = new WeakMap<object, { staff_id: string | null; store: RequestFactsStore }>();
 function storeOf(shell: Shell | null): RequestFactsStore | null {
   if (shell === null) return null;
+  const staff_id = shell.me?.staff_id ?? null;
   let s = STORES.get(shell.api);
-  if (s === undefined) {
+  if (s === undefined || s.staff_id !== staff_id) {
     const api = billingApi(shell.api as unknown as BillingTransport);
-    s = createRequestFactsStore((id) => api.requestNote(id));
+    s = { staff_id, store: createRequestFactsStore((id, kind) => api.requestNote(id, kind)) };
     STORES.set(shell.api, s);
   }
-  return s;
+  return s.store;
 }
 
 /** a request's facts on any surface (null until read, or outside the shell / without facts) */
 export function useRequestFacts(alert_id: string, kind: string): RequestFacts | null {
   const store = storeOf(useContext(ShellContext));
   useSyncExternalStore(store?.subscribe ?? noSub, store?.version ?? zero);
-  useEffect(() => store?.load(alert_id, kind), [store, alert_id, kind]);
+  useEffect(() => store?.watch(alert_id, kind), [store, alert_id, kind]);
   return store?.get(alert_id) ?? null;
 }
 const noSub = () => () => undefined;

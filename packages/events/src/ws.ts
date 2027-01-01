@@ -323,7 +323,11 @@ export const GuestsNow = z.array(z.object({ table_id: Id, seating_id: Id.nullabl
 export type GuestsNow = z.infer<typeof GuestsNow>;
 export const WsGuests = z.object({ type: z.literal('guests'), tables: GuestsNow });
 
+// ⚠️ 12r v0.10 §6.9: a rider's last position changed (no content) — devices showing the Delivery screen refetch `rider-live`
+export const WsRiderMoved = z.object({ type: z.literal('rider_moved') });
+
 export const WsServerMessage = z.discriminatedUnion('type', [
+  WsRiderMoved,
   z.object({
     type: z.literal('catch_up'),
     as_of_seq: z.number().int(),

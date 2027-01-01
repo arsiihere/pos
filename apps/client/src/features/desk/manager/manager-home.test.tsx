@@ -88,6 +88,15 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650Bills paid 132', 'CardRs 48,200', 'Still openRs 41,95013 bills', 'DiscountsRs 3,9407 · See who gave them']);
   });
 
+  it('[12r GH-1] Rider trips stands with the tools only while riders are tracked', async () => {
+    await home({ can: { ...ALL, riders: true } });
+    const tool = $$('.dk-tool').find((b) => b.textContent!.startsWith('Rider trips'))!;
+    m.click(tool);
+    expect(nav.mock.calls.at(-1)![0]).toBe('/rider-trips');
+    await home({ can: { ...ALL, riders: false } });
+    expect($$('.dk-tool').some((b) => b.textContent!.startsWith('Rider trips'))).toBe(false);
+  });
+
   it('the tools in the frame order with their chips; each opens its screen', async () => {
     await home();
     expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Money trail', 'Shifts', 'Closed days', 'To verify', 'Activity log']);
@@ -105,6 +114,13 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
   it('a tool the person may not use is not there (05a C-1)', async () => {
     await home({ can: { ...ALL, trail: false, audit: false, devices: true } });
     expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Shifts', 'Closed days', 'To verify', 'Devices']);
+  });
+
+  it('[13 v1.3 §8] Customers, only for who may archive one; it opens #/customers', async () => {
+    await home({ can: { ...ALL, customers: true } });
+    const tool = $$('.dk-tool').find((b) => b.querySelector('b')!.textContent === 'Customers')!;
+    m.click(tool);
+    expect(nav.mock.calls.at(-1)![0]).toBe('/customers');
   });
 
   it('requests waiting: what, reason, % of the bill, who, when, amount; approve on your own phone', async () => {

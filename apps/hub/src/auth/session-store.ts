@@ -79,9 +79,10 @@ function shift(sessionId: string, lastActivityAt: number, by: number): void {
 
 export const idlePause = {
   // M95: at boot every device starts paused at HubStarted.hub_down_at (boot time on a first boot).
+  // 12r v0.9 RS-3 (row H-4): a rider phone never opens a socket, so it gets no pause row: only the plain idle rule applies.
   boot(db: Database.Database, at: number): void {
     const map = new Map<string, DevicePause>();
-    const rows = db.prepare('SELECT device_id FROM devices WHERE revoked_at IS NULL').all() as Array<{ device_id: string }>;
+    const rows = db.prepare("SELECT device_id FROM devices WHERE revoked_at IS NULL AND device_type <> 'rider'").all() as Array<{ device_id: string }>;
     for (const row of rows) map.set(row.device_id, { open_sockets: 0, paused_at: at, paused_since: at });
     pauses.set(db, map);
   },

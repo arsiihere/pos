@@ -2,6 +2,7 @@ import { DomainError, LISTED_ONLY_SCREENS, SCREEN_KEYS, screensOffered, type Dev
 import type { DeviceProfileSetPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { requireRider } from '../delivery/commands/dispatch-trip.js';
 import { endSession, type SessionRow } from '../auth/session-store.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -128,7 +129,7 @@ export function registerSetDeviceProfile(app: FastifyInstance, deps: HubDeps): v
         };
         // 3. merge (G-e) and validate
         const next = merge(before, payload);
-        validate(ctx, device.device_type, next);
+        validate(ctx, device.device_type, next, before.staff_ids);
         // 4. self-guard (M-6)
         const editor = ctx.actor.staffId;
         // ⚠️ 05a v1.0.14 HA-7: a staff session only (taking yourself off the list you signed in through); an admin
@@ -196,7 +197,7 @@ function merge(before: Merged, payload: Payload): Merged {
 }
 
 /** §6.3 step 3 on the merged profile. */
-function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged): void {
+function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged, listedBefore: readonly string[]): void {
   if (p.access === 'listed') {
     if (p.staff_ids.length < 1 || p.staff_ids.length > 20 || new Set(p.staff_ids).size !== p.staff_ids.length) {
       throw invalid('staff_ids', 'listed needs 1–20 unique people');
@@ -204,6 +205,14 @@ function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged): void {
     for (const staff_id of p.staff_ids) {
       if (ctx.directory.get(staff_id) === undefined) throw new DomainError('STAFF_NOT_FOUND', { staff_id });
     }
+  }
+  // 12r v0.9 RP-2, §11.1: a rider phone stays `listed`, no screens (a point needs `pass`); a person added is a rider by
+  // 12 R-1. One already on the list who lost `deliver-orders` stays (he cannot sign in), and never blocks an edit.
+  if (deviceType === 'rider') {
+    if (p.access !== 'listed') throw invalid('access', 'a rider phone is listed');
+    if (p.screens.length > 0) throw invalid('screens', 'a rider phone has no screens');
+    for (const staff_id of p.staff_ids) if (!listedBefore.includes(staff_id)) requireRider(ctx, staff_id);
+    return;
   }
   const offered = screensOffered(deviceType);
   // [08d G-1] 05a v1.0.6 D-1: at most one of each key (7 with the 08d screen key), not a fixed 6

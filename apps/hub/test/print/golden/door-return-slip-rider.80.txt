@@ -1,0 +1,16 @@
+# Door return slip · to a rider · 48 columns · gutter: B=bold, size WxH, I=inverse
+     +------------------------------------------------+
+ B...|           Arif Chatkhara - Lake City           |
+ B12I|▓▓▓▓▓▓▓▓▓▓▓▓▓DOOR▓PAYMENT▓RETURNED▓▓▓▓▓▓▓▓▓▓▓▓▓▓|
+ B...|D12                               30 Dec 9:41 PM|
+ ....|================================================|
+ B...|Paid to: Owais (rider)                          |
+ B22.|                Ｒｓ  １，７４０                |
+ ....|Found in JazzCash                       Rs 1,580|
+ ....|================================================|
+ ....|Asked by Sana, approved by Mr Tariq             |
+ ....|                                                |
+ ....|                                                |
+ ....|Signature: _____________________________________|
+     +------------------------------------------------+
+     ✂ cut (GS V 66 0)

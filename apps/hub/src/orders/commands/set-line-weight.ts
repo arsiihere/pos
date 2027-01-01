@@ -2,6 +2,7 @@ import { DomainError, orderLineTotalMinor } from '@pos/domain';
 import type { EventDraft, ItemAddedPayload, LineWeightSetPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { requireBagChecked } from '../../billing/delivery-locks.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hasUnitOutOfBilling } from '../ledger.js';
@@ -23,6 +24,7 @@ type Payload = z.infer<typeof SetLineWeightPayload>;
 
 interface Row {
   order_id: string;
+  order_type: string;
   billed_at: number | null;
   units: number;
   comped_units: number;
@@ -33,7 +35,7 @@ interface Row {
 }
 
 // One statement: the line, its order's billed_at and its ItemAdded copy (stream order:<order_id>, events_stream index).
-const READ = `SELECT l.order_id, o.billed_at, l.units, l.comped_units, l.removed_units, l.voided_units,
+const READ = `SELECT l.order_id, o.order_type, o.billed_at, l.units, l.comped_units, l.removed_units, l.voided_units,
        (SELECT e.payload FROM events e
          WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemAdded'
            AND json_extract(e.payload, '$.order_item_id') = l.order_item_id
@@ -48,6 +50,7 @@ function setLineWeight(ctx: CommandCtx, p: Payload): { events: EventDraft[]; res
   const row = ctx.tx.db.prepare(READ).get(p.order_item_id) as Row | undefined;
   if (row === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_item_id: p.order_item_id });
   if (row.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: row.order_id });
+  if (row.order_type === 'delivery') requireBagChecked(ctx.tx.db, row.order_id); // ⚠️ 12 v1.11 CH-5 (QA R-55)
   const copy = row.added === null ? null : (JSON.parse(row.added) as Copy);
   // §3.6: a weighed line is an item line with requires_weighing (01c V18: never a deal part, never a linked option).
   if (copy === null || copy.line_kind !== 'item' || !copy.requires_weighing) throw new DomainError('LINE_NOT_WEIGHED', { order_item_id: p.order_item_id });

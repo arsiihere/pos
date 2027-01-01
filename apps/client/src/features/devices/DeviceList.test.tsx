@@ -45,6 +45,8 @@ describe('[05a §6.8 m-15] page groups, first match wins', () => {
     ['kds is Kitchen, even with a listed person', row({ device_id: 'a', device_type: 'kds', access: null, screens: [] }), 'kitchen'],
     ['listed with one person is Personal, whatever its first screen', row({ device_id: 'b', device_type: 'phone', access: 'listed', people: [ALI], screens: ['manager'] }), 'personal'],
     ['listed with two people goes by its first screen', row({ device_id: 'c', access: 'listed', people: [ALI, BILAL], screens: ['manager'] }), 'back_office'],
+    ['[12r A-1] a rider phone is Rider phones, with one person', row({ device_id: 'r1', device_type: 'rider', access: 'listed', people: [ALI], screens: [] }), 'riders'],
+    ['[12r A-1] and with several', row({ device_id: 'r2', device_type: 'rider', access: 'listed', people: [ALI, BILAL], screens: [] }), 'riders'],
     ['takeaway is Counter', row({ device_id: 'd', device_type: 'cashier_kiosk', screens: ['takeaway', 'cashier'] }), 'counter'],
     ['cashier first is Counter', row({ device_id: 'e', screens: ['cashier', 'dine_in'] }), 'counter'],
     ['parking is Counter', row({ device_id: 'f', screens: ['parking'] }), 'counter'],

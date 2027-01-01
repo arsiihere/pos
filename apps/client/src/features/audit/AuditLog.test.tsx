@@ -6,7 +6,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { AuditApi, AuditPage } from './api';
 import { AuditLog } from './AuditLog';
 import { createLiveBus } from '../staff/shell/live';
-import { DAY, entry, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
+import { at, DAY, entry, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
 
 // 04 §8 Audit log screen (VU2a; 04-S03): `view-audit-log`, default today on the hub clock ([from, to), whole day),
 // newest first, rows as the Audit frame, infinite scroll by meta.next_cursor, loading / empty / hub-down states,
@@ -37,6 +37,15 @@ function render(api: AuditApi, shell: Shell = shellFor(undefined, undefined, api
 const rowTexts = (mm: Mounted) => [...mm.container.querySelectorAll('.au__body .aur')].map((r) => [...r.children].map((c) => c.textContent));
 
 describe('[04 §8; VU2a] audit log screen', () => {
+  // ⚠️ 12r QA R-14 (04 v1.0.19 row U-3)
+  it.each([true, false])('[R-14; 12r v0.12 SW-3] a tap made without signal: the arrival, and "tapped 9:25 PM" beside it only with the rider app on (%s)', async (app) => {
+    const e = entry({ action: 'delivery_came_back', detail_json: JSON.stringify({ happened_at: at(21, 25) }) });
+    const { api } = fakeApi({ first: { entries: [e, entry({ seq: 2 })], next_cursor: null } });
+    const mm = render(api, { ...shellFor(undefined, undefined, api), config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: app } }) } } as never);
+    await flush();
+    expect([...mm.container.querySelectorAll('.aur .t')].map((x) => x.textContent).filter((x) => x !== '' && /\d/.test(x!))).toEqual([app ? '9:32 PMtapped 9:25 PM' : '9:32 PM', '9:32 PM']);
+  });
+
   it('[04 #60] opens on today, whole day on the hub clock: from = hub midnight, to = the next ([from, to)); no staff, no action', async () => {
     const { api, calls } = fakeApi({ first: { entries: ROWS, next_cursor: null } });
     const mm = render(api);

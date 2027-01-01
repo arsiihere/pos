@@ -1302,14 +1302,14 @@ describe('[05 v1.0.59 QA7-3, R7-3] a count with a difference needs its reason', 
 
 describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envelope excluded; 01d raise / closeMany their own bound)', () => {
   for (const n of [1, 40]) {
-    it(`[05 §6.17] CountShift at ${n} payment(s): the shift (1) + the open petty requests (1) = 2; + the note (1) = 3; the raise and the obsolete close are 01d's`, async () => {
+    it(`[05 §6.17] CountShift at ${n} payment(s): the shift (1) + the open petty requests (1) + the open door payment returns (1, 12r v0.9 row K-1) = 3; + the note (1) = 4; the raise and the obsolete close are 01d's`, async () => {
       const { cashier, manager, waiter, drawer } = await start();
       for (let i = 1; i < n; i += 1) pay(drawer, 1_000);
       const expected = EXPECTED + (n - 1) * 1_000;
       const in01d = counting01d();
       try {
         await count(cashier, { shift_id: drawer, counted_minor: expected });
-        expect(handled['count-shift']).toBe(2);
+        expect(handled['count-shift']).toBe(3); // 12r v0.9 (row K-1): + 1, the shift's open door payment returns
         expect(in01d.raise + in01d.close).toBe(0);
 
         const m = await openShift(manager, {
@@ -1331,7 +1331,7 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
         );
         expect(
           handled['count-shift']! - (in01d.raise + in01d.close - before01d),
-        ).toBe(3);
+        ).toBe(4);
 
         await count(waiter, { shift_id: drawer, counted_minor: 1 });
         expect(handled['count-shift']).toBe(1); // a refusal stops after the read
@@ -1341,20 +1341,20 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
     });
   }
 
-  it('[05 §6.18] CloseShift: the shift with its open advances (1) + the open petty requests (1) = 2; + the note = 3 (≤ 5)', async () => {
+  it('[05 §6.18] CloseShift: the shift with its open advances (1) + the open petty requests (1) + the open door payment returns (1, 12r v0.9 row K-1) = 3; + the note = 4 (≤ 5)', async () => {
     const { owner, drawer } = await start();
     await closeShift(owner, {
       shift_id: drawer,
       skip_count: true,
       note: noteSecret('skip note 99f1'),
     });
-    expect(handled['close-shift']).toBe(3);
+    expect(handled['close-shift']).toBe(4);
     const o = await openShift(owner, { float_minor: 0, as_drawer: false });
     await closeShift(owner, { shift_id: o, skip_count: true });
-    expect(handled['close-shift']).toBe(2);
+    expect(handled['close-shift']).toBe(3);
   });
 
-  it('[05 §6.19, DG-7] HandoverCount: the shift (1) + the receiver\'s open shift (1) + the open petty requests (1) = 3 (≤ 6); a refusal stops early', async () => {
+  it('[05 §6.19, DG-7] HandoverCount: the shift (1) + the receiver\'s open shift (1) + the open petty requests (1) + the open door payment returns (1, 12r v0.9 row K-1) = 4 (≤ 6); a refusal stops early', async () => {
     const { cashier, drawer } = await start();
     await handover(cashier, { shift_id: drawer, counted_minor: 1, to_staff_id: 'S_NOPE' });
     expect(handled['handover-count']).toBe(1);
@@ -1362,7 +1362,7 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
     try {
       const r = await handover(cashier, { shift_id: drawer, counted_minor: EXPECTED, to_staff_id: STAFF.manager });
       expect(r.status, JSON.stringify(r.error)).toBe(200);
-      expect(handled['handover-count']! - (in01d.raise + in01d.close)).toBe(3);
+      expect(handled['handover-count']! - (in01d.raise + in01d.close)).toBe(4);
     } finally {
       in01d.restore();
     }

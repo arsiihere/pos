@@ -47,6 +47,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
     payload: gzipSync(JSON.stringify(body(1, [pushDoc(ownerDoc(ids.branchId, 'DAY_CROSS_TENANT'))]))),
   }),
   'POST /v1/sync/owner-days/reset': () => ({ url: '/v1/sync/owner-days/reset' }), // 07 §6.2: no body, no content type
+  'POST /v1/rider-relay/hub': () => ({ url: '/v1/rider-relay/hub', payload: { ack: [], down: [], devices: [] } }), // 12r §6.12: the branch is the key's
   // 07 §6.3: tenant B's branch → 404 BRANCH_NOT_FOUND before any statement
   'GET /v1/admin/owner-view/branches': () => ({ url: '/v1/admin/owner-view/branches' }), // the token's own branches only
   'GET /v1/admin/owner-view/days': (ids) => ({ url: `/v1/admin/owner-view/days?branch_id=${ids.branchId}` }),

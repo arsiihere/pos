@@ -16,6 +16,17 @@ export const DeliverySettingsBody = z
     // threshold in open keys (default 10). Absent in a body = keep the stored value (or the default); always sent out.
     slow_kitchen_ms: z.number().int().min(0).max(7_200_000).optional(),
     rush_open_orders: z.number().int().min(1).max(300).optional(),
+    // ⚠️ 12r v0.12 §3.1a SW-1 (12-Q71): the rider app itself. Absent in a body = keep; in the snapshot only while it is on, and
+    // card at the door, positions, online and the point only with it.
+    rider_app_enabled: z.boolean().optional(),
+    // ⚠️ 12r v0.10 DP-1 (01a v2.28 S-1): card at the door. Absent in a body = keep; in the snapshot only while it is on.
+    door_card_enabled: z.boolean().optional(),
+    // ⚠️ 12r v0.10 GT-8, RL-8, MP-3 (01a v2.29 S-1): where the riders are, riders online, the restaurant's own point (both
+    // numbers or none; null clears it). Absent in a body = keep; in the snapshot only when on, or set.
+    rider_tracking_enabled: z.boolean().optional(),
+    rider_online_enabled: z.boolean().optional(),
+    branch_lat: z.number().min(-90).max(90).nullable().optional(),
+    branch_lng: z.number().min(-180).max(180).nullable().optional(),
   })
   .strict();
 export type DeliverySettingsBody = z.infer<typeof DeliverySettingsBody>;

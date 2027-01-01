@@ -20,6 +20,35 @@ describe('[12 v1.5 §8 Board, DR-2] rider-lane time axis — window and ticks', 
     expect(pctOf(w, local(15, 0))).toBe(100);
   });
 
+  it('[12r QA R-38] the leaving time goes under a stop or the home mark that stands on it, else it stays', () => {
+    const lane = (promised: number) => ({ out_at: NOW - 20 * 60_000, back_by: NOW + 30 * 60_000, behind: false, stops: [{ order_id: 'O', token_label: 'D1', promised_at: promised, late: false, done: false }] });
+    const w = axisWindow(NOW);
+    expect(laneTrack(lane(NOW - 15 * 60_000), w, NOW, 'wide', 620).leg!.low).toBe(true);
+    expect(laneTrack(lane(NOW + 10 * 60_000), w, NOW, 'wide', 620).leg).not.toHaveProperty('low');
+  });
+
+  it('[12r QA R-38] orders stand beside each other: the tick of a delivered one and a carried date take more room', () => {
+    const w = axisWindow(NOW);
+    const stop = (token_label: string, done: boolean) => ({ order_id: token_label, token_label, promised_at: NOW + 5 * 60_000, late: false, done });
+    const at = (stops: ReturnType<typeof stop>[], px: number) => laneTrack({ out_at: NOW - 20 * 60_000, back_by: NOW + 30 * 60_000, behind: false, stops }, w, NOW, 'wide', px);
+    const px = (t: ReturnType<typeof at>, i: number) => (t.stops[i]!.pct / 100) * 900;
+    const t = at([stop('D240', true), stop('D241', false), stop('D242', false)], 900);
+    expect(px(t, 1) - px(t, 0)).toBeGreaterThanOrEqual(96); // "✓ D240" is 92 px wide
+    expect(px(t, 2) - px(t, 1)).toBeCloseTo(85.5); // the ordinary distance
+    const late = at([stop('D240 2026-12-30', false), stop('D241', false)], 900); // "D240 · Carried · 30 Dec"
+    expect(px(late, 1) - px(late, 0)).toBeGreaterThan(250);
+    expect(at([stop('D240 2026-12-30', false), stop('D241 2026-12-30', false)], 560).onAxis).toBe(false); // no room: in the row
+  });
+
+  it('[12r QA R-38] a narrow track leaves out quarters until no label lies over another', () => {
+    const w = axisWindow(NOW);
+    for (const px of [280, 520]) {
+      const at = axisTicks(w, NOW, OFF, px).map((x) => ({ px: (x.pct / 100) * px, half: x.now === true ? 38 : 31 })).sort((a, b) => a.px - b.px);
+      expect(at.length).toBeGreaterThan(2);
+      for (let i = 1; i < at.length; i++) expect(at[i]!.px - at[i]!.half).toBeGreaterThanOrEqual(at[i - 1]!.px + at[i - 1]!.half);
+    }
+  });
+
   it('quarter hours inside the window in local time; the one within 7.5 min of now gives way to the now label', () => {
     const ticks = axisTicks(axisWindow(NOW), NOW, OFF);
     expect(ticks.filter((x) => !x.now).map((x) => x.ms)).toEqual([local(12, 30), local(12, 45), local(13, 0), local(13, 15), local(13, 45), local(14, 0)]);

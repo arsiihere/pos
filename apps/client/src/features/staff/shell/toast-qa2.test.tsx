@@ -82,6 +82,51 @@ describe('[02b v1.0.45 DN-B48] toast timing', () => {
   });
 });
 
+describe('[12r QA R-73] a toast that stays', () => {
+  it('stays until it is tapped away; another toast shows over it and then it is back; two of them come one after the other', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'D230 cannot go', tone: 'warn', stay: true }));
+    act(() => bus.show({ text: 'D231 cannot go', tone: 'warn', stay: true }));
+    advance(600_000);
+    expect(shown()?.textContent).toContain('D230 cannot go');
+    act(() => bus.show({ text: 'Saved' }));
+    expect(shown()?.textContent).toContain('Saved');
+    advance(TOAST_MS + 10);
+    expect(shown()?.textContent).toContain('D230 cannot go');
+    m.click(shown()!.querySelector('[data-toast-close]'));
+    expect(shown()?.textContent).toContain('D231 cannot go');
+    act(() => shown()!.click());
+    expect(shown()).toBeNull();
+  });
+
+  it('it names its bags; one that has left is not named any more, and with the last one it goes by itself', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'Not sent', stay: true, about: { orders: [{ id: 'A', token: 'D247' }, { id: 'B', token: 'D251' }], until: 'gone' } }));
+    act(() => bus.show({ text: 'D246 cannot go', stay: true, about: { orders: [{ id: 'C', token: 'D246' }], until: 'sent' } }));
+    expect(shown()?.querySelector('small')?.textContent).toBe('D247 D251');
+    expect(bus.waitsFor()).toEqual(['A', 'B']);
+    act(() => bus.left(['A'], 'gone'));
+    expect(shown()?.querySelector('small')?.textContent).toBe('D251');
+    act(() => bus.left(['B', 'C'], 'gone'));
+    expect(shown()?.textContent).toContain('D246 cannot go'); // it says who has the bag: that it has left is no reason to go
+    act(() => bus.left(['C'], 'sent'));
+    expect(shown()).toBeNull();
+  });
+
+  it('a toast that was there goes when one that stays comes', () => {
+    const bus = createToastBus();
+    m = mount();
+    m.render(<ToastView bus={bus} />);
+    act(() => bus.show({ text: 'Kashif goes with D230' }));
+    act(() => bus.show({ text: 'D230 cannot go', tone: 'warn', stay: true }));
+    expect(shown()?.textContent).toContain('D230 cannot go');
+  });
+});
+
 describe('[02b v1.0.45 DN-B48] the dine floor toast sits at the top', () => {
   it('[02b v1.0.45 DN-B48] .dn-floor moves the toast to the top, clear of the Seat button and the dock', () => {
     const DIR = join(__dirname, '../../../../../../packages/ui-kit/components');

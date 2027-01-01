@@ -33,9 +33,17 @@ describe('[05 §8 Errors; §9] billingErrorKey (task 43a)', () => {
   it('SHIFT_NOT_OPEN, BILL_SPLIT_INVALID and PERMISSION_DENIED read their reason text', () => {
     expect(billingErrorKey('SHIFT_NOT_OPEN', { reason: 'no_drawer_shift' })).toBe('errors.SHIFT_NOT_OPEN.no_drawer_shift');
     expect(billingErrorKey('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' })).toBe('errors.SHIFT_NOT_OPEN.payment_shift_closed');
+    expect(billingErrorKey('DELIVERY_STATE_CHANGED', { state: 'settled', reason: 'cash_given_back' })).toBe('errors.DELIVERY_STATE_CHANGED.cash_given_back'); // 12r v0.10 §3.7a
+    expect(billingErrorKey('DELIVERY_STATE_CHANGED', { state: 'out' })).toBe('errors.DELIVERY_STATE_CHANGED');
     expect(billingErrorKey('BILL_SPLIT_INVALID', { reason: 'deal_whole', order_item_id: 'i' })).toBe('errors.BILL_SPLIT_INVALID.deal_whole');
     expect(billingErrorKey('PERMISSION_DENIED', { reason: 'not_own_payment' })).toBe('errors.PERMISSION_DENIED.not_own_payment');
     expect(billingErrorKey('PERMISSION_DENIED', { reason: 'outside_scope' })).toBe('errors.PERMISSION_DENIED.outside_scope');
+  });
+
+  // ⚠️ 12r QA R-12: cash, a discount, a comp taken off: wherever the bill is frozen because nobody said where the bag is
+  it('[12r R-12] DELIVERY_BILL_FROZEN of a Came back asks for the bag; of one that is out, not', () => {
+    expect(billingErrorKey('DELIVERY_BILL_FROZEN', { order_id: 'O', state: 'came_back' })).toBe('errors.bag_not_checked');
+    expect(billingErrorKey('DELIVERY_BILL_FROZEN', { order_id: 'O', state: 'out' })).toBe('errors.DELIVERY_BILL_FROZEN');
   });
 
   it('an unknown reason never shows a raw key: the generic text', () => {

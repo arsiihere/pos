@@ -6,6 +6,7 @@ import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/re
 import { buildRiderSlipDoc, collectLines, type RiderSlipInput } from '../../src/print/render/rider-slip.js';
 import { buildPrinterTestDoc, TEST_SLIP_QR } from '../../src/print/render/test-slip.js';
 import { goldenLines, qrPayloads } from './golden.js';
+import { buildDoorReturnSlipDoc, type DoorReturnSlipInput } from '../../src/print/render/door-return-slip';
 import { buildSettlementSlipDoc, type SettlementSlipInput } from '../../src/print/render/settlement-slip';
 
 // ⚠️ 03c v1.0.17 SL-9 (owner 2026-11-29 DESK-BUILD, R14): every slip's text render equals its golden file
@@ -334,6 +335,15 @@ describe('[12 v1.7 DB-1] delivery bill = the golden render', () => {
       expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
       expect(qrPayloads(doc, cols), 'no bill-code QR on the delivery bill').toEqual([]);
     });
+
+    // ⚠️ 12r v0.10 DP-2 (03c v1.0.46 P-1): `door_card_enabled` on
+    it(`[12r DP-2] delivery-bill-card.${mm}`, () => {
+      const base = input();
+      const doc = buildCheckBillDoc({ ...base, totals_by_mode: [...base.totals_by_mode!, { name: 'Card', rate_bp: 500, total_minor: 157_500 }] }, docCtx(cols));
+      const { actual, expected } = goldenLines(doc, cols, `delivery-bill-card.${mm}`);
+      expect(actual).toEqual(expected);
+      expect(paperProblems('check_bill', doc), '05 v1.0.71 QA13-11: the paper guard').toEqual([]);
+    });
   }
 });
 
@@ -444,6 +454,9 @@ describe('[12 R-6, 03c P-1] rider slips = the golden renders', () => {
   for (const [cols, mm] of WIDTHS) {
     for (const [name, input] of [
       ['rider-slip-collect', RIDER],
+      // ⚠️ 12r v0.10 DP-2 (03c v1.0.46 P-1): `door_card_enabled` on, the card at the wallets' price and at its own
+      ['rider-slip-collect-card', { ...RIDER, collect: ['Cash Rs 1,740', 'JazzCash / Easypaisa / Card Rs 1,580'] }],
+      ['rider-slip-collect-card-own-price', { ...RIDER, collect: [...RIDER.collect!, 'Card Rs 1,620'] }],
       ['rider-slip-paid', { ...RIDER, landmark: null, collect: null }],
       // ⚠️ 12 v1.5 DR-9, DR-3, 12-Q44 (tests 69, 81): name, by-time, the charge line, rider and bag, tender, note
       ['rider-slip-full', { ...RIDER, customer_name: 'Ahmed Raza', by_text: '2:55 PM', items: [...RIDER.items, { units: 1, name: 'Delivery charge' }], rider_line: 'Rider Asad - bag 1 of 3', collect: ['Rs 1,740'], tender_line: 'THEY GIVE Rs 2,000 - BRING CHANGE Rs 260', note: 'Gate 2, do not ring the bell' }],
@@ -497,6 +510,33 @@ describe('[12 v1.6 S-4, 03c P-1] the settlement slip = the golden renders', () =
     ] as const) {
       it(`[P-1] ${name}.${mm}`, () => {
         const { actual, expected } = goldenLines(buildSettlementSlipDoc(input as SettlementSlipInput, cols), cols, `${name}.${mm}`);
+        expect(actual).toEqual(expected);
+      });
+    }
+  }
+});
+
+// 12r v0.10 §6.4a (03c v1.0.46 row P-1): the door return slip = the golden renders
+const DOOR_RETURN: DoorReturnSlipInput = {
+  copy: false,
+  branch_name: 'Arif Chatkhara - Lake City',
+  token_label: 'D12',
+  time_text: '30 Dec 9:41 PM',
+  rider_name: 'Owais',
+  cash_text: 'Rs 1,740',
+  found: { mode_name: 'JazzCash', seen_text: 'Rs 1,580' },
+  asked_by: 'Sana',
+  approved_by: 'Mr Tariq',
+};
+
+describe('[12r §6.4a, 03c P-1] the door return slip = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, input] of [
+      ['door-return-slip-rider', DOOR_RETURN],
+      ['door-return-slip-customer-copy', { ...DOOR_RETURN, copy: true, token_label: 'D7 2026-12-29', rider_name: null, cash_text: 'Rs 180', found: null }],
+    ] as const) {
+      it(`[P-1] ${name}.${mm}`, () => {
+        const { actual, expected } = goldenLines(buildDoorReturnSlipDoc(input as DoorReturnSlipInput, cols), cols, `${name}.${mm}`);
         expect(actual).toEqual(expected);
       });
     }

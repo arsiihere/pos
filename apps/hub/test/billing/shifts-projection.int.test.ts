@@ -255,6 +255,7 @@ describe('[05 §5] shifts projection', () => {
     expect([...SHIFTS_EVENT_TYPES].sort()).toEqual(
       [
         'ShiftOpened',
+        'DoorPaymentReturned', // 12r v0.10 (05 v1.0.116 row B-1 (g))
         'ShiftCounted',
         'ShiftCountSkipped',
         'HandoverCounted',

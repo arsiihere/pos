@@ -1,0 +1,17 @@
+# Door return slip · to the customer, copy · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B...|           ** COPY **           |
+ B...|   Arif Chatkhara - Lake City   |
+ B12I|▓▓▓▓▓DOOR▓PAYMENT▓RETURNED▓▓▓▓▓▓|
+ B...|D7 2026-12-29     30 Dec 9:41 PM|
+ ....|================================|
+ B...|Paid to: Customer               |
+ B12.|             Rs 180             |
+ ....|================================|
+ ....|Asked by Sana, approved by Mr   |
+ ....|Tariq                           |
+ ....|                                |
+ ....|                                |
+ ....|Signature: _____________________|
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

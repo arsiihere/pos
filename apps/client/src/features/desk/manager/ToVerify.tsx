@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Chip, Ico, Money, Num, Tm } from '../parts';
+import { Ico, Money, Num, Tm } from '../parts';
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
 import { Back, dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
-import { useVerifyAnswer, VerifyButtons, walletText } from './verify-answer';
+import { useVerifyAnswer, verifyBill, VerifyButtons, VerifyState, walletText } from './verify-answer';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
-import { idName } from '../Rail';
 import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
@@ -34,7 +35,7 @@ export function ToVerify(p: ReportProps) {
   const rows = hubRows === null ? null : shownToVerify(hubRows, answered, listOrder);
   // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
   // ⚠️ 05 v1.0.95 QA28-4a: the one answer (verify-answer.tsx), shared with Close the day's wallet row
-  const v = useVerifyAnswer(p, { after: load, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
+  const v = useVerifyAnswer(p, { after: load, rows: hubRows, onAnswered: (row, outcome) => setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome })) });
   // ⚠️ 05 v1.0.81 QA21-2: an earlier business day's payment still to verify stays here, named by its day, until ticked
   const waiting = (rows ?? []).filter((r) => r.state === 'unverified');
   const first = waiting[0]?.payment_id ?? null;
@@ -45,20 +46,6 @@ export function ToVerify(p: ReportProps) {
     groups.set(k, { n: x.n + 1, sum: x.sum + r.amount_minor });
   }
   const total = waiting.reduce((a, r) => a + r.amount_minor, 0);
-  const state = (r: ToVerifyRow) =>
-    r.state === 'unverified' ? (
-      <Chip tone="warn" icon="clock">
-        {dt('ver.waiting')}
-      </Chip>
-    ) : r.state === 'verified' ? (
-      <Chip tone="ok" icon="check">
-        {dt('ver.matched')}
-      </Chip>
-    ) : (
-      <Chip tone="danger" icon="x">
-        {dt('ver.not')}
-      </Chip>
-    );
   return (
     <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
       <main className="dk-page">
@@ -90,7 +77,7 @@ export function ToVerify(p: ReportProps) {
                       <td dir="ltr">
                         {/* ⚠️ 05 v1.0.84 QA22-10: the earlier day's date is said once — "Token 2 · from 11 Dec", never
                             "Token 2 2026-12-11 · from 11 Dec" (the identifier's own date dropped when "from" names it) */}
-                        <b>{idName(r.from_business_date !== undefined && r.identifier.endsWith(` ${r.from_business_date}`) ? r.identifier.slice(0, -(r.from_business_date.length + 1)) : r.identifier)}</b>
+                        <b>{verifyBill(r)}</b>
                         {r.from_business_date !== undefined && (
                           <small className="dk-ver-from">
                             {' · '}
@@ -105,8 +92,11 @@ export function ToVerify(p: ReportProps) {
                       <td>
                         <Money m={r.amount_minor} />
                       </td>
-                      <td>{r.taken_by_name ?? '—'}</td>
-                      <td className="dk-ver-state">{state(r)}</td>
+                      <td>
+                        {r.taken_by_name ?? '—'}
+                        {r.door !== undefined && r.door.rider_name !== null && <small className="dk-ver-from"> · {fill(t('dpay.ver.rider'), { name: r.door.rider_name })}</small>}
+                      </td>
+                      <td className="dk-ver-state"><VerifyState row={r} /></td>
                       <td>
                         {/* ⚠️ 05 v1.0.86 QA23-12, v1.0.88 QA24-17: the buttons' place and order (VerifyButtons) */}
                         <VerifyButtons row={r} v={v} online={p.online} />

@@ -129,6 +129,12 @@ function ruleFromSeed(seed: JurisdictionRuleValues): SnapshotBillingRule {
   };
 }
 
+/** 12r v0.10 (05 v1.0.115 row B-3): the branch's billing with these modes switched on, to price and take a payment made before the switch. */
+export function withModesOn(billing: HubBilling, mode_ids: readonly string[]): HubBilling {
+  if (!billing.settings.payment_modes.some((m) => !m.is_active && mode_ids.includes(m.mode_id))) return billing;
+  return { ...billing, settings: { ...billing.settings, payment_modes: billing.settings.payment_modes.map((m) => (mode_ids.includes(m.mode_id) ? { ...m, is_active: true } : m)) } };
+}
+
 /** #14b: the jurisdiction rule row in force on `business_date` (the latest `effective_from` ≤ it); null = none. */
 export function ruleInForce(billing: HubBilling, business_date: string): SnapshotBillingRule | null {
   let best: SnapshotBillingRule | null = null;

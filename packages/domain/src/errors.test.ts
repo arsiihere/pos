@@ -40,6 +40,15 @@ describe('errors', () => {
     expect(ErrorCatalogue).toHaveProperty('MEAL_PERSON_NOT_FOUND', { status: 404 });
   });
 
+  it('[12r v0.10 §9; F §6.2] registers RIDER_TRACKING_OFF (409) and TRIP_NOT_FOUND (404)', () => {
+    expect(ErrorCatalogue).toHaveProperty('RIDER_TRACKING_OFF', { status: 409 });
+    expect(ErrorCatalogue).toHaveProperty('TRIP_NOT_FOUND', { status: 404 });
+  });
+
+  it('[12r v0.9 §9; F §6.2] registers RELAY_TOKEN_INVALID (401), the cloud relay\'s unknown token', () => {
+    expect(ErrorCatalogue).toHaveProperty('RELAY_TOKEN_INVALID', { status: 401 });
+  });
+
   it('[07 §9; F v1.19 §6.2] registers PAYLOAD_TOO_LARGE (413), the cloud ingest\'s body limit (owner R3-m-2)', () => {
     expect(ErrorCatalogue).toHaveProperty('PAYLOAD_TOO_LARGE', { status: 413 });
     expect(statusOf('PAYLOAD_TOO_LARGE')).toBe(413);
@@ -483,5 +492,16 @@ describe('[12 v1.3 §9] delivery codes', () => {
     for (const [code, status] of Object.entries(expected)) {
       expect(ErrorCatalogue, code).toHaveProperty(code, { status });
     }
+  });
+});
+
+describe('[12r v0.10 §9] rider app codes', () => {
+  it('[12r §9] a door payment picture: no such payment 404, not a JPEG 422', () => {
+    expect([statusOf('DOOR_PAYMENT_NOT_FOUND'), statusOf('DOOR_PHOTO_INVALID')]).toEqual([404, 422]);
+  });
+  it('[12r §6.8, 13 v1.3 L-5] an archive refused: an open delivery or a door payment, an open blacklist entry → 409', () => {
+    expect([statusOf('CUSTOMER_HAS_OPEN_DELIVERY'), statusOf('CUSTOMER_BLACKLISTED')]).toEqual([409, 409]);
+    expect(statusOf('RIDER_APP_REQUIRED')).toBe(422); // 05a v1.0.21 §6.3
+    expect(statusOf('RIDER_APP_OFF')).toBe(409); // 12r v0.12 SW-2
   });
 });

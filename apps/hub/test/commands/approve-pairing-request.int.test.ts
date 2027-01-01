@@ -4,6 +4,7 @@ import { sha256hex } from '../../src/lib/hash';
 import { aDirectory } from '../helpers/fixtures';
 import { EN } from '../../src/lib/strings';
 import { jsonResponse, runPage, textOf } from '../helpers/page-sandbox';
+import { setRiderApp } from '../helpers/rider-device';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -230,6 +231,20 @@ describe('ApprovePairingRequest', () => {
     expect(textOf(page.screen)).not.toMatch(/errors\.|pin\.|attempts_remaining/);
   });
 
+  it('[12r v0.9 A-1, v0.12 SW-3] with the rider app on a rider phone is the 5th kind, and it opens no staff sign-in (QA R-26 (10))', async () => {
+    const hub = await open();
+    setRiderApp(true);
+    const session = { admin_session_token: 'admin-tok', admin_staff_id: 'S_OWNER', admin_bootstrap: '1', admin_name: 'Owner' };
+    const page = await runPage((await hub.app.inject({ method: 'GET', url: '/admin/approve' })).body, { session, fetch: () => Promise.resolve(jsonResponse(200, { data: { stations: [] } })) });
+    const opts = page.find('device_type')!.children;
+    expect(opts).toHaveLength(5);
+    await page.click(opts[4]!);
+    const outcome = page.findAll((el) => el.className === 'pos-outcome')[0]!;
+    expect(textOf(outcome)).toContain(EN['approve.preview_rider']);
+    expect(textOf(outcome)).not.toContain(EN['approve.preview_cashier']);
+    setRiderApp(false);
+  });
+
   it('[00 §8.2] approve form: code, type and station tiles with the preview; client checks; PAIRING_REQUEST_NOT_FOUND marks the code; success says which screen opens; Approve another clears; read-only without manage-devices', async () => {
     const hub = await open();
     const html = (await hub.app.inject({ method: 'GET', url: '/admin/approve' })).body;
@@ -266,6 +281,7 @@ describe('ApprovePairingRequest', () => {
     expect(textOf(page.screen)).toContain(EN['approve.preview_cashier']);
     expect(outcome().hidden).toBe(false);
     expect(textOf(outcome()).replace(/\s+/g, ' ').replace(/ \./g, '.')).toBe(`The new screen will open as ${EN['approve.kind_cashier']}. ${EN['approve.preview_cashier']}`);
+    expect(opts()).toHaveLength(4); // ⚠️ 12r v0.12 SW-3: no rider phone while the rider app is off
     await page.submit(form());
     expect(sent[0]).toMatchObject({
       command_type: 'ApprovePairingRequest',

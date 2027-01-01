@@ -7,6 +7,7 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { refuseWhileBagWaits } from '../../billing/delivery-locks.js';
 import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../../billing/identifier.js';
 import { customerIdentifier } from '../../voids/identifier.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
@@ -180,7 +181,7 @@ function readLine(ctx: CommandCtx, order_item_id: string): Read {
   };
 }
 
-const DELIVERY_KEY_OF_ORDER = `SELECT k.root_order_id, k.state FROM delivery_keys k JOIN orders o ON o.bill_key = k.bill_key WHERE o.order_id = ?`;
+const DELIVERY_KEY_OF_ORDER = `SELECT k.root_order_id, k.state, k.bag FROM delivery_keys k JOIN orders o ON o.bill_key = k.bill_key WHERE o.order_id = ?`;
 
 const notAllowed = (reason: 'not_live' | 'return_line' | 'deal_part' | 'zone_line'): DomainError => new DomainError('COMP_NOT_ALLOWED', { reason });
 
@@ -191,7 +192,8 @@ function check(ctx: CommandCtx, r: Read, units: number): void {
   // ⚠️ Changed by 12 v1.4 (02b v1.0.69 row Q-1 (n), 12 CH-5): a delivery key OUT refuses the comp (command and apply);
   // DELIVERED goes on as everywhere (the refused-item comp, 12-Q34). A delivery line: + 1 statement.
   if (r.order.order_type === 'delivery') {
-    const k = ctx.tx.db.prepare(DELIVERY_KEY_OF_ORDER).get(l.order_id) as { root_order_id: string; state: string } | undefined; // 1
+    const k = ctx.tx.db.prepare(DELIVERY_KEY_OF_ORDER).get(l.order_id) as { root_order_id: string; state: string; bag: string | null } | undefined; // 1
+    if (k !== undefined) refuseWhileBagWaits(k.root_order_id, k);
     if (k !== undefined && k.state === 'out') throw new DomainError('DELIVERY_BILL_FROZEN', { order_id: k.root_order_id, state: k.state });
   }
   // O13: a submitted live line (O20: remade lines included — returned_units never counts here).

@@ -28,6 +28,9 @@ import { ltr } from '../../sheets/TkSheetParts';
 import '../../takeaway/styles';
 import { useCashPermit, useDeliveryCard } from '../intake/use-intake';
 import type { CartDelivery } from '../shared/intake-model';
+import { OrderRiderLine } from '../map/RiderLine';
+import { riderCashApi } from '../cash/api';
+import { riderAppOn, useRiderApp } from '../shared/rider-app';
 import { deliveryDetailApi } from './api';
 import { PaidCancel } from './PaidCancel';
 import type { BillView } from '../../../../billing/contracts';
@@ -56,10 +59,19 @@ export interface DeliveryDrawerProps {
   onAddItems?: ((row: BoardDelivery) => void) | undefined;
   /** ⚠️ 12 v1.6 (QA, owner D-24, R3-26): Needs a look's Cancel opens the drawer on its Cancel (D-5, a paid key D-6) */
   start?: 'cancel' | undefined;
+  /** 12r v0.10 GL-2: the board's map with this delivery's rider; absent = the line without the button */
+  onShowMap?: ((trip_id: string) => void) | undefined;
 }
+
+/** what a dish costs now: a free one costs nothing (12r QA R-55) */
+const lineCost = (l: SeatingLine, app: boolean): number => (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * Math.max(0, l.live_units - (app ? l.comped_units : 0))) / l.units));
 
 /** A hub refusal's words: the delivery codes' own text, else the order screens' (02b) mapping. */
 export function deliveryErrorKey(error: HubError): MessageKey {
+  // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag, no rider is out
+  if (error.kind === 'api' && error.code === 'DELIVERY_BILL_FROZEN' && error.details['state'] === 'came_back') return 'errors.bag_not_checked';
+  // ⚠️ 12r RC-9 (QA R-53): not another device: a request for it waits
+  if (error.kind === 'api' && error.code === 'DELIVERY_STATE_CHANGED' && error.details['reason'] === 'request_open') return 'errors.DELIVERY_STATE_CHANGED.request_open';
   if (error.kind === 'api' && error.code.startsWith('DELIVERY_')) return errorKey(error.code);
   return orderErrorKey(error);
 }
@@ -101,8 +113,9 @@ function lineChip(l: SeatingLine): MessageKey {
   return 'v.waiting';
 }
 
-export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }: DeliveryDrawerProps) {
+export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start, onShowMap }: DeliveryDrawerProps) {
   const shell = useShell();
+  const app = useRiderApp(); // ⚠️ 12r v0.12 SW-3: off, the panel is 12 v1.7's
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const offset = shell.clock.utcOffsetMs;
@@ -116,19 +129,31 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
   const [bill, setBill] = useState<ReturnType<typeof billFact> | null>(null);
   // ⚠️ 12 v1.6 D-6: the bill itself — a paid cancel returns every live receipt of it
   const [billView, setBillView] = useState<BillView | null>(null);
-  const [sheet, setSheet] = useState<'came_back' | 'address' | 'charge' | 'cancel' | 'paid_cancel' | null>(null);
+  const [sheet, setSheet] = useState<'came_back' | 'after_all' | 'address' | 'charge' | 'cancel' | 'paid_cancel' | null>(null);
   // ⚠️ 12 v1.5 D-5 (test 18): a cooked line of the root or an addition is voided through 04's Void sheet (approval for a requester), as on a takeaway token
   const [voiding, setVoiding] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  // ⚠️ 12r QA R-12 (12r v0.10 RC-8): no cancel of an unpaid Came back while its bag is not answered. Who may read the riders'
+  // cash (Q2) is told before the window; anyone else by the hub's refusal (`orderErrorKey`)
+  const openCancel = useCallback(async (r: BoardDelivery, paid: boolean) => {
+    if (!paid && r.state === 'came_back' && shellRef.current.permissions.allowed('settle-rider-cash')) {
+      const cash = await riderCashApi(shellRef.current.api).riders();
+      if (cash.ok && cash.data.riders.some((x) => x.came_back.some((c) => c.order_id === r.order_id && c.bag === 'waiting'))) {
+        shellRef.current.toasts.show({ text: t('errors.bag_not_checked'), tone: 'warn' });
+        return;
+      }
+    }
+    setSheet(paid ? 'paid_cancel' : 'cancel');
+  }, []);
   // ⚠️ 12 v1.6 (D-24): once the delivery and its bill are read, open the Cancel the drawer's own button opens (once)
   const started = useRef(false);
   useEffect(() => {
     if (start !== 'cancel' || started.current || row === null || order === null) return;
     started.current = true;
     if (row.state === 'out' || row.state === 'delivered' || !shellRef.current.permissions.allowed('take-order')) return; // actionsOf's cancel rule
-    setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel');
-  }, [start, row, order, bill]);
+    void openCancel(row, bill?.paid === true);
+  }, [start, row, order, bill, openCancel]);
   const load = useCallback(async () => {
     const mine = ++request.current;
     const s = shellRef.current;
@@ -190,7 +215,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
     if (error.kind === 'api') void load();
   };
   // QA 2026-12-20 bug 16 (12 v1.5 #13 `printed`): `done` may read the answer, so a reprint with no slip printer says so
-  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' })) => {
+  const run = async <T,>(go: () => Promise<{ ok: true; data?: T } | { ok: false; error: HubError }>, done: string | ((data: T | undefined) => { text: string; tone: 'ok' | 'warn' } | Promise<{ text: string; tone: 'ok' | 'warn' }>)) => {
     if (busy) return false;
     setBusy(true);
     try {
@@ -199,7 +224,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
         fail(answer.error);
         return false;
       }
-      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : done(answer.data));
+      shellRef.current.toasts.show(typeof done === 'string' ? { text: done, tone: 'ok' } : await done(answer.data));
       void load();
       return true;
     } finally {
@@ -224,6 +249,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
   }
 
   const st = stateOf(row);
+  const since = (!app ? null : row.state === 'delivered' ? row.delivered_at : row.state === 'came_back' ? row.came_back_at : null) ?? null; // ⚠️ 12r v0.12 RC-2 (QA R-14)
   const acts = actionsOf(row, (p) => shell.permissions.allowed(p as Permission));
   const d = carriedTag(row.token_label); // ⚠️ 12 v1.6 D-28 (R3-15): "D16 · Carried · 21 Dec" on the head and every sheet
   const api = deliveryDetailApi(shell.api);
@@ -239,7 +265,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
   const voidGrant = shell.permissions.resolution('void-item').grant;
   const cancelOrders: LineOrder[] =
     lineOrder === null ? [] : [lineOrder, ...adds.filter((a) => !a.cancelled).map((a): LineOrder => ({ order_id: a.order_id, order_type: 'delivery', ident: d, billed: a.billed, lines: groupParts(a.lines) }))];
-  const amountMinor = food.reduce((n, l) => n + (l.line_total_minor === null || l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units)), 0);
+  const amountMinor = food.reduce((n, l) => n + lineCost(l, app), 0);
   const fullScreen = shell.phone || shell.portrait;
   const contact = contactOf(row);
   const change = changeOf(row);
@@ -284,7 +310,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
         <div className="tk-drawer__b">
           <div className="tk-facts">
             <div className="tk-fact" data-fact="state">
-              <b>{st.key === 'kitchen' && st.ready !== null ? fill(t('dd.state.kitchen_n'), { n: String(st.ready.n), m: String(st.ready.m) }) : t(STATE[st.key])}</b>
+              <b>{st.key === 'kitchen' && st.ready !== null ? fill(t('dd.state.kitchen_n'), { n: String(st.ready.n), m: String(st.ready.m) }) : t(STATE[st.key])}{since !== null && <> <bdi dir="ltr">{timeText(since, offset)}</bdi></>}</b>
             </div>
             <div className={row.late ? 'tk-fact tk-fact--late' : 'tk-fact'} data-fact="door">
               <small>
@@ -314,6 +340,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
               <b dir="auto">{row.rider?.name ?? '—'}</b>
             </div>
           </div>
+          {row.state === 'out' && <OrderRiderLine order_id={row.order_id} onShowMap={onShowMap} />}
           {contact !== null && (
             <div className="tk-fact" data-dd-contact="">
               <small dir="auto">{row.area_name}</small>
@@ -371,6 +398,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
           {row.state === 'came_back' && row.came_back_reason !== undefined && (
             <div className="tk-banner tk-banner--warn" role="status" data-came-back={row.came_back_reason}>
               <span>{(CAME_BACK_REASONS as readonly string[]).includes(row.came_back_reason) ? t(`dd.reason.${row.came_back_reason as CameBackReason}`) : row.came_back_reason}</span>
+              {app && row.bag_lost === true && <b data-bag-lost="">{t('ds.bag.is_lost')}</b>}
               {/* 12 delivery QA ui (bug 35; v1.6 Q1 came_back_note): the note typed with Came back is shown with it */}
               {row.came_back_note != null && row.came_back_note.trim() !== '' && (
                 <span className="dd-cb-note" data-came-back-note="" dir="auto">
@@ -391,9 +419,14 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
                   </b>
                 </div>
                 <span className="tk-chip">{t(lineChip(l))}</span>
+                {app && l.comped_units > 0 && (
+                  <span className="tk-chip" data-line-free="">
+                    {fill(t('stage.badge.comped'), { n: String(l.comped_units) })}
+                  </span>
+                )}
                 {l.line_total_minor !== null && (
                   <span className="num" dir={MONEY_DIR}>
-                    {money(l.units === 0 ? 0 : Math.round((l.line_total_minor * l.live_units) / l.units))}
+                    {money(lineCost(l, app))}
                   </span>
                 )}
               </div>
@@ -435,11 +468,17 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
               {t('dd.state.out')}
             </button>
           )}
+          {app && acts.afterAll.show && (
+            <button type="button" className="tk-btn tk-btn--lg" data-dd="after_all" disabled={busy} onClick={() => setSheet('after_all')}>
+              <TkIco name="check" />
+              {t('dd.after_all')}
+            </button>
+          )}
           <div className="tk-grid3">
             {onAddItems !== undefined && <OfferButton offer={acts.add} label="dd.add" icon="plus" data="add" onClick={() => onAddItems(row)} />}
             <OfferButton offer={acts.address} label="dd.address" icon="note" data="address" onClick={() => setSheet('address')} />
             {delivery !== null && <OfferButton offer={acts.charge} label="dd.charge" icon="cash" data="charge" onClick={() => setSheet('charge')} />}
-            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => setSheet(bill?.paid === true ? 'paid_cancel' : 'cancel')} />
+            <OfferButton offer={acts.cancel} label="dd.cancel" icon="trash" data="cancel" onClick={() => void openCancel(row, bill?.paid === true)} />
             <OfferButton
               offer={acts.reprint}
               label="dd.reprint"
@@ -475,11 +514,41 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
                   ...(note === '' ? {} : { note }),
                   ...(blacklist ? (holder ? { blacklist: true } : { ask_blacklist: true }) : {}),
                 }),
-              (data) => ({ text: fill(t(data?.blacklist_request !== undefined ? 'dd.cb.done_asked' : 'dd.cb.done'), { d }), tone: 'ok' }),
+              async (data) => {
+                const asked = data?.blacklist_request;
+                if (asked === undefined || !app) return { text: fill(t(asked === undefined ? 'dd.cb.done' : 'dd.cb.done_asked'), { d }), tone: 'ok' };
+                // 12r QA R-59: who it waits for, as other requests say it; nobody signed in who may answer: "a manager"
+                const mine = await shell.api.query<{ requests?: Array<{ alert_id: string; waiting_for?: string[] }> }>('/queries/my-requests').catch(() => null);
+                const names = (mine?.ok === true ? mine.data.requests?.find((x) => x.alert_id === asked.alert_id)?.waiting_for : undefined) ?? [];
+                return { text: `${fill(t('dd.cb.done_asked'), { d })}. ${names.length > 0 ? fill(t('ds.waiting'), { names: names.join(', ') }) : t('ds.waiting_any')}`, tone: 'ok' };
+              },
             );
             if (ok) setSheet(null);
           }}
         />
+      )}
+      {sheet === 'after_all' && (
+        // ⚠️ 12r v0.10 RC-9: asked once, as it cannot be taken back (12 D-3)
+        <Dialog sheet={false} labelledBy="dd-aa-t" onClose={() => setSheet(null)} className="dlg--w tk-dlg dd-sheet dd-sheet--after_all">
+          <h2 id="dd-aa-t" className="tk-dlg__t">
+            {fill(t('dd.after_all.q'), { d: ltr(d) })}
+          </h2>
+          <p className="tk-hint">{fill(t('dd.after_all.help'), { name: row.rider?.name ?? t('dd.rider') })}</p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn" onClick={() => setSheet(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="tk-btn tk-btn--primary"
+              disabled={busy}
+              data-dd-go=""
+              onClick={() => void run(() => api.delivered({ order_id: row.order_id, trip_id: row.trip_id!, after_came_back: true }), fill(t('dd.done.delivered'), { d })).then((ok) => ok && setSheet(null))}
+            >
+              {t('dd.after_all')}
+            </button>
+          </div>
+        </Dialog>
       )}
       {sheet === 'address' && delivery !== null && (
         <AddressSheet
@@ -546,6 +615,7 @@ export function DeliveryDrawer({ order_id, onClose, onSend, onAddItems, start }:
         <TkRemove
           ident={d}
           keepLabel={t('dd.keep_order')}
+          servedToo={row.state === 'came_back'}
           orders={cancelOrders}
           bill={bill === null ? null : { paid: bill.paid, amount_minor: bill.amount_minor }}
           onClose={() => setSheet(null)}
@@ -668,7 +738,7 @@ export function AddressSheet(p: {
   const preview =
     delivery === null || area === ''
       ? null
-      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked });
+      : addressPreview({ delivery, from_area_name: p.row.area_name, to_area_id: area, amount_minor: p.amountMinor, promised_at: p.row.promised_at, came_back: p.row.state === 'came_back', now: p.shell.clock.nowMs(), charge_locked: p.chargeLocked || (riderAppOn(p.shell.config.snapshot()) && area === current) /* ⚠️ 12 v1.11 CH-5 (QA R-55): the same area never re-prices */ });
   const english = printable(text) && printable(landmark);
   const ready = area !== '' && (savedId !== null || (text.trim() !== '' && english)) && !p.busy;
   return (

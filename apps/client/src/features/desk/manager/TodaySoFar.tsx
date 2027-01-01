@@ -1,3 +1,4 @@
+import { riderLineText } from '../../billing/rider-lines';
 import { supplierDayRows } from '../../suppliers/day-rows';
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
@@ -177,6 +178,15 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={v.not_received.value_minor} />
               </div>
             )}
+            {(v.not_received.by_charge ?? []).map((c) => (
+              <div key={c.charge} className="dk-kv" data-not-received-by={c.charge}>
+                {t(`billing.report.charge.${c.charge}`)}
+                <small>
+                  · <Num>{c.count}</Num>
+                </small>
+                <Money m={c.value_minor} />
+              </div>
+            ))}
             <button type="button" className="tk-btn tk-btn--block" onClick={() => p.onNavigate('/trail')}>
               <Ico n="trail" />
               {dt('today.see_trail')}
@@ -315,10 +325,31 @@ export function TodaySoFar(p: ReportProps) {
                   </div>
                   {x.lines.map((l) => (
                     <div key={l.key} className="dk-kv">
-                      {t(l.key)}
+                      {riderLineText(l)}
                       <Money m={l.minor} />
                     </div>
                   ))}
+                </div>
+              ))}
+            </div>
+          )}
+          {/* 12r §11.1 (QA R-34): the paper's DOOR PAYMENTS, as the Reports screen */}
+          {v.door !== undefined && (
+            <div className="dk-card" data-today-door="">
+              <h2>
+                <Ico n="cash" />
+                {t('billing.report.door_payments')}
+              </h2>
+              {v.door.returned.count > 0 && (
+                <div className="dk-kv">
+                  {fill(t('billing.report.door_returned'), { n: String(v.door.returned.count) })}
+                  <Money m={-v.door.returned.value_minor} />
+                </div>
+              )}
+              {v.door.proved_later.map((x) => (
+                <div key={x.mode_name} className="dk-kv">
+                  {fill(t('billing.report.door_proved'), { mode: x.mode_name })}
+                  <Money m={x.value_minor} />
                 </div>
               ))}
             </div>

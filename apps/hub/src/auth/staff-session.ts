@@ -1,12 +1,16 @@
 /// <reference types="node" />
 import { verify } from '@node-rs/argon2';
 import { DomainError, type DeviceType } from '@pos/domain';
+import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { HubDeps } from '../server.js';
 import type { Semaphore } from '../lib/semaphore.js';
 import type { WriterTx } from '../engine-host/writer.js';
+import { requireRiderMaySignIn } from '../delivery/rider-app.js';
+import { relayPhoneUrl } from '../rider-relay/client.js';
+import { makeRelayKey, riderOnline } from '../rider-relay/keys.js';
 import { deviceProfile } from './device-profile.js';
-import { currentDirectory } from './guards.js';
+import { currentDirectory, type RequestDevice } from './guards.js';
 import { checkDeviceAccess, checkPin } from './pin.js';
 import {
   activeSessionsOf,
@@ -18,7 +22,7 @@ import {
   type SessionRow,
 } from './session-store.js';
 
-const LOGIN_TYPES = new Set<DeviceType>(['tablet', 'cashier_kiosk', 'phone']);
+const LOGIN_TYPES = new Set<DeviceType>(['tablet', 'cashier_kiosk', 'phone', 'rider']); // 12r v0.9 A-1: + rider
 
 export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, pinSemaphore: Semaphore): void {
   app.post('/auth/pin', { config: { group: 'device' } }, async (request) => {
@@ -28,11 +32,12 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
     if (!LOGIN_TYPES.has(device.device_type)) {
       throw new DomainError('DEVICE_TYPE_NOT_ALLOWED', {
         device_type: device.device_type,
-        allowed: ['tablet', 'cashier_kiosk', 'phone'],
+        allowed: [...LOGIN_TYPES],
       });
     }
     // 05a §3.5: before 00 §3.5 step 2; not counted, no argon2, memory only.
     checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
+    checkRider(app, deps.db, device, body.staff_id);
     const outcome = await checkPin(
       {
         db: deps.db,
@@ -54,6 +59,7 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
         // after each commit). The takeover below is reached only by a person this device accepts (m-10).
         try {
           checkDeviceAccess(device, body.staff_id, deviceProfile(device.device_id));
+          checkRider(app, tx.db, device, body.staff_id);
         } catch (error) {
           return { refused: error as DomainError };
         }
@@ -63,12 +69,16 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
         return {
           opened: openStaffSession(app, tx, device.device_id, body.staff_id, body.takeover),
           device: { screens: profile?.screens ?? [], access: profile?.access ?? 'everyone', point_id: profile?.point_id ?? null },
+          // ⚠️ 12r v0.10 §6.12, RL-3: a rider phone's relay key, new at each sign-in; null while the branch has it off (RL-8)
+          ...(device.device_type !== 'rider'
+            ? {}
+            : { relay: riderOnline() === true ? { url: relayPhoneUrl(deps.config.cloud_base_url), ...makeRelayKey(tx.db, deps, device.device_id, tx.clock.branchNow()) } : null }),
         };
       },
     );
     if ('refused' in outcome) throw outcome.refused;
     activity.touch(outcome.opened.session_id, deps.clock.branchNow());
-    return { data: { ...outcome.opened, device: outcome.device } };
+    return { data: { ...outcome.opened, device: outcome.device, ...('relay' in outcome ? { relay: outcome.relay } : {}) } };
   });
 
   app.post(
@@ -96,6 +106,19 @@ export function registerStaffSessionRoutes(app: FastifyInstance, deps: HubDeps, 
       return { data: { session_id: session.session_id, ended_at: endedAt, already_ended: false } };
     },
   );
+}
+
+/**
+ * 12r v0.9 §3.3 RP-3, §11.1: a rider phone signs in only a person who holds `deliver-orders` now; one who lost it stays
+ * on the phone's list. Asked before the PIN (not counted, no argon2; memory only,
+ * 1 statement while the rider app is off) and again in the writer.
+ */
+function checkRider(app: FastifyInstance, db: Database.Database, device: RequestDevice, staffId: string): void {
+  if (device.device_type !== 'rider') return;
+  requireRiderMaySignIn(db, staffId); // ⚠️ 12r v0.12 SW-2, SW-4
+  if (currentDirectory(app).resolve(staffId, 'deliver-orders').grant !== 'allowed') {
+    throw new DomainError('PERMISSION_DENIED', { permission: 'deliver-orders' });
+  }
 }
 
 function openStaffSession(

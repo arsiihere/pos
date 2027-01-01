@@ -1,14 +1,15 @@
 // ⚠️ 12 v1.4 §3.6 R-1 – R-5, §6.1 #2 DispatchTrip; §10 tests 8 (single point), 9, 10 (already_out, partly_cancelled,
 // cancel_pending), 11, 12 (picker rule), 13 (served at dispatch); §11 task 8a. Real SubmitOrder / DispatchTrip calls;
 // a point's Ready is appended as 03b's ReadyToServe (the Pass is not the subject here).
-import type { BranchConfig, DirectoryInput, SnapshotDelivery } from '@pos/events';
+import { rateBpRates, type BranchConfig, type DirectoryInput, type SnapshotDelivery } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { setRiderApp } from '../helpers/rider-device';
 import { signInOn } from '../billing/fixtures';
 import { customersDirectory, grant, ok, startCustomers, ulid, type CustomersHub, type Who } from '../customers/fixtures';
 import { pairDevice, seedDirectory } from '../helpers/test-hub';
 import { fixtureMenu, FX, openDay } from '../orders/fixtures';
-import { raiseVoid } from '../voids/fixtures';
+import { raiseVoid, toStage } from '../voids/fixtures';
 import { fireLines } from '../kds/fixtures';
 import { renderJob } from '../../src/print/render/jobs';
 import type { EngineState } from '@pos/engine';
@@ -145,6 +146,34 @@ describe('[12 #2] DispatchTrip', () => {
     ready(v.order_id);
     raiseVoid(h.hub, { requester: dispatcher() as never, order_id: v.order_id, order_item_id: v.line });
     expect((await dispatch([v.order_id])).error).toMatchObject({ details: { order_id: v.order_id, reason: 'cancel_pending' } });
+  });
+
+  it('[12 v1.11 R-2, 12r QA R-52] an addition that was removed before cooking, or voided after it, does not stop the send; the live orders must all be ready; only live dishes are served', async () => {
+    setRiderApp(true); // 12r v0.12 SW-5: a changed rule
+    const removed = await placed();
+    ready(removed.order_id);
+    const a1 = await placed({ adds_to: removed.order_id });
+    expect((await dispatch([removed.order_id])).error).toMatchObject({ details: { reason: 'not_ready' } });
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: a1.order_id, lines: [{ order_item_id: a1.line }] }));
+    const voided = await placed();
+    ready(voided.order_id);
+    const a2 = await placed({ adds_to: voided.order_id });
+    toStage(h.hub, a2.order_id, [a2.line], 'cooking');
+    ok(await h.call(h.who('S_MGR'), 'VoidItems', { order_id: a2.order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: a2.line, disposition: 'wastage' }] }));
+    expect(db().prepare('SELECT order_id FROM delivery_orders WHERE cancelled = 1 ORDER BY order_id').pluck().all()).toEqual([a1.order_id, a2.order_id].sort());
+    const r = ok(await dispatch([removed.order_id, voided.order_id]));
+    const served = r.events.filter((e) => e.event_type === 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids);
+    expect(served).toEqual(expect.arrayContaining([removed.line, voided.line]));
+    expect(served).not.toContain(a1.line);
+    expect(served).not.toContain(a2.line);
+    // one addition cancelled, another still cooking: not ready
+    const c = await placed();
+    ready(c.order_id);
+    const [gone, live] = [await placed({ adds_to: c.order_id }), await placed({ adds_to: c.order_id })];
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: gone.order_id, lines: [{ order_item_id: gone.line }] }));
+    expect((await dispatch([c.order_id])).error).toMatchObject({ details: { reason: 'not_ready' } });
+    ready(live.order_id);
+    ok(await dispatch([c.order_id]));
   });
 
   it('[12 v1.6 D-24; QA R3-26] a delivery the kitchen dropped (03a §3.3 abandon: fired, no tap for order_abandon_ms) is not `not_ready`: it can be dispatched', async () => {
@@ -326,6 +355,70 @@ describe('[12 R-6, 03c P-1] the rider slip', () => {
     const again = jobs().slice(3);
     expect(again.map((j) => j.label)).toEqual(['Rider slip', 'Delivery bill']);
     expect(again[1]!.text).toContain('** REPRINT **');
+  });
+
+  // ⚠️ 12r v0.10 DP-1, DP-2 (R9): the branch setting adds the active card modes to the door prices of both papers
+  it('[12r R9] card at the door: off or absent → the papers of today, byte for byte; on → the card price on the slip and the bill, in a reprint too', async () => {
+    printer('device', dispatcher().deviceId);
+    // a taxed naan: 16 % in cash, 5 % by wallet and card, so the door prices differ
+    const base = branchConfig()!;
+    const cash = base.billing!.payment_modes[0]!;
+    const config = {
+      ...base,
+      tax_enabled: true,
+      tax_classes: [...base.tax_classes, { tax_class_id: 'TC_FOOD', name: 'Sales tax', rate_bp: 1600, is_archived: false, fiscal_category: null }],
+      items: base.items.map((x) => (x.item_id === FX.naan ? { ...x, price_minor: 100_000, tax_class_id: 'TC_FOOD' } : x)),
+      billing: { ...base.billing!, tax_profiles: [...base.billing!.tax_profiles, { tax_class_id: 'TC_NONE', taxes: [] }, { tax_class_id: 'TC_FOOD', taxes: [{ seq: 1, tax_code: 'PST', label: 'Sales tax', compound: false, rates: [...rateBpRates(1600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }] }] },
+    };
+    const mode = (mode_id: string, name: string, kind: 'card' | 'static_qr', more: object = {}) => ({ ...cash, mode_id, name, kind, payment_class: 'digital' as const, tax_rate_bp: 500, ...more });
+    const set = (door: boolean | undefined, extra: object[] = []) => {
+      const billing = { ...config.billing, payment_modes: [{ ...cash, tax_rate_bp: 1600 }, mode('jc', 'JazzCash', 'static_qr'), ...extra] };
+      swapBranchConfig({ config: { ...config, billing, delivery: { ...config.delivery!, ...(door === undefined ? {} : { door_card_enabled: door }) } } as unknown as BranchConfig, snapshotHash: 'f'.repeat(64), configVersion: config.config_version, snapshotSchemaVersion: 4, appliedAt: h.hub.clock.branchNow() });
+    };
+    const papers = async () => {
+      db().prepare("DELETE FROM print_jobs WHERE kind = 'document'").run();
+      ok(await h.call(dispatcher(), 'ReprintRiderSlip', { order_id: a.order_id, reprint_id: ulid() }));
+      return (db().prepare("SELECT json_extract(payload, '$.doc') AS doc FROM print_jobs WHERE kind = 'document' ORDER BY created_at, rowid").pluck().all() as string[]).map((doc) => ({ doc, text: (JSON.parse(doc) as { blocks: Array<{ text?: string }> }).blocks.map((x) => x.text ?? '').join('\n') }));
+    };
+    const card = mode('card', 'Card', 'card');
+    set(undefined);
+    const a = await placed();
+    ready(a.order_id);
+    ok(await dispatch([a.order_id]));
+    const today = await papers();
+    expect(today).toHaveLength(2);
+    set(undefined, [card]);
+    expect(await papers(), 'absent').toEqual(today);
+    set(false, [card]);
+    expect(await papers(), 'off').toEqual(today);
+    expect(today.map((p) => /card/i.test(p.text))).toEqual([false, false]);
+
+    set(true, [card]);
+    const on = await papers();
+    expect(on[0]!.text).toMatch(/^Cash Rs [\d.,]+$/m);
+    expect(on[0]!.text).toMatch(/^JazzCash \/ Card Rs [\d.,]+$/m);
+    expect(on[1]!.text).toMatch(/card/i);
+    set(true, [mode('card', 'Card', 'card', { tax_rate_bp: 800 })]);
+    expect((await papers())[0]!.text).toMatch(/^Card Rs [\d.,]+$/m); // its own price: its own line
+    // the wallets' tests: active, a tax rate set
+    for (const refused of [{ is_active: false }, { tax_rate_bp: undefined }]) {
+      set(true, [mode('card', 'Card', 'card', refused)]);
+      expect((await papers()).map((p) => /card/i.test(p.text)), JSON.stringify(refused)).toEqual([false, false]);
+    }
+  });
+
+  it('[12 v1.11 R-2, 12r QA R-52] after an addition was removed the slip is the slip of the order without it', async () => {
+    setRiderApp(true);
+    printer('device', dispatcher().deviceId);
+    const [plain, cut] = [await placed(), await placed()];
+    const add = await placed({ adds_to: cut.order_id });
+    ok(await h.call(dispatcher(), 'RemoveItems', { order_id: add.order_id, lines: [{ order_item_id: add.line }] }));
+    ready(plain.order_id);
+    ready(cut.order_id);
+    ok(await dispatch([plain.order_id]));
+    ok(await dispatch([cut.order_id], { rider: 'S_D_RIDER2' }));
+    const text = (id: string) => slips().find((x) => x.order_id === id)!.text.replace(/D\d+/g, 'D#').replace(/S_D_RIDER2?/g, 'RIDER');
+    expect(text(cut.order_id)).toBe(text(plain.order_id));
   });
 
   it('an archived printer → no job, printed false', async () => {

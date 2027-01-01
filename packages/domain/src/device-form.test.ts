@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { SCREEN_KEYS, screensOffered } from './screens';
 import { adminEndedLine, adminIdleNote, adminIdleTtlMs, deviceKindLine, pinDotCount, profileForKind, screenLabelKey, suggestDeviceName, type FormProfile } from './device-form';
 
-const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", kds: 'Kitchen screen · {station}', kdsNone: 'Kitchen screen' };
-const W = { phone: 'Phone', tablet: 'Tablet', cashier: 'Cashier screen', kds: 'Kitchen screen · {station}', only: '{names} only', everyone: 'everyone' };
+const T = { counter: 'Counter {n}', tablet: 'Tablet {n}', phone: "{name}'s phone", rider: "{name}'s rider phone", kds: 'Kitchen screen · {station}', kdsNone: 'Kitchen screen' };
+const W = { phone: 'Phone', rider: 'Rider phone', tablet: 'Tablet', cashier: 'Cashier screen', kds: 'Kitchen screen · {station}', only: '{names} only', everyone: 'everyone' };
 
 describe('[05a v1.0.14 HA-3] adminIdleTtlMs', () => {
   it('own listed device keeps the role TTL; shared, unlisted or no profile is at most 3 min', () => {
@@ -32,6 +32,8 @@ describe('[05a v1.0.14 HA-9] suggestDeviceName (#6)', () => {
   it('phone after a person, kds after a station', () => {
     expect(suggestDeviceName('phone', [], T, null, null)).toBe('');
     expect(suggestDeviceName('phone', [], T, 'Ali', null)).toBe("Ali's phone");
+    expect(suggestDeviceName('rider', [], T, null, null)).toBe(''); // 12r A-1
+    expect(suggestDeviceName('rider', [], T, 'Kashif', null)).toBe("Kashif's rider phone");
     expect(suggestDeviceName('kds', [], T, null, null)).toBe('Kitchen screen');
     expect(suggestDeviceName('kds', [], T, null, 'Grill')).toBe('Kitchen screen · Grill');
     expect(suggestDeviceName(null, [], T, null, null)).toBe('');
@@ -60,6 +62,14 @@ describe('[05a v1.0.14 HA-10] profileForKind (#7)', () => {
       fellBack: true,
     });
   });
+  it('[12r RP-2] a rider phone is always listed: a touched form keeps only the people, and leaving it brings the other kind’s screens', () => {
+    const touched: FormProfile = { access: 'everyone', staffIds: ['S_ALI'], screens: ['cashier', 'pass'], pointId: 'P1' };
+    const riderDefaults: FormProfile = { access: 'listed', staffIds: [], screens: [], pointId: null };
+    expect(screensOffered('rider')).toEqual([]);
+    const rider = profileForKind(touched, true, riderDefaults, screensOffered('rider'));
+    expect(rider).toEqual({ profile: { access: 'listed', staffIds: ['S_ALI'], screens: [], pointId: null }, dropped: [], fellBack: false });
+    expect(profileForKind(rider.profile, true, phoneDefaults, screensOffered('phone')).profile).toEqual({ access: 'listed', staffIds: ['S_ALI'], screens: ['dine_in'], pointId: null });
+  });
   it('is self-contained (the hub pages inline it with toString)', () => {
     for (const fn of [adminIdleTtlMs, screenLabelKey, suggestDeviceName, profileForKind, deviceKindLine]) {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -76,6 +86,7 @@ describe('[05a v1.0.14 HA-11] deviceKindLine (#17)', () => {
   it('a phone names its people from the profile, never "— only"', () => {
     expect(deviceKindLine({ device_type: 'phone', access: 'listed', people: [{ display_name: 'Ali' }] }, W)).toBe('Phone · Ali only');
     expect(deviceKindLine({ device_type: 'phone', access: 'listed', people: [{ display_name: 'Ali' }, { display_name: 'Sana' }] }, W)).toBe('Phone · Ali, Sana only');
+    expect(deviceKindLine({ device_type: 'rider', access: 'listed', people: [{ display_name: 'Kashif' }] }, W)).toBe('Rider phone · Kashif only'); // 12r A-1
     expect(deviceKindLine({ device_type: 'phone', access: 'everyone', people: [] }, W)).toBe('Phone · everyone');
     expect(deviceKindLine({ device_type: 'phone' }, W)).toBe('Phone');
     expect(deviceKindLine({ device_type: 'kds', station_name: 'Grill' }, W)).toBe('Kitchen screen · Grill');

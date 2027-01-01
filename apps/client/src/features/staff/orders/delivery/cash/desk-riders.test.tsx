@@ -16,11 +16,12 @@ const faisal: RiderCash = {
   name: 'Faisal',
   out_since: NOW - 70 * MIN,
   out_now: 0,
+  phone_has_trip: false,
   deliveries: [
-    { order_id: 'O3', bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
-    { order_id: 'O5', bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
+    { order_id: 'O3', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B3', token_label: 'D3', state: 'delivered', door_dues: [], area_name: 'Garden Block', paid: false, cash_due_minor: 132_000, delivered_at: NOW - 30 * MIN },
+    { order_id: 'O5', trip_id: 'T1', rider_said: null, extra_minor: 0, door_payments: [], bill_id: 'B5', token_label: 'D5', state: 'delivered', door_dues: [], area_name: 'University Road', paid: true, cash_due_minor: 0, delivered_at: NOW - 20 * MIN },
   ],
-  came_back: [{ order_id: 'O6', token_label: 'D6', area_name: 'University Road', reason: 'refused' }],
+  came_back: [{ order_id: 'O6', trip_id: 'T1', token_label: 'D6', area_name: 'University Road', reason: 'refused', bag: 'here', cash_due_minor: 165_000 }],
   floats: [{ trip_id: 'T1', float_minor: 200_000, dispatched_at: NOW - 70 * MIN }],
   should_bring_minor: 332_000,
   short_today_minor: 0,
@@ -35,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; command?: (type: string, p: unknown) => unknown; me?: string } = {}) {
+function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; command?: (type: string, p: unknown) => unknown; me?: string; app?: boolean } = {}) {
   const live = createLiveBus();
   const queries: string[] = [];
   const commands: Array<{ type: string; payload: Record<string, unknown> }> = [];
@@ -55,7 +56,7 @@ function harness(o: { riders?: RiderCash[]; allowed?: (p: string) => boolean; co
       },
     },
     permissions: { allowed: o.allowed ?? (() => true) },
-    config: { subscribe: () => () => {}, snapshot: () => ({ billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
+    config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: o.app === true }, billing: { payment_modes: [{ mode_id: 'cash', name: 'Cash', payment_class: 'cash', kind: 'cash', is_active: true, sort_order: 1 }, { mode_id: 'jazz', name: 'JazzCash', payment_class: 'digital', kind: 'wallet', is_active: true, sort_order: 2 }] } }) },
     clock: { nowMs: () => NOW, utcOffsetMs: 5 * 60 * MIN },
     toasts: { show: (x: (typeof toasts)[number]) => toasts.push(x), current: () => null, clear() {}, subscribe: () => () => {} },
     phone: false,
@@ -160,6 +161,36 @@ describe('[12 v1.5 §8, 12 v1.4 #9 / #10] the rider sheet', () => {
     expect(h.commands).toEqual([{ type: 'RepayRiderShort', payload: { repayment_id: expect.stringMatching(/^[0-9A-Z]{26}$/), receivable_id: 'R1', amount_minor: 10_000, mode_id: 'cash' } }]);
     expect(h.toasts.at(-1)).toMatchObject({ tone: 'ok' });
     expect(h.queries.length).toBe(2);
+  });
+
+  it('[12r R-67] no answer to a repay: it may be booked, so nothing can change and the next tap sends the same one', async () => {
+    let answers = 0;
+    const h = harness({ command: () => ((answers += 1) === 1 ? { ok: false, error: { kind: 'network' } } : undefined) });
+    await render(h);
+    m!.click(q('[data-rider-row="S_F"]'));
+    m!.click(q('[data-receivable="R1"] [data-repay]'));
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('No answer from the hub — try again');
+    expect((q('[data-repay-amount]') as HTMLInputElement).disabled).toBe(true);
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(h.commands).toHaveLength(2);
+    expect(h.commands[1]).toEqual(h.commands[0]);
+  });
+
+  it.each([true, false])('[12r R-65, R-66; v0.12 SW-3] a tap selects the amount and a refusal names the drawer only with the rider app on (%s)', async (app) => {
+    const h = harness({ app, command: () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Ali' } } }) });
+    await render(h);
+    m!.click(q('[data-rider-row="S_F"]'));
+    m!.click(q('[data-receivable="R1"] [data-repay]'));
+    const amount = q('[data-repay-amount]') as HTMLInputElement;
+    const select = vi.spyOn(amount, 'select');
+    m!.click(amount);
+    expect(select.mock.calls.length > 0).toBe(app);
+    m!.click(q('[data-repay-go]'));
+    await flush();
+    expect(document.querySelector('[role="alert"]')!.textContent!.includes('Ali')).toBe(app);
   });
 
   it('Write off: only with close-shift-for-others; a reason, Other needs a note; #10', async () => {

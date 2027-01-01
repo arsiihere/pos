@@ -3,6 +3,7 @@ import { loadBranchConfig } from '../projections/branch-config.js';
 import { branchConfig, swapBranchConfig } from './branch-config-holder.js';
 import { configPoller } from './config-poller.js';
 import { ownerWorker } from '../owner-view/worker.js';
+import { relayWorker } from '../rider-relay/worker.js';
 
 let registered = false;
 
@@ -34,6 +35,16 @@ export function registerRestaurantBootSteps(): void {
     const app = ctx.app;
     if (app === undefined) return;
     const worker = ownerWorker(app);
+    worker.start();
+    app.addHook('onClose', async () => {
+      worker.stop();
+    });
+  });
+  // 12r v0.10 RL-1: the riders' relay, off until the branch switches it on (RL-8); stopped when the app closes.
+  registerBootStep('6', (ctx) => {
+    const app = ctx.app;
+    if (app === undefined) return;
+    const worker = relayWorker(app);
     worker.start();
     app.addHook('onClose', async () => {
       worker.stop();

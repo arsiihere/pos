@@ -131,7 +131,7 @@ describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a short
     expect(r.result).toEqual({ payment_id, outcome: 'not_received', changed: true });
     expect(r.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
     expect(r.events[0]!.payload).toEqual({ payment_id, bill_id, outcome: 'not_received', reason_code: 'not_in_account', amount_minor: DIGITAL_TOTAL, by_staff_id: STAFF.manager, note_id: null });
-    expect(db().prepare(`SELECT schema_version FROM events WHERE event_type = 'PaymentVerified'`).pluck().get()).toBe(2);
+    expect(db().prepare(`SELECT schema_version FROM events WHERE event_type = 'PaymentVerified'`).pluck().get()).toBe(3); // ⚠️ 12r v0.10 §6.3: the writer stores the latest version, now 3
 
     // the bill stays closed: not back in To pay, Bills paid and the average unchanged
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');

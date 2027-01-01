@@ -133,4 +133,19 @@ describe('[12 test 38, V-1] delivery cancel by removes and voids', () => {
     expect(r.events.map((e) => e.event_type)).toContain('OrderCancelled');
     expect(keyState(d.order_id)).toBe('cancelled');
   });
+
+  // ⚠️ 12r QA R-12 (12 v1.10 D-5): what the drawer's Cancel sends — the dish alone; the charge goes with the last food
+  it('[12r R-12] just came back, the dish still served in the engine: its void alone takes the charge too → CANCELLED', async () => {
+    const d = await placed();
+    cook(d.order_id);
+    readyAll(d.order_id);
+    const trip_id = ulid();
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
+    ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'customer_not_found' }));
+    const r = ok(await voidItems(d.order_id, [{ order_item_id: d.line, disposition: 'wastage' }]));
+    expect(r.events.filter((e) => e.event_type === 'ItemVoided')).toHaveLength(2);
+    expect(r.events.map((e) => e.event_type)).toContain('OrderCancelled');
+    expect(keyState(d.order_id)).toBe('cancelled');
+  });
 });

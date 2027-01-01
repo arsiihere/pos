@@ -20,8 +20,15 @@ export async function selectBranchSettings(
     float_max_minor: string | null;
     slow_kitchen_ms: number | null;
     rush_open_orders: number | null;
+    rider_app_enabled: boolean | null;
+    door_card_enabled: boolean | null;
+    rider_tracking_enabled: boolean | null;
+    rider_online_enabled: boolean | null;
+    branch_lat: number | null;
+    branch_lng: number | null;
   }>(
-    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.float_max_minor, s.slow_kitchen_ms, s.rush_open_orders
+    `SELECT t.currency_code, s.enabled, s.default_charge_minor, s.float_max_minor, s.slow_kitchen_ms, s.rush_open_orders, s.rider_app_enabled, s.door_card_enabled,
+            s.rider_tracking_enabled, s.rider_online_enabled, s.branch_lat, s.branch_lng
        FROM branches b
        JOIN tenants t ON t.tenant_id = b.tenant_id
        LEFT JOIN delivery_settings s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
@@ -41,6 +48,12 @@ export async function selectBranchSettings(
             float_max_minor: n(r.float_max_minor)!,
             slow_kitchen_ms: r.slow_kitchen_ms!,
             rush_open_orders: r.rush_open_orders!,
+            rider_app_enabled: r.rider_app_enabled!,
+            door_card_enabled: r.door_card_enabled!,
+            rider_tracking_enabled: r.rider_tracking_enabled!,
+            rider_online_enabled: r.rider_online_enabled!,
+            branch_lat: r.branch_lat,
+            branch_lng: r.branch_lng,
           },
   };
 }
@@ -48,12 +61,15 @@ export async function selectBranchSettings(
 /** ⚠️ 12 v1.5 DR-14: `s` is the full row (the service fills absent settings from the stored row or the defaults). */
 export async function upsertSettings(db: TenantSql, branchId: string, s: Required<DeliverySettingsBody>, now: number): Promise<void> {
   await db.query(
-    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, float_max_minor, slow_kitchen_ms, rush_open_orders, created_at, updated_at)
-     SELECT tenant_id, $2, $3, $4, $5, $7, $8, $6, $6 FROM tenants WHERE tenant_id = $1
+    `INSERT INTO delivery_settings (tenant_id, branch_id, enabled, default_charge_minor, float_max_minor, slow_kitchen_ms, rush_open_orders, door_card_enabled,
+                                    rider_tracking_enabled, rider_online_enabled, branch_lat, branch_lng, rider_app_enabled, created_at, updated_at)
+     SELECT tenant_id, $2, $3, $4, $5, $7, $8, $9, $10, $11, $12, $13, $14, $6, $6 FROM tenants WHERE tenant_id = $1
      ON CONFLICT (tenant_id, branch_id) DO UPDATE SET enabled = EXCLUDED.enabled, default_charge_minor = EXCLUDED.default_charge_minor,
        float_max_minor = EXCLUDED.float_max_minor, slow_kitchen_ms = EXCLUDED.slow_kitchen_ms, rush_open_orders = EXCLUDED.rush_open_orders,
-       updated_at = EXCLUDED.updated_at`,
-    [branchId, s.enabled, s.default_charge_minor, s.float_max_minor, now, s.slow_kitchen_ms, s.rush_open_orders],
+       door_card_enabled = EXCLUDED.door_card_enabled, rider_tracking_enabled = EXCLUDED.rider_tracking_enabled,
+       rider_online_enabled = EXCLUDED.rider_online_enabled, branch_lat = EXCLUDED.branch_lat, branch_lng = EXCLUDED.branch_lng,
+       rider_app_enabled = EXCLUDED.rider_app_enabled, updated_at = EXCLUDED.updated_at`,
+    [branchId, s.enabled, s.default_charge_minor, s.float_max_minor, now, s.slow_kitchen_ms, s.rush_open_orders, s.door_card_enabled, s.rider_tracking_enabled, s.rider_online_enabled, s.branch_lat, s.branch_lng, s.rider_app_enabled],
   );
 }
 

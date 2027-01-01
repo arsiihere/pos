@@ -571,12 +571,17 @@ export function closedText(
   }
 }
 
+/** ⚠️ 12r: the refusals whose reason the answer window says since the rider app */
+const RIDER_APP_REFUSALS: ReadonlySet<string> = new Set(['DELIVERY_BILL_FROZEN', 'DELIVERY_STATE_CHANGED', 'PAYMENT_REFERENCE_DUPLICATE']);
+
 /** §8.1 / brief §6: the answer sheet's error text for a code and its details. 'NETWORK' = socket down. */
 export function answerErrorText(
   code: string,
   details: Record<string, unknown>,
-  request: { requester_name?: string | null | undefined } = {},
+  request: { requester_name?: string | null | undefined; kind?: string; /** ⚠️ 12r v0.12 SW-3: the switch */ rider_app?: boolean } = {},
 ): string {
+  // ⚠️ 12r v0.12 §3.1a SW-3 (12-Q72, QA R-55, R-66): off = the words before the rider app; an open door payment is still finished with its own (SW-4)
+  if (request.rider_app === false && request.kind !== 'door_payment_return' && RIDER_APP_REFUSALS.has(code)) return t('answer.error.failed');
   const name = typeof details.answered_by_name === 'string' ? details.answered_by_name : null;
   switch (code) {
     case 'REQUEST_NOT_PENDING': {
@@ -641,10 +646,20 @@ export function answerErrorText(
     // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
     // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
-      return t('answer.error.drop_over_drawer');
+      return t(request.kind === 'door_payment_return' ? 'dpay.err.over_drawer' : 'answer.error.drop_over_drawer'); // 12r QA R-40
+    // ⚠️ 12r RC-8 (QA R-55): the bill waits for the bag
+    case 'DELIVERY_BILL_FROZEN':
+      return t(details.state === 'came_back' ? 'errors.bag_not_checked' : 'errors.DELIVERY_BILL_FROZEN');
     // ⚠️ 14 v0.3 P-24: we owe less by now, or a bill it was for is gone or paid
     case 'SUPPLIER_CHANGED':
       return t('answer.error.supplier_changed');
+    // ⚠️ 12r v0.10 §6.4: the approval of a door payment's return computes it again
+    case 'DELIVERY_STATE_CHANGED':
+      // ⚠️ 12r QA R-31: and "Remove payment" of cash that went back meanwhile says why
+      if (details.reason === 'cash_given_back') return t('errors.DELIVERY_STATE_CHANGED.cash_given_back');
+      return t(details.reason === 'return_changed' ? 'dpay.err.changed' : 'errors.DELIVERY_STATE_CHANGED');
+    case 'PAYMENT_REFERENCE_DUPLICATE':
+      return t('ds.err.duplicate_reference');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so

@@ -5,6 +5,7 @@ import type {
   CustomerAddressUsedPayload,
   CustomerBlacklistedPayload,
   CustomerBlacklistLiftedPayload,
+  CustomerArchivedPayload,
   CustomerCreatedPayload,
   CustomerNameSetPayload,
   CustomerPhoneAddedPayload,
@@ -17,8 +18,8 @@ import type Database from 'better-sqlite3';
 import type { Projection, ProjectionRegistry } from '../projections/registry.js';
 
 // ⚠️ 13 v1.1 §5, §11 task 3: the `customers` projection — rebuildable from the `customer` stream alone, reads no other
-// projection, no foreign keys. It never touches `customer_texts` or `customer_backfill` (hub state, §5). The L events
-// (tags, note, birthday, archive) get their folds with their tables (task 14). Times and the acting staff member come
+// projection, no foreign keys. It never touches `customer_texts` or `customer_backfill` (hub state, §5). Of the L
+// events `CustomerArchived` is folded (12r v0.10 §6.8); tags, note and birthday get their folds with their tables (task 14). Times and the acting staff member come
 // from the envelope (`recorded_at`, `actor_id`), the phone key from `phoneKey(phone)` (§6.0).
 export const CUSTOMERS_EVENT_TYPES = [
   'CustomerCreated',
@@ -32,6 +33,7 @@ export const CUSTOMERS_EVENT_TYPES = [
   'CustomerBlacklisted',
   'CustomerBlacklistLifted',
   'OrderCustomerLinked',
+  'CustomerArchived',
 ] as const;
 
 export function customersProjection(): Projection {
@@ -135,6 +137,14 @@ function applyCustomers(tx: Database.Database, event: PosEvent): void {
     case 'OrderCustomerLinked': {
       const p = event.payload as OrderCustomerLinkedPayload;
       tx.prepare('INSERT OR IGNORE INTO customer_orders (order_id, customer_id, linked_at) VALUES (?, ?, ?)').run(p.order_id, p.customer_id, at);
+      return;
+    }
+    case 'CustomerArchived': {
+      // L-5: the contact goes, the phone keys are free again; the id, the blacklist entries and the order links stay
+      const p = event.payload as CustomerArchivedPayload;
+      tx.prepare('UPDATE customers SET name = NULL, primary_phone_key = NULL, archived_at = ? WHERE customer_id = ?').run(at, p.customer_id);
+      tx.prepare('DELETE FROM customer_phones WHERE customer_id = ?').run(p.customer_id);
+      tx.prepare('DELETE FROM customer_addresses WHERE customer_id = ?').run(p.customer_id);
       return;
     }
     default:

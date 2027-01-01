@@ -24,7 +24,7 @@ export async function pairByRequest(
   h: TestHub,
   o: {
     device_type: DeviceType;
-    hardware_hint?: 'tablet' | 'cashier_kiosk' | 'kds' | 'phone';
+    hardware_hint?: DeviceType;
     profile?: DeviceProfileInput;
     /** kds only; the caller registers the station validator. */
     station_id?: string;
@@ -60,7 +60,8 @@ export async function pairByRequest(
         device_type: o.device_type,
         device_name: o.device_name ?? o.device_type,
         ...(o.station_id === undefined ? {} : { station_id: o.station_id }),
-        ...(o.device_type === 'kds' ? {} : profilePayload(o.profile ?? FORM_DEFAULT[o.device_type])),
+        // 12r v0.9 RP-2: a rider phone's payload carries people only, never `screens`
+        ...(o.device_type === 'kds' ? {} : o.device_type === 'rider' ? { access: 'listed', staff_ids: (o.profile ?? FORM_DEFAULT.rider).staff_ids } : profilePayload(o.profile ?? FORM_DEFAULT[o.device_type])),
       },
       occurred_at: h.clock.branchNow(),
       actor_id: 'S_OWNER',
@@ -84,6 +85,7 @@ const FORM_DEFAULT: Record<Exclude<DeviceType, 'kds'>, DeviceProfileInput> = {
   cashier_kiosk: { access: 'everyone', screens: ['takeaway', 'cashier', 'manager'] },
   tablet: { access: 'everyone', screens: ['dine_in', 'manager'] },
   phone: { access: 'listed', staff_ids: ['S_OWNER'], screens: ['dine_in'] },
+  rider: { access: 'listed', staff_ids: ['S1'], screens: [] }, // 12r v0.9 RP-2
 };
 
 function profilePayload(p: DeviceProfileInput): Record<string, unknown> {

@@ -9,6 +9,7 @@ import { hubBilling } from '../billing/defaults.js';
 import type { BillOrderType } from '../billing/commands/ensure-bill.js';
 import { deskIdentifier } from '../billing/queries/open-bills.js';
 import { requestNoteKey } from '../billing/queries/request-note.js';
+import { riderAppOn } from '../delivery/rider-app.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -94,7 +95,25 @@ const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_a
   FROM json_each(@ids) j JOIN shifts s ON s.shift_id = j.value
   LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
 // ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark's payment shift close time (After close = marked after it)
-const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id WHERE s.closed_at IS NOT NULL`;
+// ⚠️ 12r v0.12 DP-12 (QA R-35): + the two who may carry it, and the seq of the answer that stands (none once the payment was removed)
+const NOT_RECEIVED_FACTS = `SELECT j.value AS payment_id, s.closed_at, bp.taken_by_staff_id,
+    -- who carries it is the rider of the settle that booked it, not who tapped it; the settle still names a removed payment
+    COALESCE((SELECT rs.rider_staff_id FROM delivery_bills db JOIN delivery_keys k ON k.bill_key = db.bill_key
+       JOIN delivery_settled_orders so ON so.root_order_id = k.root_order_id JOIN rider_settlements rs ON rs.settlement_id = so.settlement_id
+      WHERE db.bill_id = bp.bill_id AND so.payment_id = bp.payment_id LIMIT 1), dp.rider_staff_id) AS rider_staff_id,
+    CASE WHEN bp.removed_at IS NULL THEN (SELECT MAX(ev.seq) FROM events ev WHERE ev.stream_type = 'bill' AND ev.stream_id = bp.bill_id
+       AND ev.event_type = 'PaymentVerified' AND json_extract(ev.payload, '$.payment_id') = bp.payment_id) END AS last_seq
+  FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id
+  LEFT JOIN delivery_door_payments dp ON dp.payment_id = bp.payment_id`;
+interface NotReceivedFacts {
+  payment_id: string;
+  closed_at: number | null;
+  taken_by_staff_id: string;
+  rider_staff_id: string | null;
+  last_seq: number | null;
+}
+// ⚠️ 12r v0.12 DP-12 (QA R-35): what a lifted charge was (its row stores what he had repaid), one statement when the page has one
+const LIFTED_CHARGES = `SELECT r.receivable_id, r.amount_minor FROM json_each(@ids) j JOIN rider_receivables r ON r.receivable_id = j.value`;
 // ⚠️ 05 v1.0.81 QA21-9 (MINOR; QA19-7 leftover): a void / removal row names its item and its value — the order line's
 // name, and for a removal (no amount stored) its share of the line: the line's removed value when this row removed all
 // of it, else the units' share of the line's refundable value. One statement when the page has one.
@@ -124,6 +143,17 @@ const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.c
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 // ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
 const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed']);
+// ⚠️ 12r (04 v1.0.18, row U-2): the rider app's own rows always name their order and their rider, a settle its rider; the
+// older delivery rows do so only with the rider app on (12r v0.12 SW-3): off, the log is `main`'s
+const DOOR_ORDER_ACTIONS: ReadonlySet<string> = new Set([
+  'delivery_came_back_corrected', 'delivery_bag_checked', 'door_payment_recorded', 'door_payment_returned', 'door_payment_resolved', 'door_payment_charged_to_rider', 'door_payment_charge_lifted',
+]);
+const APP_ORDER_ACTIONS: ReadonlySet<string> = new Set(['delivery_marked_by_desk', 'delivery_came_back', 'delivery_address_changed', 'delivery_charge_set', 'delivery_pay_plan_changed', 'rider_slip_reprinted']);
+/** the rows about a rider name him in `advance_staff_name`: the subject, or a short's `rider_staff_id` */
+const DOOR_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_settled', 'door_payment_returned', 'door_payment_charged_to_rider', 'door_payment_charge_lifted']); // DP-12 (QA R-35)
+const APP_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_marked_in', 'rider_marked_out', 'rider_short_repaid', 'rider_short_written_off']);
+const namesOrder = (action: string): boolean => ORDER_ID_ACTIONS.has(action) || DOOR_ORDER_ACTIONS.has(action) || (APP_ORDER_ACTIONS.has(action) && riderAppOn());
+const namesRider = (action: string): boolean => DOOR_RIDER_ACTIONS.has(action) || (APP_RIDER_ACTIONS.has(action) && riderAppOn());
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 // ⚠️ 05 v1.0.88 QA23-8: the asked rows' alerts (kind and values: which note belongs to the ask)
 const ASKED_VALUES = `SELECT a.alert_id, a.kind, a.values_json FROM json_each(@ids) j JOIN alerts a ON a.alert_id = j.value`;
@@ -287,8 +317,9 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   };
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row names its recipient (the directory in memory, 0 statements)
   const advanceOf = (row: Row): string | null => {
-    if (row.action !== 'petty_cash') return null;
-    const id = (JSON.parse(row.detail_json) as { advance_staff_id?: unknown }).advance_staff_id;
+    if (row.action !== 'petty_cash' && !namesRider(row.action)) return null;
+    const detail = JSON.parse(row.detail_json) as { advance_staff_id?: unknown; rider_staff_id?: unknown };
+    const id = row.action === 'petty_cash' ? detail.advance_staff_id : row.subject_type === 'staff' ? row.subject_id : detail.rider_staff_id;
     return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
   };
   // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Difference explained · Don't know · <note>" — the typed note of an explained
@@ -328,13 +359,30 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
     return typeof id === 'string' ? [id] : [];
   });
-  const shiftClosed =
-    nrPayments.length === 0 ? new Map<string, number>() : new Map((ctx.db.prepare(PAYMENT_SHIFT_CLOSED).all({ ids: JSON.stringify([...new Set(nrPayments)]) }) as Array<{ payment_id: string; closed_at: number }>).map((r) => [r.payment_id, r.closed_at]));
+  const nrFacts =
+    nrPayments.length === 0 ? new Map<string, NotReceivedFacts>() : new Map((ctx.db.prepare(NOT_RECEIVED_FACTS).all({ ids: JSON.stringify([...new Set(nrPayments)]) }) as NotReceivedFacts[]).map((r) => [r.payment_id, r]));
+  // ⚠️ 12r v0.12 DP-12 (QA R-35): who carries it (a door payment's answer; null on every other row) and whether this answer stands
+  const notReceivedOf = (row: Row): { carried_by: { charge: string; name: string | null } | null; stands: boolean | null } => {
+    if (row.action !== 'payment_not_received') return { carried_by: null, stands: null };
+    const { payment_id, charge } = JSON.parse(row.detail_json) as { payment_id?: unknown; charge?: unknown };
+    const f = typeof payment_id === 'string' ? nrFacts.get(payment_id) : undefined;
+    const who = charge === 'cashier' ? f?.taken_by_staff_id : charge === 'rider' ? f?.rider_staff_id : null;
+    return { carried_by: typeof charge !== 'string' ? null : { charge, name: who == null ? null : (ctx.directory.get(who)?.display_name ?? null) }, stands: f?.last_seq === row.seq };
+  };
+  const chargeIdOf = (row: Row): string | null => {
+    if (row.action !== 'door_payment_charge_lifted') return null;
+    const id = (JSON.parse(row.detail_json) as { receivable_id?: unknown }).receivable_id;
+    return typeof id === 'string' ? id : null;
+  };
+  const liftedIds = page.map(chargeIdOf).filter((x): x is string => x !== null);
+  const lifted =
+    liftedIds.length === 0 ? new Map<string, number>() : new Map((ctx.db.prepare(LIFTED_CHARGES).all({ ids: JSON.stringify(liftedIds) }) as Array<{ receivable_id: string; amount_minor: number }>).map((r) => [r.receivable_id, r.amount_minor]));
   const afterCloseOf = (row: Row): boolean | null => {
     if (row.action !== 'payment_not_received') return null;
-    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
-    const closed = typeof id === 'string' ? shiftClosed.get(id) : undefined;
-    return closed !== undefined && row.recorded_at > closed;
+    const { payment_id: id, charge } = JSON.parse(row.detail_json) as { payment_id?: unknown; charge?: unknown };
+    if (charge !== undefined && charge !== 'cashier') return false; // ⚠️ 12r v0.10 DP-12: a line on her shift only when she carries it
+    const closed = typeof id === 'string' ? nrFacts.get(id)?.closed_at : undefined;
+    return closed != null && row.recorded_at > closed;
   };
   // ⚠️ 05 v1.0.81 QA21-9: the page's void / removal lines — item name and value (1 statement when the page has one)
   const lineIdOf = (row: Row): string | null => {
@@ -384,7 +432,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   };
   const today = ctx.state.business_day?.business_date ?? null;
   // ⚠️ 05 v1.0.84 QA22-11: the page's unpaid hand-over orders — their identifier (1 statement when the page has one)
-  const orderIdOf = (row: Row): string | null => (ORDER_ID_ACTIONS.has(row.action) && row.subject_type === 'order' ? row.subject_id : null);
+  const orderIdOf = (row: Row): string | null => (namesOrder(row.action) && row.subject_type === 'order' ? row.subject_id : null);
   const orderIds = [...new Set(page.map(orderIdOf).filter((x): x is string => x !== null))];
   type OrderFacts = { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string; carried?: number };
   const orderFacts = orderIds.length === 0 ? new Map<string, OrderFacts>() : new Map((ctx.db.prepare(ORDER_FACTS).all({ ids: JSON.stringify(orderIds) }) as OrderFacts[]).map((o) => [o.order_id, o]));
@@ -414,7 +462,10 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     // ⚠️ 05 v1.0.81 QA21-9: additive — the line's item on a void / removal / comp row (null on every other row), and a
     // removal's value in `amount_minor` (stored null: ItemRemoved carries units only)
     item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
-    amount_minor: removedValue(row),
+    amount_minor: lifted.get(chargeIdOf(row) ?? '') ?? removedValue(row),
+    // ⚠️ 12r v0.12 DP-12 (QA R-35): additive; null on every other row
+    ...notReceivedOf(row),
+    owed_back_minor: chargeIdOf(row) === null ? null : row.amount_minor,
     // ⚠️ 05 v1.0.94 D7G-2: additive — a removal is "Removed after check bill" (true / false on `item_removed`, null on
     // every other row); THE rule `REMOVALS_AFTER_CHECK` (billing/check-printed.ts, 07's ORDER_CHECK_SHOWED_BEFORE reused)
     after_check: row.action === 'item_removed' ? (afterCheck.get(row.seq) ?? false) : null,

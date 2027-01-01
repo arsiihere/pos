@@ -1,17 +1,18 @@
 import type { ReportDocInput } from '@pos/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
-import { setLanguage } from '../../i18n';
+import { piece, setLanguage } from '../../i18n';
 import { en } from '../../i18n/en';
 import { ur } from '../../i18n/ur';
 import enSource from '../../i18n/en.ts?raw';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
+import { dt } from '../desk/i18n';
 import { createLiveBus } from '../staff/shell/live';
 import { createPermissions } from '../staff/shell/permissions';
 import { createToastBus } from '../staff/shell/toast';
 import type { FiscalStatusView } from './contracts';
 import { FiscalLine, fiscalLineOf } from './FiscalLine';
-import { ReportsScreen } from './ReportsScreen';
+import { ReportBody, ReportsScreen } from './ReportsScreen';
 import { TODO_05 } from './urdu-todo-05';
 
 // 05 v1.0.24 §8 "Reports" (X any time and the Z list, view-reports; the fiscal status line on the cashier screen when
@@ -331,6 +332,38 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     });
     const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
     expect(rowText(v, 'Wallets to verify')).toEqual(['To verify · JazzCash · Sana1,136', 'To verify · Easypaisa · Ali3,920', 'To verify · from 18 Nov · Bank / Raast · Sana1,350']);
+  });
+
+  // ⚠️ 05 v1.0.119 CD-1 (QA R-85): the closed day (ClosedDays.tsx draws this same ReportBody)
+  it('[05 v1.0.119 CD-1] a closed day with a card difference: slip total, our total, Short / Extra (Urdu too); a day that matches, or Today so far, has none', async () => {
+    const body = (over: Partial<ReportDocInput>): Mounted => {
+      m = mount();
+      m.render(
+        <ShellContext.Provider value={setup().shell}>
+          <ReportBody report={report({ kind: 'z', z_no: 5, ...over })} names={NAMES} offset={0} retry={null} />
+        </ShellContext.Provider>,
+      );
+      return m;
+    };
+    const line = (name: string, pos: number, typed: number | null) => ({ mode_id: name, name, pos_total_minor: pos, typed_total_minor: typed, difference_minor: typed === null ? null : typed - pos, flagged: typed !== null && typed !== pos });
+    const said = (v: Mounted) => [...v.container.querySelectorAll('[data-card-slip] .b5-rr')].map((r) => r.textContent);
+    const off = (v: Mounted) => (v.unmount(), (m = null));
+
+    let v = body({ card_methods: [line('Card', 1_655_000, 1_650_000)] });
+    expect(said(v)).toEqual(['Slip total16,500', 'POS total16,550', 'Short50']);
+    off(v);
+    v = body({ card_methods: [line('Card · HBL', 100_000, 90_000), line('Card · UBL', 5_000, 5_000), line('Card · Meezan', 0, 2_000)] });
+    expect(said(v)).toEqual(['Card · HBL', 'Slip total900', 'POS total1,000', 'Short100', 'Card · Meezan', 'Slip total20', 'POS total0', 'Extra20']);
+    off(v);
+    for (const over of [{}, { card_methods: [line('Card', 80_000, 80_000), line('Card · UBL', 5_000, null)] }, { kind: 'x' as const, z_no: null, card_methods: [line('Card', 1_655_000, 1_650_000)] }]) {
+      v = body(over);
+      expect(v.container.querySelector('[data-card-slip]')).toBeNull();
+      off(v);
+    }
+    setLanguage('ur');
+    v = body({ card_methods: [line('Card', 1_655_000, 1_650_000)] });
+    // each amount is one piece of its own in Urdu (`piece`)
+    expect(said(v)).toEqual([`${ur['billing.card_check.typed']}${piece('16,500')}`, `${ur['billing.card_check.pos']}${piece('16,550')}`, `${dt('shift.short')}${piece('50')}`]);
   });
 
   it('[§6] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {

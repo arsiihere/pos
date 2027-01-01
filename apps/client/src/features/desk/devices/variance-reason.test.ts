@@ -89,6 +89,14 @@ describe('[05 v1.0.56 L3 R5-45] every manager card reads the cashier\'s reason a
     expect(out[2]).toMatchObject({ alert_id: 'K1', note: null });
   });
 
+  // ⚠️ 12 v1.7 D-1 (a), H4-m15 (12r QA R-86): a rider's short: its note comes with the requests to answer (`note_now`), answerers only
+  it("[12r QA R-86] a rider's short: the cashier's note is on the card, its reason stays the row's; without a note, or not an answerer, none", async () => {
+    const { t, paths } = transport({ '/queries/requests-to-answer': { ok: true, data: { requests: [{ alert_id: 'S1', kind: 'rider_short', note_now: 'JazzCash of D35 not in the account' }, { alert_id: 'S2', kind: 'rider_short' }] } } });
+    const out = await withRequestFacts(t, [card({ alert_id: 'S1', kind: 'rider_short', reason: 'Other' }), card({ alert_id: 'S2', kind: 'rider_short', reason: 'Lost' })]);
+    expect(paths.every((p) => p === '/queries/requests-to-answer')).toBe(true);
+    expect(out).toMatchObject([{ reason: 'Other', note: 'JazzCash of D35 not in the account' }, { reason: 'Lost', note: null }]);
+  });
+
   it('a failed read leaves the card as the row has it', async () => {
     const { t } = transport({});
     expect((await withRequestFacts(t, [card({ alert_id: 'R1', kind: 'remove_payment', reason: 'Wrong amount' })]))[0]).toMatchObject({ reason: 'Wrong amount', note: null });

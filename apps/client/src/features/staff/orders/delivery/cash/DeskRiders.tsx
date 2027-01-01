@@ -13,7 +13,13 @@ import { majorOf, minorOf } from '../../../../desk/format';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { riderCashApi } from './api';
+import { CameBackRow } from './CameBackRow';
+import { DeskDoorPayments } from './DoorList';
+import { doorError } from './door-list-model';
+import { selectsAll } from './DoorSheets';
+import type { OwnSettle } from './DoorSettle';
 import { nextRider, RiderSettle } from './RiderSettle';
+import { riderAppOn, useRiderApp } from '../shared/rider-app';
 import { cashModes, repayCheck, riderRows, WRITE_OFF_REASONS, writeOffCheck, type RiderCash, type WriteOffReason } from './model';
 
 // 12 v1.5 §8 desk Riders (§11 task 11b; frames RiderReturn, DebtRepay; owner 12-Q40 (22)): the Riders section of the
@@ -28,7 +34,6 @@ const WO_KEY: Record<WriteOffReason, MessageKey> = { unrecoverable: 'dc.wo.unrec
 // ⚠️ 12 v1.6 D-17: what became of today's short
 const SHORT_OUT: Record<NonNullable<RiderCash['short_today_outcome']>, MessageKey> = { owed: 'dc.short_out.owed', written_off: 'dc.short_out.written_off', loss: 'dc.short_out.loss' };
 
-const errText = (e: HubError): string => t(e.kind === 'api' ? errorKey(e.code) : 'errors.UNKNOWN');
 
 function useRiderCash() {
   const shell = useShell();
@@ -63,13 +68,14 @@ function useRiderCash() {
   return { riders, reload: load, api };
 }
 
-export function DeskRiders() {
+/** `doorPayments`: ⚠️ 12r v0.10 §6.7a: + Door payments, also with no rider to settle (a payment can prove real days later) */
+export function DeskRiders({ doorPayments = false, onOwnSettle }: { doorPayments?: boolean; onOwnSettle?(s: OwnSettle | null): void } = {}) {
   const shell = useShell();
   const { riders, reload, api } = useRiderCash();
   const [open, setOpen] = useState<string | null>(null);
   // the rider being settled, kept as opened: his row leaves Q2 once settled, the Settled screen stays
   const [settle, setSettle] = useState<RiderCash | null>(null);
-  if ((riders === null || riders.length === 0) && settle === null) return null;
+  if ((riders === null || (riders.length === 0 && !doorPayments)) && settle === null) return null;
   const list = riders ?? [];
   const rows = riderRows(list);
   const now = shell.clock.nowMs();
@@ -101,13 +107,14 @@ export function DeskRiders() {
           </span>
         </button>
       ))}
+      {doorPayments && <DeskDoorPayments riders={list} onSettle={setSettle} onChanged={() => void reload()} />}
       {rider !== null && settle === null && (
         <RiderSheet rider={rider} now={now} api={api} onClose={() => setOpen(null)} onChanged={() => void reload()} onSettle={() => setSettle(rider)} />
       )}
       {settle !== null && (
         <RiderSettle
           key={settle.staff_id}
-          rider={settle}
+          rider={list.find((x) => x.staff_id === settle.staff_id) ?? settle /* ⚠️ 12r v0.10 RC-5: the fresh Q2 */}
           next={nextRider(list, settle.staff_id)}
           onClose={() => (setSettle(null), setOpen(null))}
           onNext={(id) => {
@@ -116,6 +123,7 @@ export function DeskRiders() {
             setOpen(n === null ? null : id);
           }}
           onChanged={() => void reload()}
+          {...(onOwnSettle === undefined ? {} : { onOwnSettle })}
         />
       )}
     </div>
@@ -127,6 +135,8 @@ type Action = { kind: 'repay' | 'write_off'; receivable_id: string; open_minor: 
 function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof riderCashApi>; onClose(): void; onChanged(): void; onSettle(): void }) {
   const shell = useShell();
   const [act, setAct] = useState<Action | null>(null);
+  const [noBag, setNoBag] = useState<string | null>(null); // ⚠️ 12r v0.10 RC-8
+  const app = riderAppOn(shell.config.snapshot()); // ⚠️ 12r v0.12 SW-3
   const r = p.rider;
   const own = shell.me?.staff_id === r.staff_id;
   const canRepay = !own && shell.permissions.allowed('settle-rider-cash');
@@ -134,6 +144,7 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
   // 12 v1.6 S-1: #8 needs settle-rider-cash + take-payment, caller ≠ rider; something to settle (a key or a float)
   const canSettle = !own && shell.permissions.allowed('settle-rider-cash') && shell.permissions.allowed('take-payment') && (r.deliveries.length > 0 || r.floats.length > 0);
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
+  const modeName = (id: string) => seedName(shell.config.snapshot()?.billing?.payment_modes.find((x) => x.mode_id === id)?.name ?? id);
   if (act !== null)
     return act.kind === 'repay' ? (
       <RepaySheet rider={r} act={act} api={p.api} onBack={() => setAct(null)} onDone={() => (setAct(null), p.onChanged())} />
@@ -156,19 +167,30 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
               <span className="dk-row__m">
                 <b>{d.area_name}</b>
                 <small>{t(d.state === 'out' ? 'dc.st.out' : 'dc.st.delivered')}</small>
+                {/* ⚠️ 12r v0.10 DP-14: a payment at the door nobody has checked yet ("Check later"), with its age */}
+                {!d.paid &&
+                  d.door_payments?.map((x) => (
+                    <small key={x.door_payment_id} data-rd-door={x.door_payment_id}>
+                      {fill(t(d.delivered_at === null ? 'dc.not_checked_out' : 'dc.not_checked'), { mode: modeName(x.mode_id), amount: money(x.shown_minor), t: d.delivered_at === null ? '' : at(d.delivered_at) })}
+                    </small>
+                  ))}
               </span>
               <span className="dk-row__r">{d.paid ? <Chip tone="ok" icon="check">{t('dc.paid')}</Chip> : <Money m={d.cash_due_minor} />}</span>
             </div>
           ))}
-          {r.came_back.map((c) => (
-            <div key={c.order_id} className="dk-row" data-rd-back={c.order_id}>
-              <span className="dk-id" dir="ltr">{carriedTag(c.token_label)}</span>
-              <span className="dk-row__m">
-                <b>{c.area_name}</b>
-                <small>{t('dc.came_back')}</small>
-              </span>
-            </div>
-          ))}
+          {r.came_back.map((c) =>
+            app || c.bag === 'waiting' ? (
+              <CameBackRow key={c.order_id} rider={r.name} c={c} noBag={noBag === c.order_id} onNoBag={(on) => setNoBag(on ? c.order_id : null)} onChanged={p.onChanged} />
+            ) : (
+              <div key={c.order_id} className="dk-row" data-rd-back={c.order_id}>
+                <span className="dk-id" dir="ltr">{carriedTag(c.token_label)}</span>
+                <span className="dk-row__m">
+                  <b>{c.area_name}</b>
+                  <small>{t('dc.came_back')}</small>
+                </span>
+              </div>
+            ),
+          )}
           {r.floats.map((f) => (
             <div key={f.trip_id} className="dk-row" data-rd-float={f.trip_id}>
               <span className="dk-row__m">
@@ -229,11 +251,12 @@ function RiderSheet(p: { rider: RiderCash; now: number; api: ReturnType<typeof r
 }
 
 /** the amount field: Rs in whole rupees, as the desk's Petty sheet */
-function AmountField(p: { value: string; onChange(v: string): void; data: string }) {
+function AmountField(p: { value: string; onChange(v: string): void; data: string; disabled: boolean }) {
+  const app = useRiderApp();
   return (
     <div className="tk-field">
       <label>{t('dc.amount')}</label>
-      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
+      <input dir="ltr" inputMode="numeric" {...{ [`data-${p.data}`]: '' }} value={p.value} disabled={p.disabled} {...(app ? selectsAll : {})} onChange={(e) => p.onChange(e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 7))} />
     </div>
   );
 }
@@ -245,6 +268,15 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
   const [modeId, setModeId] = useState<string | null>(modes[0]?.mode_id ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const app = useRiderApp();
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67; also with the rider app off, SW-5)
+  const id = useRef(newUlid());
+  const [lost, setLost] = useState(false);
+  const refused = (e: HubError) => {
+    setLost(e.kind !== 'api');
+    if (e.kind === 'api') id.current = newUlid();
+    setErr(app || e.kind !== 'api' ? doorError(e) : t(errorKey(e.code))); // ⚠️ 12r v0.12 SW-3: off, a refusal has 12 v1.7's words
+  };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);
   const ready = check === 'ok' && modeId !== null && !busy;
@@ -252,9 +284,9 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
     if (!ready) return;
     setBusy(true);
     setErr(null);
-    const r = await p.api.repay({ repayment_id: newUlid(), receivable_id: p.act.receivable_id, amount_minor: minor, mode_id: modeId! }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
+    const r = await p.api.repay({ repayment_id: id.current, receivable_id: p.act.receivable_id, amount_minor: minor, mode_id: modeId! }).catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!r.ok) return setErr(errText(r.error));
+    if (!r.ok) return refused(r.error);
     shell.toasts.show({ text: fill(t('dc.repaid'), { name: p.rider.name, amount: money(minor) }), tone: 'ok' });
     p.onDone();
   };
@@ -267,11 +299,11 @@ function RepaySheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeof r
         </div>
         <CloseX onClose={p.onBack} />
       </div>
-      <AmountField value={amount} onChange={setAmount} data="repay-amount" />
+      <AmountField value={amount} onChange={setAmount} data="repay-amount" disabled={busy || lost} />
       {modes.length > 0 ? (
         <div className="bchips" role="group" aria-label={t('dc.mode')}>
           {modes.map((m) => (
-            <button key={m.mode_id} type="button" className={`bchip${modeId === m.mode_id ? ' is-sel' : ''}`} data-repay-mode={m.mode_id} aria-pressed={modeId === m.mode_id} onClick={() => setModeId(m.mode_id)}>
+            <button key={m.mode_id} type="button" className={`bchip${modeId === m.mode_id ? ' is-sel' : ''}`} data-repay-mode={m.mode_id} disabled={busy || lost} aria-pressed={modeId === m.mode_id} onClick={() => setModeId(m.mode_id)}>
               {seedName(m.name)}
             </button>
           ))}
@@ -310,6 +342,15 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const app = useRiderApp();
+  // no answer: it may be booked. The next tap sends the same move again, so nothing on it changes (12r QA R-67; also with the rider app off, SW-5)
+  const id = useRef(newUlid());
+  const [lost, setLost] = useState(false);
+  const refused = (e: HubError) => {
+    setLost(e.kind !== 'api');
+    if (e.kind === 'api') id.current = newUlid();
+    setErr(app || e.kind !== 'api' ? doorError(e) : t(errorKey(e.code))); // ⚠️ 12r v0.12 SW-3: off, a refusal has 12 v1.7's words
+  };
   const minor = minorOf(Number(amount === '' ? 0 : amount));
   const check = repayCheck(minor, p.act.open_minor);
   const ready = check === 'ok' && writeOffCheck(reason, note) && !busy;
@@ -319,10 +360,10 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
     setErr(null);
     const n = note.trim();
     const r = await p.api
-      .writeOff({ write_off_id: newUlid(), receivable_id: p.act.receivable_id, amount_minor: minor, reason_code: reason!, ...(n === '' ? {} : { note: n }) })
+      .writeOff({ write_off_id: id.current, receivable_id: p.act.receivable_id, amount_minor: minor, reason_code: reason!, ...(n === '' ? {} : { note: n }) })
       .catch(() => ({ ok: false as const, error: { kind: 'network' as const } }));
     setBusy(false);
-    if (!r.ok) return setErr(errText(r.error));
+    if (!r.ok) return refused(r.error);
     shell.toasts.show({ text: fill(t('dc.written_off'), { amount: money(minor) }), tone: 'ok' });
     p.onDone();
   };
@@ -335,10 +376,10 @@ function WriteOffSheet(p: { rider: RiderCash; act: Action; api: ReturnType<typeo
         </div>
         <CloseX onClose={p.onBack} />
       </div>
-      <AmountField value={amount} onChange={setAmount} data="wo-amount" />
+      <AmountField value={amount} onChange={setAmount} data="wo-amount" disabled={busy || lost} />
       <div className="bchips" role="group">
         {WRITE_OFF_REASONS.map((w) => (
-          <button key={w} type="button" className={`bchip${reason === w ? ' is-sel' : ''}`} data-wo-reason={w} aria-pressed={reason === w} onClick={() => setReason(w)}>
+          <button key={w} type="button" className={`bchip${reason === w ? ' is-sel' : ''}`} data-wo-reason={w} disabled={busy || lost} aria-pressed={reason === w} onClick={() => setReason(w)}>
             {t(WO_KEY[w])}
           </button>
         ))}

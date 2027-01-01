@@ -330,6 +330,21 @@ export const ErrorCatalogue = {
   // ⚠️ 8B: petty cash joined to deliveries
   PETTY_CASH_CHANGED: { status: 409 },
   PETTY_JOIN_TOO_MUCH: { status: 409 },
+  // ⚠️ Changed by 12r v0.9 §9 (Foundation §6.2, append only): the cloud relay does not know this phone's token (yet)
+  RELAY_TOKEN_INVALID: { status: 401 },
+  // ⚠️ Changed by 12r v0.10 §9 (append only): a track upload while the branch has it off; a trail that is unknown or swept
+  RIDER_TRACKING_OFF: { status: 409 },
+  TRIP_NOT_FOUND: { status: 404 },
+  // ⚠️ Changed by 12r v0.10 §9 (Foundation §6.2, append only): the picture of a door payment (§6.5)
+  DOOR_PAYMENT_NOT_FOUND: { status: 404 },
+  DOOR_PHOTO_INVALID: { status: 422 },
+  // 12r v0.10 §6.8 (13 v1.3 L-5): ArchiveCustomer is refused
+  CUSTOMER_HAS_OPEN_DELIVERY: { status: 409 },
+  CUSTOMER_BLACKLISTED: { status: 409 },
+  // ⚠️ Changed by 05a v1.0.21 §9 (append only): a request that did not come from the rider app, approved as a rider phone
+  RIDER_APP_REQUIRED: { status: 422 },
+  // ⚠️ Changed by 12r v0.12 §3.1a SW-2 (append only): a rider phone, or what only the rider app brings, while the branch has it off
+  RIDER_APP_OFF: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

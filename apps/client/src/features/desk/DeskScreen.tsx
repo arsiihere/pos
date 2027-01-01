@@ -100,6 +100,8 @@ export interface DeskScreenProps {
   discountRight?: DiscountRight;
   /** ⚠️ 12 v1.5 §8 desk Riders (task 11b): the rail's Riders section (the route mounts it); absent = none */
   riders?: ReactNode;
+  /** 12r QA R-57: the rider settle this counter sent last: a bill it closed is let go, never "paid elsewhere" */
+  ownSettle?: { name: string; order_ids: string[]; state: 'sent' | 'done' } | null;
   /** ⚠️ 14 v0.3 P-21: the rail's suppliers: to pay, and paid in my shift (the route mounts it); absent = none */
   suppliers?: (seg: RailSeg) => ReactNode;
   /** ⚠️ 12 v1.6 note D-15 (owner D-15): the snapshot's delivery charge item name (the bill column's own row); absent = none */
@@ -369,13 +371,14 @@ export function DeskScreen(p: DeskScreenProps) {
   // (and every open started) moves `selGen`; a read made before it is dropped, and the slower open read is aborted
   const selGen = useRef(0);
   const opening = useRef(createLatest());
+  const selKeyRef = useRef<string | null>(null);
   const setSelKey = (k: string | null) => {
     selGen.current += 1;
     if (k === null) opening.current.abort();
+    selKeyRef.current = k; // now, not at the next drawing: a live read that starts in between must not read the old bill (12r QA R-57)
     setSelKeyState(k);
   };
   // QA6-20: the row the cashier is on keeps its place in the rail (stableOrder's `pinned`)
-  const selKeyRef = useRef<string | null>(null);
   selKeyRef.current = selKey;
   /** QA6-20: this counter is on a pay screen — the rail's rows keep their places (set below with holdingNow) */
   const payingRef = useRef(false);
@@ -739,7 +742,8 @@ export function DeskScreen(p: DeskScreenProps) {
    *  is an `order_id`, never a seating) */
   const refNow = (b: DeskBill): BillRef => (b.bill_id !== null ? { bill_id: b.bill_id } : (openRefState ?? { bill_id: '' }));
   const reread = useCallback(async (o: { live?: boolean } = {}) => {
-    if (bill === null) return;
+    // CR-5, 12r QA R-57: this closure still has the bill that was just let go (or left for another): read again, it would come back
+    if (bill === null || selKeyRef.current !== selKey) return;
     const gen = selGen.current;
     const r = await data.bill(refNow(bill));
     // CR-5: the cashier moved to another bill (or closed it) meanwhile: this reply is for a bill no longer open
@@ -915,7 +919,22 @@ export function DeskScreen(p: DeskScreenProps) {
   reqWaitRef.current = reqWait;
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
-  const paidText = paidHere ? (closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
+  // 12r QA R-57: her own rider settle closed it: nobody else took it and no card charge is to be cancelled
+  // ⚠️ 12r QA R-92: it belongs to the bill that was open when she settled, once: the same bill opened later (reopened) is a bill like any other
+  const settledOn = useRef<{ settle: DeskScreenProps['ownSettle']; key: string | null }>({ settle: undefined, key: null });
+  if (settledOn.current.settle !== p.ownSettle) settledOn.current = { settle: p.ownSettle, key: selKey };
+  const ownSettled = bill !== null && p.ownSettle != null && settledOn.current.key !== null && settledOn.current.key === selKey && done === null && paidRow === null && bill.lines.some((l) => p.ownSettle!.order_ids.includes(l.order_id)) ? p.ownSettle : null;
+  const ownDone = ownSettled?.state === 'done' ? ownSettled : null;
+  useEffect(() => {
+    if (ownDone === null) return;
+    settledOn.current.key = null;
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    heldSay(fill(t('ds.settled_with'), { name: ownDone.name }));
+    void loadRows();
+  }, [ownDone]);
+  const paidText = paidHere && ownSettled !== null ? t('errors.BILL_NOT_OPEN') : paidHere ? (closedElsewhere(bill, p.flows?.me() ?? null, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
   const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split' || flow?.kind === 'buyer');
   // QA5-6: this counter still holds the bill between the people of a split (no method picked yet)
   const holdingNow = paying || (bill !== null && splitHold !== null && splitHold === bill.bill_id && bill.state !== 'closed' && done === null && paidRow === null && !frozen);
@@ -1250,6 +1269,23 @@ export function DeskScreen(p: DeskScreenProps) {
   const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
   const givenBack = bill !== null && moneyGivenBack(openSplit(bill), bill.reopen_count);
   const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => (x.direction === 'in' || givenBack) && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
+  const payList =
+    p.flows !== undefined && paidIn.length > 0 ? (
+      <PaymentsList
+        payments={paidIn}
+        locked={givenBack}
+        kinds={kinds}
+        meId={p.flows.me()?.staff_id ?? null}
+        // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
+        ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
+        clock={clock}
+        // ⚠️ 05 v1.0.56 L4 (S3 restored; supersedes QA5-26 for one's own): one's OWN part payment goes with ONE tap and
+        // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
+        onUndo={(x) => void undoPayment(x)}
+        onAsk={(x) => setRmAsk({ payment: x, own: false })}
+        onFix={(x) => (setFlowWait(null), setFlowErr(null), setFlow({ kind: 'fixcode', payment: x }))}
+      />
+    ) : undefined;
   const splitTop =
     split && bill !== null ? (
       // ⚠️ 05 v1.0.91 QA26-4: person 1's "Give change" lies OVER the people list (`.dk-splittop`, its place kept) — never
@@ -1265,21 +1301,8 @@ export function DeskScreen(p: DeskScreenProps) {
         )}
         <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} modeId={methodMode?.mode_id ?? null} />
       </div>
-    ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
-      <PaymentsList
-        payments={paidIn}
-        locked={givenBack}
-        kinds={kinds}
-        meId={p.flows.me()?.staff_id ?? null}
-        // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
-        ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
-        clock={clock}
-        // ⚠️ 05 v1.0.56 L4 (S3 restored; supersedes QA5-26 for one's own): one's OWN part payment goes with ONE tap and
-        // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
-        onUndo={(x) => void undoPayment(x)}
-        onAsk={(x) => setRmAsk({ payment: x, own: false })}
-        onFix={(x) => (setFlowWait(null), setFlowErr(null), setFlow({ kind: 'fixcode', payment: x }))}
-      />
+    ) : paidRow === null ? (
+      payList
     ) : undefined;
   // ⚠️ 05 v1.0.57 P3 (R6-26): "n people left" at the same method as the footer's Left (the summary's)
   const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} method={method} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => (setFlowErr(null), setFlow({ kind: 'split' }))} /> : undefined;
@@ -2969,9 +2992,9 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <PayShell
         body={
-          <div className="tk-banner tk-banner--danger dk-hold" role="status" data-paid-elsewhere>
+          <div className={`tk-banner tk-banner--${ownSettled !== null ? 'info' : 'danger'} dk-hold`} role="status" {...(ownSettled !== null ? { 'data-own-settle': '' } : { 'data-paid-elsewhere': '' })}>
             <Ico n="check" />
-            <span className="grow">{draftLost === selKey ? `${paidText} · ${t('billing.desk.draft_card')}` : paidText}</span>
+            <span className="grow">{draftLost === selKey && ownSettled === null ? `${paidText} · ${t('billing.desk.draft_card')}` : paidText}</span>
           </div>
         }
         foot={null}
@@ -2979,7 +3002,7 @@ export function DeskScreen(p: DeskScreenProps) {
     );
   else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger {...(setupWhy === undefined ? {} : { whyText: setupWhy })} onPick={pickMethod} />;
   else if (method === null && settled)
-    payCol = <PaySettled blocked={reqBlock} disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} top={<>{takenNote}{splitTop}</>} {...(takenNow?.text == null && (reqBlock || offline) && whyLine !== null ? { whyText: whyLine } : {})} />;
+    payCol = <PaySettled blocked={reqBlock} disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} footTop={finalRow} err={err} top={<>{takenNote}{splitTop}</>} {...(takenNow?.text == null && (reqBlock || offline) && whyLine !== null ? { whyText: whyLine } : {})} />;
   else if (mixed !== null && method === null)
     payCol = (
       <PayMixed

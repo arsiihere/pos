@@ -416,6 +416,22 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(row && [row.kind, row.amount_minor, row.reason]).toEqual(['diff', 6_200, 'Extra Rs 62 · Don’t know · Recounted']);
   });
 
+  it('[12r v0.12 DP-12, QA R-35] the trail names who carries it and whether that answer stands; the cash given back for a door payment and the rider\'s charge are rows too', () => {
+    const e = { event_id: 'E1', recorded_at: 2, subject_type: 'order', subject_id: 'O1', reason: null, bill_identifier: 'DELIVERY D80', actor_staff_id: 'S-HAMZA', actor_name: 'Hamza', approver_staff_id: null, approver_name: null, detail_json: '{}' };
+    const nr = trailRow({ ...e, action: 'payment_not_received', subject_type: 'bill', amount_minor: 157_500, carried_by: { charge: 'rider', name: 'Owais' }, stands: false } as never);
+    expect(nr && [nr.kind, nr.carried, nr.stands]).toEqual(['not_received', 'Not received: Owais', false]);
+    const old = trailRow({ ...e, action: 'payment_not_received', subject_type: 'bill', amount_minor: 157_500 } as never);
+    expect(old && ['carried' in old, 'stands' in old]).toEqual([false, false]);
+    const row = (action: string, more: object) => {
+      const r = trailRow({ ...e, action, ...more } as never);
+      return r && [r.kind, r.amount_minor, r.reason, r.on, r.item];
+    };
+    expect(row('door_payment_returned', { amount_minor: 736_000, detail_json: '{"to":"customer"}' })).toEqual(['door_back', 736_000, 'The customer', undefined, undefined]);
+    expect(row('door_payment_returned', { amount_minor: 50_000, advance_staff_name: 'Owais', detail_json: '{"to":"rider"}' })).toEqual(['door_back', 50_000, 'Owais', undefined, undefined]);
+    expect(row('door_payment_charged_to_rider', { amount_minor: 174_000, advance_staff_name: 'Owais', detail_json: '{"receivable_id":"R1"}' })).toEqual(['rider_charge', 174_000, 'Owais', true, 'R1']);
+    expect(row('door_payment_charge_lifted', { amount_minor: 174_000, owed_back_minor: 50_000, advance_staff_name: 'Owais', detail_json: '{"receivable_id":"R1"}' })).toEqual(['rider_charge', 174_000, 'Owais · Rs 500 owed back to him', false, 'R1']);
+  });
+
   it('[05 v1.0.68 QA11-4 (R11-4)] an after-close Not received row reads "After close · <reason> · <note>", marked by its manager only', () => {
     const e = { event_id: 'E10', recorded_at: 2, action: 'payment_not_received', subject_type: 'bill', subject_id: 'B1', reason: 'not_in_account', amount_minor: 41_200, detail_json: '{"payment_id":"P1"}', actor_staff_id: 'S-IMRAN', actor_name: 'Imran', approver_staff_id: null, approver_name: null, note_text: 'No SMS yet' };
     const late = trailRow({ ...e, after_close: true } as never);
@@ -754,6 +770,21 @@ describe('[05 v1.0.48 QB-7, QB-11; 05 v1.0.50 S5] Today so far reads the hub’s
     expect(await today()).toEqual([20, 249_200, { count: 1, value_minor: 168_000 }]);
     reads['/queries/x-report'] = X({ bills: { count: 20, average_minor: 249_205 }, not_received: { count: 2, amount_minor: 300_300 } });
     expect(await today()).toEqual([20, 249_200, { count: 2, value_minor: 300_300 }]);
+  });
+
+  it('[12r §11.1, DP-12; QA R-34] the door payments and who carries what was not received, as the X says; absent stays absent', async () => {
+    const read = async (over: object) => {
+      const r = await liveManager({ transport: transport({ '/queries/x-report': X(over), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+      if (!r.ok) throw new Error('read');
+      return [r.data.door, r.data.not_received.by_charge];
+    };
+    expect(await read({})).toEqual([undefined, undefined]);
+    expect(
+      await read({
+        not_received: { count: 1, amount_minor: 167_500, by_charge: [{ charge: 'restaurant', count: 1, amount_minor: 167_500 }] },
+        delivery: { riders: [], open: {}, door: { returned: { count: 1, amount_minor: 184_000 }, proved_later: [{ mode_name: 'JazzCash', amount_minor: 167_500 }] } },
+      }),
+    ).toEqual([{ returned: { count: 1, value_minor: 184_000 }, proved_later: [{ mode_name: 'JazzCash', value_minor: 167_500 }] }, [{ charge: 'restaurant', count: 1, value_minor: 167_500 }]]);
   });
 
   it('[QB-11, R2-17] the average bill is whole rupees: Rs 1,739.71 → Rs 1,740', async () => {

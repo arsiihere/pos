@@ -14,7 +14,7 @@ import type { Projection } from '../projections/registry.js';
 // for alert routing (§3.4.3). Derived from session events; no new event; `since` is the event's recorded_at.
 // - phone: its owner from DevicePaired (session_id NULL); session events never touch it (m2); ends on DeviceRevoked.
 // - tablet: the last signed-in person (SessionStarted kind 'staff' upserts by device_id with its session_id).
-// - cashier_kiosk, kds: no row at all (BF-3).
+// - cashier_kiosk, kds, rider (12r v0.9 A-1: no socket, so never an alert route): no row at all (BF-3).
 // The device type comes from DevicePaired, kept in this projection's own map (rebuilt on replay). When the
 // map does not know a device (the hub restarted with the checkpoint at or near the tip, so DevicePaired was
 // not replayed into memory), one read of `devices` by id fills it. Reads ≤ 1 per event (budget 2, §3.5 M10).
@@ -42,7 +42,7 @@ const ENDING_REASONS: ReadonlySet<z.infer<typeof SessionEndedPayload>['reason']>
   'hub_restored',
 ]);
 
-const UNBOUND_TYPES: ReadonlySet<DeviceType> = new Set(['cashier_kiosk', 'kds']);
+const UNBOUND_TYPES: ReadonlySet<DeviceType> = new Set(['cashier_kiosk', 'kds', 'rider']); // 12r v0.9 A-1: + rider
 
 export function deviceBindingsProjection(): Projection {
   const types = new Map<string, DeviceType>();
@@ -81,9 +81,11 @@ export function deviceBindingsProjection(): Projection {
           profiles.set(p.device_id, person === null ? 'other' : 'one_person');
           if (person !== null) {
             tx.prepare(
-              `INSERT INTO device_bindings (device_id, staff_id, session_id, since) VALUES (?, ?, NULL, ?)
+              // 12r v0.9 A-1: never for a rider phone, in the same statement
+              `INSERT INTO device_bindings (device_id, staff_id, session_id, since)
+               SELECT @device_id, @person, NULL, @since WHERE NOT EXISTS (SELECT 1 FROM devices WHERE device_id = @device_id AND device_type = 'rider')
                ON CONFLICT (device_id) DO UPDATE SET staff_id = excluded.staff_id, session_id = NULL, since = excluded.since`,
-            ).run(p.device_id, person, event.recorded_at);
+            ).run({ device_id: p.device_id, person, since: event.recorded_at });
           } else {
             tx.prepare('DELETE FROM device_bindings WHERE device_id = ? AND session_id IS NULL').run(p.device_id);
           }

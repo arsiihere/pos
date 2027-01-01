@@ -6,6 +6,7 @@ import { createManagerFixture, type ManagerFixture } from '../testing/manager-fa
 import type { TrailRow } from '../data/manager-types';
 import { MoneyTrail } from './MoneyTrail';
 import { ToVerify } from './ToVerify';
+import { ShellContext } from '../../staff/shell/hooks';
 
 // 05 v1.0.43 DU-23 (frames MoneyTrail, ToVerify; CHANGES D-15, D-22, D-26; CHANGES §4 row To verify): the money trail
 // with its flags (05 v1.0.41 DB-15) and filters by kind (incl. Service charge, Flags); To verify (DB-4) with Matched /
@@ -38,8 +39,9 @@ function typeInto(el: HTMLInputElement, value: string) {
 }
 
 describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => {
-  async function trail(online = true) {
-    m.render(<MoneyTrail data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
+  async function trail(online = true, app = false) {
+    const page = <MoneyTrail data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />;
+    m.render(app ? <ShellContext.Provider value={{ config: { subscribe: () => () => {}, snapshot: () => ({ delivery: { rider_app_enabled: true } }) } } as never}>{page}</ShellContext.Provider> : page);
     await flush(8);
   }
 
@@ -86,6 +88,36 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
     ]);
     m.click(m.button('Service charge'));
     expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Service charge on', 'Service charge off', 'Service charge on']);
+  });
+
+  it('[12r v0.12 DP-12, QA R-35] one payment counts once in By person, by the answer that stands, on its own line "Not received"; a charge taken off comes off the one who put it on', async () => {
+    const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'not_received', bill_id: 'B-1', bill: 'D123', amount_minor: 157_500, reason: '', asked: { name: 'Hamza', device: 'Counter 1' }, approved: null, ...over });
+    data.moneyTrail = async () => ({
+      ok: true,
+      data: [
+        row({ id: 'A3', carried: 'Not received: the restaurant', stands: true }),
+        row({ id: 'L', kind: 'rider_charge', on: false, item: 'R1', amount_minor: 174_000, reason: 'Kashif', asked: { name: 'Imran', device: null } }),
+        row({ id: 'A2', carried: 'Not received: Kashif', stands: false }),
+        row({ id: 'C', kind: 'rider_charge', on: true, item: 'R1', amount_minor: 174_000, reason: 'Kashif' }),
+        row({ id: 'B', bill: 'D80', carried: 'Not received: Sana', stands: false }),
+        row({ id: 'G', kind: 'door_back', amount_minor: 736_000, reason: 'The customer' }),
+      ],
+    });
+    await trail(true, true);
+    expect($$('.dk-tbl tbody tr').map((r) => [cells(r)[1], cells(r)[3]])).toEqual([
+      ['Not received: the restaurant', 'Rs 1,575'],
+      ["Rider's charge taken off", '−Rs 1,740'],
+      ['Not received: Kashif', 'Rs 1,575'],
+      ['Payment at the door charged to the rider', 'Rs 1,740'],
+      ['Not received: Sana', 'Rs 1,575'],
+      ['Payment at the door returned', 'Rs 7,360'],
+    ]);
+    expect($$('.dk-side [data-person]').map((p) => p.getAttribute('data-person'))).toEqual(['Hamza']);
+    expect($$('.dk-side [data-person-kind]').map((k) => k.textContent)).toEqual(['Not receivedRs 1,575', 'Payment at the door charged to the riderRs 0', 'Payment at the door returnedRs 7,360']);
+    // ⚠️ 12r v0.12 SW-3, SW-4: off, the side column has main's words; a door payment's answers still count once
+    m.render(<></>);
+    await trail();
+    expect($$('.dk-side [data-person-kind]').map((k) => k.textContent)[0]).toBe('Payment removedRs 1,575');
   });
 
   it('[05 v1.0.47 QA-6, QA-12, QA-29; F33 F17 F18] Not received rows; the device column; the QA reason codes read as labels; the Payment removed filter keeps Not received', async () => {

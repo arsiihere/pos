@@ -2,8 +2,22 @@
 // 12 v1.4 Q2 `rider-cash` (hub `delivery/queries/rider-cash.ts`), and the checks #9 RepayRiderShort and #10
 // WriteOffRiderShort make on the hub, done before sending so the sheet says what is wrong. Pure, no hub calls.
 
+/** 12r v0.10 §6.7: an open payment the customer made at the door */
+export interface RiderDoorPayment {
+  door_payment_id: string;
+  trip_id: string;
+  state: 'live' | 'unmatched';
+  mode_id: string;
+  shown_minor: number;
+  reference: string | null;
+  has_photo: boolean;
+  /** ⚠️ 12r v0.12 PH-2 (QA R-58), additive: his phone still has to send it */
+  photo_due?: boolean;
+}
+
 export interface RiderCashDelivery {
   order_id: string;
+  trip_id: string;
   bill_id: string | null;
   token_label: string;
   state: 'out' | 'delivered';
@@ -12,7 +26,25 @@ export interface RiderCashDelivery {
   paid: boolean;
   cash_due_minor: number;
   delivered_at: number | null;
+  /** 12r v0.10 RC-7: what the rider said on his phone about the money */
+  rider_said: 'cash' | 'already_paid' | null;
+  /** 12r v0.10 DP-16: extra cash he already handed in for this order: he brings that much less */
+  extra_minor: number;
+  /** 12r v0.10 DP-5: its open door payments, of every trip */
+  door_payments: RiderDoorPayment[];
   blocker?: string;
+}
+
+/** `bag` 12r v0.10 RC-8: `waiting` = the rider marked it, the counter must look for the bag (#18) before he settles */
+export interface RiderCameBack {
+  order_id: string;
+  trip_id: string;
+  token_label: string;
+  area_name: string;
+  reason: string | null;
+  bag: 'waiting' | 'here' | 'missing' | null;
+  /** 12r v0.10 DP-16: its cash price (0 = paid); absent = an older hub */
+  cash_due_minor?: number;
 }
 
 /** Q2's rider (no address, no phone) */
@@ -21,14 +53,26 @@ export interface RiderCash {
   name: string;
   out_since: number | null;
   out_now: number;
+  /** 12r v0.10 RC-5: his phone fetched the trip of an OUT order, so its tap may still wait there */
+  phone_has_trip: boolean;
   deliveries: RiderCashDelivery[];
-  came_back: Array<{ order_id: string; token_label: string; area_name: string; reason: string | null }>;
+  came_back: RiderCameBack[];
   floats: Array<{ trip_id: string; float_minor: number; dispatched_at: number }>;
   should_bring_minor: number;
   short_today_minor: number;
   /** ⚠️ 12 v1.6 D-17: what became of today's short (absent when the settles differ or it was repaid) */
   short_today_outcome?: 'owed' | 'written_off' | 'loss';
   receivables: Array<{ receivable_id: string; open_minor: number; business_date: string }>;
+  /** absent = none */
+  give_back?: GiveBack[];
+}
+
+/** 12r v0.10 DP-12b, DP-16: cash of his that #17 gives back; extra cash can be the customer's: the manager says */
+export interface GiveBack {
+  target: { receivable_id: string } | { extra_settlement_id: string; order_id: string };
+  order_id: string;
+  token_label: string;
+  amount_minor: number;
 }
 
 export interface RiderCashBody {

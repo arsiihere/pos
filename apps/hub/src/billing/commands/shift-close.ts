@@ -11,6 +11,7 @@
 // `shift_variance` request, raised here, dedupe `variance:<shift_id>`); `ShiftCounted.variance_alert_id` = its
 // alert_id, null within the threshold. The fold never reads the threshold. H7-6: the shift's open `petty_cash`
 // requests are closed `obsolete` (note `shift_closed`) in the same transaction and listed (`closed_requests`).
+// ⚠️ 12r v0.9 (row K-1): + 1 on all three: the shift's open door payment returns (kind, `values.shift_id`).
 // Statements (handler; the append and its folds are 00's; 01d's raise / closeMany their own bound), fixed whatever
 // the payments or petty rows: CountShift — the shift (1), its open petty requests (1), the note (1, with a note):
 // 2 / 3 (≤ 4); CloseShift — the shift with its open advances (1), the petty requests (1), the note (1): 2 / 3 (≤ 5);
@@ -229,6 +230,9 @@ function closePettyRequests(
   const open = alerts
     .listOpen(ctx.tx.db, { subject: { stream_type: 'shift', stream_id: shift_id } })
     .filter((a) => (a.kind === 'petty_cash' || a.kind === 'petty_settle') && (a.values as { shift_id?: unknown }).shift_id === shift_id); // 1
+  // ⚠️ 12r v0.9 (row K-1; 01d v1.3.52): and its open door payment returns — the drawer that would pay is closed; their subject
+  // is the order, so a second lookup
+  open.push(...alerts.listOpen(ctx.tx.db, { kind: 'door_payment_return' }).filter((a) => (a.values as { shift_id?: unknown }).shift_id === shift_id)); // 1
   if (open.length === 0) return { events: [], closed: [] };
   const items: CloseItem[] = open.map((a) => ({
     alert_id: a.alert_id,

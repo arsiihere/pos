@@ -3,6 +3,9 @@ import type Database from 'better-sqlite3';
 import type { HubDeps } from '../server.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { purgeAlerts } from '../alerts/retention.js';
+import { purgeDoorPhotos } from '../delivery/door-photos.js';
+import { TRAIL_KEEP_MS } from '../delivery/track/store.js';
+import { purgeReturnRequests } from '../delivery/door-return.js';
 import { purgeGuests } from '../guest/retention.js';
 import { purgePrint } from '../print/retention.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -160,6 +163,12 @@ function purge(deps: HubDeps, now: number): number {
       )`,
       args: (tx) => [tx.branchId, now, one],
     },
+    {
+      // 12r v0.10 GH-5: the riders' trails, 30 days
+      probe: 'SELECT 1 FROM rider_track_chunks WHERE to_ms < ? LIMIT 1',
+      remove: `DELETE FROM rider_track_chunks WHERE chunk_id IN (SELECT chunk_id FROM rider_track_chunks WHERE to_ms < ? LIMIT ${BATCH})`,
+      args: () => [now - TRAIL_KEEP_MS],
+    },
   ];
   const branchId = deps.config.provisioned?.branch_id;
   if (branchId === undefined) return 0;
@@ -175,8 +184,8 @@ function purge(deps: HubDeps, now: number): number {
       if (n > 0) more = true;
     }
   }
-  // 01d §5.1 (task 38): the alert projection rows, after 00's own batches; 03c §5 (G-8): print rows (no-op until c22)
-  return deleted + purgeAlerts(deps, branchId, now) + purgePrint(deps, branchId, now) + purgeGuests(deps, now); // 02q §7.4
+  // 01d §5.1 (task 38): the alert projection rows, after 00's own batches; 03c §5 (G-8): print rows (no-op until c22); 12r PH-5: door payment pictures, §6.4: old return requests' numbers
+  return deleted + purgeAlerts(deps, branchId, now) + purgePrint(deps, branchId, now) + purgeDoorPhotos(deps, now) + purgeReturnRequests(deps, now) + purgeGuests(deps, now); // 02q §7.4
 }
 
 function localDay(now: number): string {

@@ -269,6 +269,31 @@ describe('hub admin page (M86)', () => {
     expect(viewer.findAll((el) => el.className === 'pos-more')).toHaveLength(0);
   });
 
+  // ⚠️ 12r QA R-15 (12r §3.9): it warns, it does not stop
+  it('[12r R-15] Remove a rider phone: the orders on the road are read fresh and named, Remove still works; none → no warning', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const phone = { ...DEVICES.devices.find((d) => d.device_id === 'D3')!, device_id: 'D9', device_name: 'Rider phone 1', device_type: 'rider', screens: [], people: [{ staff_id: 'A', display_name: 'Owais' }, { staff_id: 'B', display_name: 'Kashif' }] };
+    let out: Array<{ name: string; orders: string[] }> = [];
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, { ...phone, out }] } });
+    hub.answers['/admin/commands/revoke-device'] = () => jsonResponse(200, { data: { result: { device_id: 'D9', revoked_at: NOW, already_revoked: false } } });
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    const open = async () => {
+      const row = page.find('device_D9')!;
+      await page.click(page.find('more_D9', row)!);
+      await page.click(page.find('remove_D9', row)!);
+    };
+    await open();
+    expect(textOf(page.body)).not.toContain('Settle first');
+    await page.click(byText(page, EN['common.cancel'], page.body)!);
+    out = [{ name: 'Owais', orders: ['D80', 'D81'] }, { name: 'Kashif', orders: ['D82'] }]; // sent after the page was opened
+    await open();
+    expect(textOf(page.body)).toContain('D80, D81 are out with Owais. Settle first.');
+    expect(textOf(page.body)).toContain('D82 is out with Kashif. Settle first.');
+    await page.click(page.find('dialog_confirm', page.body)!);
+    expect(hub.sent[0]).toMatchObject({ url: '/admin/commands/revoke-device', body: { payload: { device_id: 'D9' } } });
+  });
+
   it('[00 §8.2 M86] screens and phones: the row menu closes on Escape with focus back on ⋯, arrow keys move between items; offline keeps the menu but Remove is off', async () => {
     const source = await html();
     const hub = fakeHub();
@@ -942,6 +967,29 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     await page.settle();
     expect(hub.sent).toHaveLength(1);
     expect(textOf(page.screen)).toContain(EN['edit.stale']);
+  });
+
+  it('[12r RP-2, A-1] a rider phone: its own group and kind line; its edit view has a name and people only and sends no screens', async () => {
+    const source = await html();
+    const hub = fakeHub();
+    const RIDER = { ...DEVICES.devices[0]!, device_id: 'D7', device_name: 'Bike', device_type: 'rider', access: 'listed', people: [{ staff_id: 'S_WAIT', display_name: 'Bilal' }], screens: [], profile_version: 4 };
+    hub.answers['/admin/queries/devices'] = () => jsonResponse(200, { data: { ...DEVICES, devices: [...DEVICES.devices, RIDER] } });
+    const list = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#devices' });
+    expect(textOf(list.screen)).toContain(EN['devices.group_rider']);
+    const line = textOf(list.find('device_D7')!);
+    expect(line).toContain(`${EN['devices.type_rider_word']} · ${EN['devices.type_only'].replace('{names}', 'Bilal')}`);
+    expect(line).not.toMatch(/ · (Edit|$)/); // no empty screens part
+    const page = await runPage(source, { store: STORE, session: SESSION, fetch: hub.fetch, hash: '#edit=D7' });
+    expect([page.find('edit_access'), page.find('edit_screens'), page.find('edit_point')]).toEqual([undefined, undefined, undefined]);
+    const bilal = () => page.find('edit_people')!.children.find((el) => el.value === 'S_WAIT')!;
+    await page.click(bilal());
+    await page.click(page.find('edit_save')!);
+    expect(hub.sent).toHaveLength(0);
+    expect(textOf(page.screen)).toContain(EN['approve.err_people']);
+    await page.click(bilal());
+    await page.click(page.find('edit_save')!);
+    await page.settle();
+    expect(hub.sent.at(-1)!.body.payload).toEqual({ device_id: 'D7', expected_version: 4, device_name: 'Bike', access: 'listed', staff_ids: ['S_WAIT'] });
   });
 
   it('[05a v1.0.14 HA-7] [05a K-2] every non-kds Devices row links to the admin edit view; a kds row, a read-only admin and a removed row do not', async () => {

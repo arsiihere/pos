@@ -248,6 +248,22 @@ describe('04 §8 Void sheet (04-D02, 04-C03)', () => {
     expect(s.query.mock.calls.at(-1)![0]).toBe('/queries/void-preview?order_id=O1&order_item_ids=NA&units=2');
   });
 
+  // 12r QA R-39: two of a dish the kitchen has as two parts: 'off the bill Rs 1,500' for 2 x Rs 1,500
+  it('[12r R-39] a grouped row: the money and the units of every part sent; what one part cannot do, the row cannot', async () => {
+    const parts = { NA: preview('NA', { refund_minor: 150_000 }), NB: preview('NB', { refund_minor: 150_000, moved: 'not_movable_stage', touched: [{ order_item_id: 'NB', name: 'NA', units: 1, stage: 'cooking', refund_minor: 150_000, comp_voided_minor: 0 }] }) };
+    const s = setup(dineIn([sline('NA', { name: 'NA', units: 2, live_units: 2, part_ids: ['NA', 'NB'] } as Partial<SeatingLine>)]), {
+      previews: (path) => new URLSearchParams(path.split('?')[1]).get('order_item_ids')!.split(',').map((id) => parts[id as 'NA' | 'NB']),
+    });
+    await s.open('NA');
+    expect(s.dlg()!.querySelector('.vsum strong')!.textContent).toBe('Rs 1,500');
+    expect(s.dlg()!.querySelector('[data-disposition="moved"]')!.getAttribute('aria-disabled')).toBeNull();
+    s.m.click(s.dlg()!.querySelector('.step button[aria-label="+"]'));
+    await flush();
+    expect(s.dlg()!.querySelector('.vsum strong')!.textContent).toBe('Rs 3,000');
+    expect([...s.dlg()!.querySelectorAll('.vt')].map((x) => x.querySelector('small')!.textContent)).toEqual(['×2']);
+    expect(s.dlg()!.querySelector('[data-disposition="moved"]')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('[04 §6.1] Ask for approval sends one VoidItems (not queued) and toasts "Void asked — waiting for approval"', async () => {
     const s = setup(dineIn([karahi()]), {
       previews: () => [preview('K1')],

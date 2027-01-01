@@ -211,7 +211,7 @@ describe('[05 v1.0.103 DZ-8; owner D-13; QA R3-19 (1)(2)] the shift view carries
     // a short approved as a loss (ST_LOSS) and one booked as owed, then partly written off (ST_OWED) — both settled into
     // this shift; a write-off of another shift's receivable (ST_ELSE) is not this shift's
     db().prepare("INSERT INTO rider_settlements (settlement_id, rider_staff_id, shift_id, at, business_date, should_minor, given_minor, float_minor, drawer_delta_minor, short_minor, extra_minor, short_reason_code, approval_alert_id, booked_as_owed) VALUES ('ST_LOSS', 'S_D_RIDER2', ?, ?, ?, 100000, 88000, 20000, 8000, 12000, 0, 'lost', 'AL_L', 0), ('ST_OWED', 'S_D_RIDER2', ?, ?, ?, 50000, 45000, 0, -5000, 5000, 0, 'lost', 'AL_O', 1), ('ST_ELSE', 'S_D_RIDER2', 'SH_OTHER', ?, ?, 10000, 9000, 0, -1000, 1000, 0, 'lost', 'AL_E', 1)").run(sid, day.opened_at, day.business_date, sid, day.opened_at, day.business_date, day.opened_at, day.business_date);
-    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC_O', 'S_D_RIDER2', 'ST_OWED', 5000, 0, 2000, ?), ('RC_E', 'S_D_RIDER2', 'ST_ELSE', 1000, 0, 1000, ?)").run(day.business_date, day.business_date);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date, kind) VALUES ('RC_O', 'S_D_RIDER2', 'ST_OWED', 5000, 0, 2000, ?, 'short'), ('RC_E', 'S_D_RIDER2', 'ST_ELSE', 1000, 0, 1000, ?, 'short')").run(day.business_date, day.business_date);
     db().prepare("INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, mode_id, shift_id, business_date) VALUES ('MV_O', 'RC_O', 'written_off', 2000, NULL, NULL, ?), ('MV_E', 'RC_E', 'written_off', 1000, NULL, NULL, ?)").run(day.business_date, day.business_date);
     const expected = db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(sid) as number;
     ok(await h.call(dispatcher(), 'CountShift', { shift_id: sid, counted_minor: expected }));
@@ -239,7 +239,7 @@ describe('[12 tests 45, 18b, 33] [05 v1.0.102 DZ-1] the read: short as loss / ow
     const day = today();
     // a short booked as owed today, half repaid, the rest still owed; an older receivable from 2025-10-18 written off in part
     db().prepare("INSERT INTO rider_settlements (settlement_id, rider_staff_id, shift_id, at, business_date, should_minor, given_minor, float_minor, drawer_delta_minor, short_minor, extra_minor, short_reason_code, approval_alert_id, booked_as_owed) VALUES ('ST1', 'S_D_RIDER', ?, ?, ?, 300000, 290000, 50000, 40000, 10000, 0, 'lost', 'AL1', 1), ('ST2', 'S_D_RIDER2', ?, ?, ?, 100000, 99000, 0, -1000, 1000, 0, 'counted_wrong', 'AL2', 0)").run(shiftId(), day.opened_at, day.business_date, shiftId(), day.opened_at, day.business_date);
-    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC1', 'S_D_RIDER', 'ST1', 10000, 5000, 0, ?), ('RC0', 'S_D_RIDER', 'ST0', 8000, 0, 3000, '2025-10-18')").run(day.business_date);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date, kind) VALUES ('RC1', 'S_D_RIDER', 'ST1', 10000, 5000, 0, ?, 'short'), ('RC0', 'S_D_RIDER', 'ST0', 8000, 0, 3000, '2025-10-18', 'short')").run(day.business_date);
     db().prepare("INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, mode_id, shift_id, business_date) VALUES ('MV1', 'RC1', 'repaid', 5000, 'cash', ?, ?), ('MV0', 'RC0', 'written_off', 3000, NULL, NULL, ?)").run(shiftId(), day.business_date, day.business_date);
     const meter = { n: 0 };
     const counting = new Proxy(db(), { get: (t, k) => (k === 'prepare' ? (sql: string) => ((meter.n += 1), t.prepare(sql)) : Reflect.get(t, k)) });
@@ -313,7 +313,7 @@ describe('[12 tests 33, 45, 18b (Z row)] [05 v1.0.102 DZ-1, DZ-2, DZ-6] the Z fr
     db().prepare("INSERT INTO delivery_keys (bill_key, root_order_id, customer_id, area_id, area_name, pay_plan, charge_line_id, promised_at, state, business_date) VALUES ('delivery:CANC', 'CANC', 'C1', 'A1', 'Lake City', 'cod', 'L1', 0, 'cancelled', ?)").run(day.business_date);
     db().prepare("INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, has_reference, taken_by_staff_id, shift_id, added_at) VALUES ('PY2', 'BL_C', 1, 'cash', 'cash', 'in', 30000, 0, 'S_D_DISP', 'SH_X', ?)").run(day.opened_at);
     db().prepare("INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at, refunded_at) VALUES ('RT1', 'BL_R', 'INV1', 'CR1', 66000, '[]', 'refused', 'S_D_DISP', 'S_MGR', 'AL9', ?, NULL)").run(day.opened_at);
-    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC0', 'S_D_RIDER', 'ST0', 8000, 0, 0, '2026-12-18')").run();
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date, kind) VALUES ('RC0', 'S_D_RIDER', 'ST0', 8000, 0, 0, '2026-12-18', 'short')").run();
     const drafts = h.hub.deps.writer.run((tx) =>
       billingDayCloseAppender({ tx, state: tx.state, clock: tx.clock, ids: tx.ids, actor: { kind: 'staff', staffId: 'S_MGR', stationId: null, sessionId: null, deviceId: 'D_FIXTURE' }, branch: { tenantId: 'tenant-a', branchId: 'branch-1' } } as never),
     ).result;
@@ -386,7 +386,7 @@ describe('[12 v1.6 R3-19 (3)] RIDERS: the riders named, this business day only',
   // receivables are named from the same staff_names (the client's riderNames)
   it('[Riders owe] a rider with only an open receivable (an earlier day\'s short) is named on the X', async () => {
     const day = today();
-    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC_OWE', 'S_D_RIDER2', 'ST_OWE', 41000, 0, 0, ?)").run(day.business_date);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date, kind) VALUES ('RC_OWE', 'S_D_RIDER2', 'ST_OWE', 41000, 0, 0, ?, 'short')").run(day.business_date);
     const r = await h.query(h.who('S_MGR'), 'x-report', {});
     const body = r.body.data as { staff_names: Record<string, string>; delivery_open?: ReportDeliveryOpen };
     expect(body.delivery_open?.receivables).toEqual([{ rider_staff_id: 'S_D_RIDER2', amount_minor: 41_000, from_business_date: day.business_date }]);
@@ -422,7 +422,7 @@ describe('[12 v1.6 R3-19 (3)] RIDERS: the riders named, this business day only',
     ok(await dispatch([a.order_id, b.order_id], { trip_id: t1, float_minor: 50_000 }));
     ok(await h.call(dispatcher(), 'MarkDeliveryDelivered', { order_id: a.order_id, trip_id: t1 }));
     db().prepare("INSERT INTO rider_settlements (settlement_id, rider_staff_id, shift_id, at, business_date, should_minor, given_minor, float_minor, drawer_delta_minor, short_minor, extra_minor, short_reason_code, approval_alert_id, booked_as_owed) VALUES ('ST_OLD', 'S_D_RIDER', ?, ?, ?, 300000, 300000, 50000, 50000, 0, 0, NULL, NULL, 0)").run(shiftId(), day.opened_at, day.business_date);
-    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date) VALUES ('RC_OLD', 'S_D_RIDER2', 'ST_X', 9000, 2000, 0, ?)").run(day.business_date);
+    db().prepare("INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, repaid_minor, written_off_minor, business_date, kind) VALUES ('RC_OLD', 'S_D_RIDER2', 'ST_X', 9000, 2000, 0, ?, 'short')").run(day.business_date);
     db().prepare("INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, mode_id, shift_id, business_date) VALUES ('MV_OLD', 'RC_OLD', 'repaid', 2000, 'cash', ?, ?)").run(shiftId(), day.business_date);
     const writeOff = (write_off_id: string, amount_minor: number) =>
       h.hub.deps.writer.run((tx) =>

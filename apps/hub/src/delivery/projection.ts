@@ -4,10 +4,16 @@ import type {
   BlacklistedCodUsedPayload,
   DeliveryAddressSetPayload,
   DeliveryAreaPauseSetPayload,
+  DeliveryBagCheckedPayload,
   DeliveryCameBackPayload,
   DeliveryDeliveredPayload,
   DeliveryDetailsSetPayload,
   DeliveryPayPlanSetPayload,
+  DoorPaymentChargedToRiderPayload,
+  DoorPaymentChargeLiftedPayload,
+  DoorPaymentRecordedPayload,
+  DoorPaymentResolvedPayload,
+  DoorPaymentReturnedPayload,
   InvoiceCreditedPayload,
   InvoiceIssuedPayload,
   ItemsReturnedPayload,
@@ -15,6 +21,8 @@ import type {
   OrderPlacedPayload,
   OrdersBilledPayload,
   OrdersUnbilledPayload,
+  PaymentRemovedPayloadV3,
+  PaymentVerifiedPayloadV3,
   PosEvent,
   RiderMarkedInPayload,
   RiderMarkedOutPayload,
@@ -48,6 +56,7 @@ export const DELIVERY_EVENT_TYPES = [
   'TripDispatched',
   'DeliveryDelivered',
   'DeliveryCameBack',
+  'DeliveryBagChecked', // 12r v0.9 RC-8
   'RiderSettled',
   'RiderShortBooked',
   'RiderShortRepaid',
@@ -60,6 +69,14 @@ export const DELIVERY_EVENT_TYPES = [
   'DeliveryPayPlanSet',
   'RiderMarkedIn',
   'RiderMarkedOut',
+  // ⚠️ 12r v0.10 §5: the door payments, and 05's two events that change one
+  'DoorPaymentRecorded',
+  'DoorPaymentReturned',
+  'DoorPaymentChargedToRider',
+  'DoorPaymentChargeLifted',
+  'DoorPaymentResolved',
+  'PaymentVerified',
+  'PaymentRemoved',
 ] as const;
 
 /** The projection tables (every §5 table but `delivery_texts`). */
@@ -75,6 +92,11 @@ export const DELIVERY_TABLES = [
   'delivery_permits',
   'delivery_area_pauses', // ⚠️ 12 v1.5 DR-5
   'rider_attendance', // ⚠️ 12 v1.5 DR-15
+  'delivery_trip_orders', // 12r v0.9 §5
+  'delivery_settled_orders', // 12r v0.10 §5
+  'delivery_extra_cash',
+  'delivery_door_payments',
+  'delivery_door_returns', // 12r v0.10 §11.1
 ] as const;
 
 const DELIVERY_KEY = 'delivery:';
@@ -119,10 +141,14 @@ const CANCEL_RETURNED = `UPDATE delivery_keys SET state = 'cancelled', settled_v
    AND EXISTS (SELECT 1 FROM delivery_invoices di WHERE di.bill_key = delivery_keys.bill_key AND di.dead = 0)
    AND NOT EXISTS (SELECT 1 FROM delivery_invoices di WHERE di.bill_key = delivery_keys.bill_key AND di.dead = 0 AND di.units_returned < di.units_total)`;
 
-/** The after-catch-up heal (once per hub start, in the catch-up transaction). 2 statements; a no-op on current rows. */
+// 12r v0.10 §3.7a row 4: a key that became CANCELLED owes its door payments back; after each of the three places that cancel
+const UNMATCH_CANCELLED = "UPDATE delivery_door_payments SET state = 'unmatched', reason = 'cancelled', owed_to = 'customer' WHERE state = 'live'";
+
+/** The after-catch-up heal (once per hub start, in the catch-up transaction). 3 statements; a no-op on current rows. */
 export function healFoodCounts(tx: Database.Database): void {
   tx.prepare(RECOUNT).run();
   tx.prepare(CANCEL_RETURNED).run();
+  tx.prepare(`${UNMATCH_CANCELLED} AND bill_key IN (SELECT bill_key FROM delivery_keys WHERE state = 'cancelled')`).run(); // 12r v0.10 §5
 }
 
 /** Paid (§3.1) = every non-cancelled order of the key billed, and at least one such order. */
@@ -150,12 +176,50 @@ const FOOD_UNITS = (keyExpr: string) => `(SELECT COALESCE(SUM(json_extract(j.val
   WHERE json_extract(j.value, '$.order_item_id') IS NOT (SELECT k.charge_line_id FROM delivery_keys k WHERE k.bill_key = ${keyExpr}))`;
 const linesJson = (lines: ReadonlyArray<{ order_item_id: string; units: number }>) => JSON.stringify(lines.map((l) => ({ order_item_id: l.order_item_id, units: l.units })));
 
+function cancelKey(tx: Database.Database, bill_key: string): void {
+  setState(tx, bill_key, 'cancelled');
+  tx.prepare(`${UNMATCH_CANCELLED} AND bill_key = ?`).run(bill_key);
+}
+
+type ExtraPart = { settlement_id: string; order_id: string; amount_minor: number };
+/** 12r v0.10 DP-16: named extra cash used (+1) or free again (−1). */
+function moveExtra(tx: Database.Database, parts: readonly ExtraPart[], sign: 1 | -1): void {
+  for (const x of parts) tx.prepare('UPDATE delivery_extra_cash SET used_minor = used_minor + ? WHERE settlement_id = ? AND root_order_id = ?').run(sign * x.amount_minor, x.settlement_id, x.order_id);
+}
+
+/** 12r v0.10 §5: the move of a receivable; its id is the event's id + kind, so a rebuild writes the same row. */
+function receivableMove(tx: Database.Database, event_id: string, m: { receivable_id: string; kind: 'covered' | 'lifted' | 'returned'; amount_minor: number; business_date: string; mode_id?: string; shift_id?: string }): void {
+  if (m.amount_minor <= 0) return;
+  tx.prepare('INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, mode_id, shift_id, business_date) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    `${event_id}:${m.kind}`,
+    m.receivable_id,
+    m.kind,
+    m.amount_minor,
+    m.mode_id ?? null,
+    m.shift_id ?? null,
+    m.business_date,
+  );
+}
+
+/** 12r v0.10 DP-12b: an open Rider charge is no longer owed: what is open closes, the extra it had used is free again. */
+function liftCharge(tx: Database.Database, event: PosEvent, where: 'receivable_id' | 'payment_id', id: string, business_date?: string): void {
+  const r = tx
+    .prepare(
+      `UPDATE rider_receivables SET lifted_at = ? WHERE ${where} = ? AND kind = 'door_payment' AND lifted_at IS NULL
+       RETURNING receivable_id, amount_minor - repaid_minor - written_off_minor - covered_minor AS open_minor, extra_json, business_date`,
+    )
+    .get(event.recorded_at, id) as { receivable_id: string; open_minor: number; extra_json: string; business_date: string } | undefined;
+  if (r === undefined) return;
+  moveExtra(tx, JSON.parse(r.extra_json) as ExtraPart[], -1);
+  receivableMove(tx, event.event_id, { receivable_id: r.receivable_id, kind: 'lifted', amount_minor: r.open_minor, business_date: business_date ?? r.business_date });
+}
+
 /** §3.2: WAITING / CAME_BACK and every order of the key cancelled → CANCELLED. */
 function cancelIfAllCancelled(tx: Database.Database, bill_key: string): void {
   const key = keyOf(tx, bill_key);
   if (key === undefined || (key.state !== 'waiting' && key.state !== 'came_back')) return;
   const r = tx.prepare('SELECT COUNT(*) AS n, SUM(cancelled) AS c FROM delivery_orders WHERE bill_key = ?').get(bill_key) as { n: number; c: number | null };
-  if (r.n > 0 && r.c === r.n) setState(tx, bill_key, 'cancelled');
+  if (r.n > 0 && r.c === r.n) cancelKey(tx, bill_key);
 }
 
 /** §3.2 (H4-m3): WAITING / CAME_BACK, paid, and every live sale invoice fully returned (by food units, ⚠️ v1.6 R3-24) → CANCELLED. */
@@ -165,7 +229,15 @@ function cancelIfFullyReturned(tx: Database.Database, bill_key: string): void {
   const r = tx
     .prepare('SELECT COUNT(*) AS n, SUM(units_returned >= units_total) AS done FROM delivery_invoices WHERE bill_key = ? AND dead = 0')
     .get(bill_key) as { n: number; done: number | null };
-  if (r.n > 0 && r.done === r.n) setState(tx, bill_key, 'cancelled');
+  if (r.n > 0 && r.done === r.n) cancelKey(tx, bill_key);
+}
+
+/** 12r v0.10 DP-6, DP-9: one row per order and trip. */
+function insertDoor(tx: Database.Database, d: Omit<DoorPaymentRecordedPayload, 'has_reference' | 'alert_id'>): void {
+  tx.prepare(
+    `INSERT INTO delivery_door_payments (door_payment_id, bill_key, root_order_id, trip_id, rider_staff_id, mode_id, shown_minor, state, reason, owed_to, source, recorded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(d.door_payment_id, `${DELIVERY_KEY}${d.order_id}`, d.order_id, d.trip_id, d.rider_staff_id, d.mode_id, d.shown_minor, d.state, d.reason ?? null, d.owed_to ?? null, d.source, d.recorded_at);
 }
 
 function applyDelivery(tx: Database.Database, event: PosEvent): void {
@@ -245,9 +317,12 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'TripDispatched': {
       const p = event.payload as TripDispatchedPayload;
       tx.prepare('INSERT INTO delivery_trips (trip_id, rider_staff_id, dispatched_at, float_minor, float_shift_id) VALUES (?, ?, ?, ?, ?)').run(p.trip_id, p.rider_staff_id, at, p.float_minor, p.shift_id ?? null);
+      // ⚠️ 12r v0.9 §5: every trip of an order, in dispatch order (rowid); a re-send clears what the last trip said (RC-7, RC-8)
+      tx.prepare('INSERT INTO delivery_trip_orders (trip_id, root_order_id) SELECT ?, value FROM json_each(?) ORDER BY key').run(p.trip_id, JSON.stringify(p.order_ids));
       for (const order_id of p.order_ids) {
         tx.prepare(
-          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL
+          `UPDATE delivery_keys SET state = 'out', trip_id = ?, rider_staff_id = ?, dispatched_at = ?, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL,
+                  rider_said = NULL, bag = NULL
             WHERE root_order_id = ? AND state IN ('waiting', 'came_back')`,
         ).run(p.trip_id, p.rider_staff_id, at, order_id);
       }
@@ -256,15 +331,27 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'DeliveryDelivered': {
       const p = event.payload as DeliveryDeliveredPayload;
       const bill_key = `${DELIVERY_KEY}${p.order_id}`;
-      if (keyOf(tx, bill_key)?.state !== 'out') return;
-      tx.prepare('UPDATE delivery_keys SET delivered_at = ? WHERE bill_key = ?').run(p.delivered_at, bill_key);
+      const state = keyOf(tx, bill_key)?.state;
+      // ⚠️ 12r v0.9 RC-9: a wrong Came back corrected on the same trip — its door payment is live again
+      if (state !== 'out' && !(p.after_came_back === true && state === 'came_back')) return;
+      tx.prepare('UPDATE delivery_keys SET delivered_at = ?, rider_said = ?, bag = NULL, came_back_reason = NULL, came_back_id = NULL, came_back_at = NULL WHERE bill_key = ?').run(p.delivered_at, p.rider_said ?? null, bill_key);
+      if (state === 'came_back') tx.prepare("UPDATE delivery_door_payments SET state = 'live', reason = NULL, owed_to = NULL WHERE bill_key = ? AND trip_id = ? AND state = 'unmatched' AND reason = 'came_back'").run(bill_key, p.trip_id);
       if (isPaid(tx, bill_key)) setState(tx, bill_key, 'settled', 'prepaid');
       else setState(tx, bill_key, 'delivered');
       return;
     }
     case 'DeliveryCameBack': {
       const p = event.payload as DeliveryCameBackPayload;
-      tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ?, came_back_at = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.came_back_at, p.order_id);
+      // ⚠️ 12r v0.9 RC-8: a rider's Came back waits for the counter to look; the desk's own (and every old event) is checked
+      const bag = p.by === 'rider' ? 'waiting' : 'here';
+      const moved = tx.prepare("UPDATE delivery_keys SET state = 'came_back', came_back_reason = ?, came_back_id = ?, came_back_at = ?, bag = ? WHERE root_order_id = ? AND state = 'out'").run(p.reason, p.came_back_id, p.came_back_at, bag, p.order_id);
+      // ⚠️ 12r v0.10 §3.7a row 4
+      if (moved.changes > 0) tx.prepare("UPDATE delivery_door_payments SET state = 'unmatched', reason = 'came_back', owed_to = 'customer' WHERE bill_key = ? AND state = 'live'").run(`${DELIVERY_KEY}${p.order_id}`);
+      return;
+    }
+    case 'DeliveryBagChecked': {
+      const p = event.payload as DeliveryBagCheckedPayload;
+      tx.prepare("UPDATE delivery_keys SET bag = ? WHERE root_order_id = ? AND trip_id = ? AND state = 'came_back'").run(p.here ? 'here' : 'missing', p.order_id, p.trip_id);
       return;
     }
     case 'RiderSettled': {
@@ -282,11 +369,41 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
       }
       for (const trip_id of p.trip_ids) tx.prepare('UPDATE delivery_trips SET float_settlement_id = ? WHERE trip_id = ?').run(p.settlement_id, trip_id);
       if (p.approval_alert_id !== null) tx.prepare('UPDATE delivery_permits SET used_by = ? WHERE alert_id = ?').run(p.settlement_id, p.approval_alert_id);
+      // ⚠️ 12r v0.10 §5: how each order was booked, its door payments (§3.7a rows 1 – 3), the extra cash (absent on older events)
+      for (const o of p.orders ?? []) {
+        tx.prepare('INSERT INTO delivery_settled_orders (settlement_id, root_order_id, trip_id, booked, cash_minor, dues_json, payment_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+          p.settlement_id,
+          o.order_id,
+          o.trip_id,
+          o.booked,
+          o.cash_minor,
+          JSON.stringify(o.dues),
+          o.payment_id ?? null,
+        );
+      }
+      for (const d of p.door_payments ?? []) {
+        if (d.outcome === 'not_counted') {
+          // DP-11: settling never clears an `unmatched` one
+          tx.prepare("UPDATE delivery_door_payments SET state = 'not_counted' WHERE door_payment_id = ? AND state = 'live'").run(d.door_payment_id);
+          continue;
+        }
+        if (d.source === 'cashier') insertDoor(tx, { door_payment_id: d.door_payment_id, order_id: d.order_id, trip_id: d.trip_id, rider_staff_id: p.rider_staff_id, mode_id: d.mode_id, shown_minor: d.seen_minor!, state: 'live', source: 'cashier', recorded_at: at }); // DP-9
+        tx.prepare("UPDATE delivery_door_payments SET state = 'settled', reason = NULL, mode_id = ?, seen_minor = ?, owed_minor = ?, owed_to = ?, payment_id = ? WHERE door_payment_id = ?").run(
+          d.mode_id,
+          d.seen_minor,
+          d.owed_minor,
+          d.owed_minor > 0 ? 'customer' : null,
+          d.payment_id ?? null,
+          d.door_payment_id,
+        );
+      }
+      for (const x of p.extra_for ?? []) tx.prepare('INSERT INTO delivery_extra_cash (settlement_id, root_order_id, rider_staff_id, amount_minor) VALUES (?, ?, ?, ?)').run(p.settlement_id, x.order_id, p.rider_staff_id, x.amount_minor);
+      moveExtra(tx, p.extra_used ?? [], 1);
       return;
     }
     case 'RiderShortBooked': {
       const p = event.payload as RiderShortBookedPayload;
-      tx.prepare('INSERT INTO rider_receivables (receivable_id, rider_staff_id, settlement_id, amount_minor, business_date) VALUES (?, ?, ?, ?, ?)').run(p.receivable_id, p.rider_staff_id, p.settlement_id, p.amount_minor, p.business_date);
+      tx.prepare("INSERT INTO rider_receivables (receivable_id, kind, rider_staff_id, settlement_id, amount_minor, business_date) VALUES (?, 'short', ?, ?, ?, ?)").run(p.receivable_id, p.rider_staff_id, p.settlement_id, p.amount_minor, p.business_date);
       tx.prepare('UPDATE rider_settlements SET booked_as_owed = 1 WHERE settlement_id = ?').run(p.settlement_id);
       return;
     }
@@ -307,6 +424,74 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as RiderShortWrittenOffPayload;
       tx.prepare('UPDATE rider_receivables SET written_off_minor = written_off_minor + ? WHERE receivable_id = ?').run(p.amount_minor, p.receivable_id);
       tx.prepare("INSERT INTO rider_receivable_moves (move_id, receivable_id, kind, amount_minor, business_date) VALUES (?, ?, 'written_off', ?, ?)").run(p.write_off_id, p.receivable_id, p.amount_minor, p.business_date);
+      return;
+    }
+    // ⚠️ 12r v0.10 §5: the door payments. Every amount is carried by its event, never computed here
+    case 'DoorPaymentRecorded': {
+      const p = event.payload as DoorPaymentRecordedPayload;
+      insertDoor(tx, p);
+      return;
+    }
+    case 'PaymentRemoved': {
+      // §3.7a row 9: a counted payment taken off its bill, its Rider charge with it (else he owes AND the bill is paid again)
+      const p = event.payload as PaymentRemovedPayloadV3;
+      tx.prepare("UPDATE delivery_door_payments SET state = 'unmatched', reason = 'removed', owed_to = NULL, owed_minor = 0, payment_id = NULL WHERE payment_id = ?").run(p.payment_id);
+      liftCharge(tx, event, 'payment_id', p.payment_id, p.business_date);
+      return;
+    }
+    case 'PaymentVerified': {
+      const p = event.payload as PaymentVerifiedPayloadV3;
+      if (p.door_owed_minor === undefined) return; // not a door payment
+      tx.prepare('UPDATE delivery_door_payments SET owed_minor = ?, owed_to = ?, seen_minor = COALESCE(?, seen_minor) WHERE payment_id = ?').run(p.door_owed_minor, p.door_owed_minor > 0 ? 'customer' : null, p.door_seen_minor ?? null, p.payment_id);
+      if (p.found_door_payment_id !== undefined) tx.prepare("UPDATE delivery_door_payments SET state = 'closed', owed_to = NULL WHERE door_payment_id = ?").run(p.found_door_payment_id);
+      return;
+    }
+    case 'DoorPaymentReturned': {
+      const p = event.payload as DoorPaymentReturnedPayload;
+      tx.prepare(
+        `INSERT INTO delivery_door_returns (alert_id, door_payment_id, receivable_id, extra_settlement_id, root_order_id, to_whom, rider_staff_id, mode_id, seen_minor, cash_minor, shift_id, business_date, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(p.alert_id, p.door_payment_id ?? null, p.receivable_id ?? null, p.extra_settlement_id ?? null, p.order_id, p.to, p.rider_staff_id ?? null, p.mode_id ?? null, p.seen_minor ?? null, p.cash_minor, p.shift_id, p.business_date, at);
+      if (p.receivable_id !== undefined) {
+        tx.prepare('UPDATE rider_receivables SET returned_minor = returned_minor + ? WHERE receivable_id = ?').run(p.cash_minor, p.receivable_id);
+        receivableMove(tx, event.event_id, { receivable_id: p.receivable_id, kind: 'returned', amount_minor: p.cash_minor, business_date: p.business_date, mode_id: p.cash_mode_id, shift_id: p.shift_id });
+        return;
+      }
+      if (p.extra_settlement_id !== undefined) return moveExtra(tx, [{ settlement_id: p.extra_settlement_id, order_id: p.order_id, amount_minor: p.cash_minor }], 1);
+      const paid = p.to === 'rider' ? 'to_rider_minor' : 'to_customer_minor';
+      tx.prepare(
+        `UPDATE delivery_door_payments SET state = ?, mode_id = ?, seen_minor = ?, owed_minor = ?, owed_to = ?, returned_at = ?, returned_by = ?, returned_alert_id = ?, ${paid} = ${paid} + ?
+          WHERE door_payment_id = ?`,
+      ).run(p.state_after, p.mode_id, p.seen_minor, p.owed_after_minor, p.owed_after_minor > 0 ? 'customer' : null, at, event.actor_id, p.alert_id, p.cash_minor, p.door_payment_id);
+      if (p.settlement_id !== undefined) {
+        // an order's cash goes back to a rider once; a settle's short is used once
+        if (p.to === 'rider') tx.prepare('UPDATE delivery_settled_orders SET cash_back_at = ? WHERE settlement_id = ? AND root_order_id = ?').run(at, p.settlement_id, p.order_id);
+        if (p.short_used_minor > 0) tx.prepare('UPDATE rider_settlements SET short_used_minor = short_used_minor + ? WHERE settlement_id = ?').run(p.short_used_minor, p.settlement_id);
+      }
+      if (p.covered_minor > 0 && p.covered_receivable_id !== undefined) {
+        tx.prepare('UPDATE rider_receivables SET covered_minor = covered_minor + ? WHERE receivable_id = ?').run(p.covered_minor, p.covered_receivable_id);
+        receivableMove(tx, event.event_id, { receivable_id: p.covered_receivable_id, kind: 'covered', amount_minor: p.covered_minor, business_date: p.business_date });
+      }
+      return;
+    }
+    case 'DoorPaymentResolved': {
+      const p = event.payload as DoorPaymentResolvedPayload;
+      tx.prepare("UPDATE delivery_door_payments SET state = 'closed', owed_minor = 0, owed_to = NULL WHERE door_payment_id = ?").run(p.door_payment_id);
+      return;
+    }
+    case 'DoorPaymentChargedToRider': {
+      const p = event.payload as DoorPaymentChargedToRiderPayload;
+      const extra = p.extra_used.map((x) => ({ settlement_id: x.settlement_id, order_id: p.order_id, amount_minor: x.amount_minor }));
+      tx.prepare(
+        `INSERT INTO rider_receivables (receivable_id, kind, payment_id, rider_staff_id, settlement_id, amount_minor, covered_minor, extra_json, business_date)
+         VALUES (?, 'door_payment', ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(p.receivable_id, p.payment_id, p.rider_staff_id, p.settlement_id, p.amount_minor, extra.reduce((a, x) => a + x.amount_minor, 0), JSON.stringify(extra), p.business_date);
+      moveExtra(tx, extra, 1);
+      return;
+    }
+    case 'DoorPaymentChargeLifted': {
+      const p = event.payload as DoorPaymentChargeLiftedPayload;
+      liftCharge(tx, event, 'receivable_id', p.receivable_id, p.business_date);
       return;
     }
     case 'BlacklistedCodApproved': {

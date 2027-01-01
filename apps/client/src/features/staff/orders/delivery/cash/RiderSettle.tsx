@@ -18,7 +18,10 @@ import { Chip, Money } from '../../../../desk/parts';
 import { useShell } from '../../../shell/hooks';
 import { money } from '../../money';
 import { PERMIT_POLL_MS, permitStateOf } from '../intake/use-intake';
+import { DoorSettle, type OwnSettle } from './DoorSettle';
+import { useHeldPlace } from './use-held-place';
 import { cashModes, type RiderCash } from './model';
+import { openFromApp, riderAppOn } from '../shared/rider-app';
 import { doorModesOf, settleCount, settlePayload, settleReady, SHORT_REASONS, type SettleReady, type SettleTaps, type ShortReason } from './settle-model';
 import { billingApi } from '../../../../billing/api';
 import { asksFinalPermit, finalButtons, fiscalizeField, pickFinal, plainFinal } from '../../../../billing/final-choice';
@@ -60,7 +63,21 @@ function errText(e: HubError, r: RiderCash, threshold: string): string {
   return t(errorKey(e.code));
 }
 
-export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void }) {
+type SettleProps = { rider: RiderCash; next: RiderCash | null; onClose(): void; onNext(staff_id: string): void; onChanged(): void };
+
+/**
+ * ⚠️ 12r v0.12 SW-3, SW-4: with the rider app on, or while something of it is open for this rider, DoorSettle.tsx; else the
+ * settle of 12 v1.7 below, on the rider as he was when it opened. Once there is something open it stays DoorSettle.
+ */
+export function RiderSettle(p: SettleProps & { onOwnSettle?(s: OwnSettle | null): void }) {
+  const [opened] = useState(p.rider);
+  const door = useRef(false);
+  door.current ||= riderAppOn(useShell().config.snapshot()) || openFromApp(p.rider);
+  if (door.current) return <DoorSettle {...p} />;
+  return <PlainSettle rider={opened} next={p.next} onClose={p.onClose} onNext={p.onNext} onChanged={p.onChanged} />;
+}
+
+function PlainSettle(p: SettleProps) {
   const shell = useShell();
   const r = p.rider;
   const snapshot = shell.config.snapshot();
@@ -150,6 +167,9 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
   }, [formOf, bills, shell.live]);
 
   const given = typed !== null ? minorOf(Number(typed === '' ? 0 : typed)) : nc.total_minor;
+  // ⚠️ 12r QA R-48 (owner, 1 January 2027): no note row moves while she counts, or the next tap counts another note
+  const box = useRef<HTMLDivElement>(null);
+  useHeldPlace(box, phase.k === 'count' && typed === null, given > 0, r);
   const { should_minor, verdict } = settleCount(r, taps, given);
   const ready = settleReady(r, taps, given, { reason, note });
   const at = (ms: number) => timeText(ms, shell.clock.utcOffsetMs);
@@ -322,8 +342,8 @@ export function RiderSettle(p: { rider: RiderCash; next: RiderCash | null; onClo
     );
 
   return (
-    <Dialog sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg">
-      <div data-settle={r.staff_id}>
+    <Dialog key="count" sheet={shell.phone || shell.portrait} labelledBy="ds-t" onClose={p.onClose} className="dl-settle-dlg dl-count-dlg">
+      <div data-settle={r.staff_id} ref={box}>
         <div className="dlg__h">
           <div className="dlg__t">
             <h2 id="ds-t">{fill(t('ds.title'), { name: r.name })}</h2>

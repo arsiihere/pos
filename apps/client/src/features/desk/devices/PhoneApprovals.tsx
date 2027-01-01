@@ -11,6 +11,7 @@ import { dt, DtText, TText } from '../i18n';
 import { Chip, Ico, Money, Rs, Tm, off } from '../parts';
 import { RowTitle } from '../Rail';
 import { billLabel } from '../../../i18n/token-label';
+import { DOOR_RETURN, DoorReturnFacts, doorOrder, mayApprove, useDoorReturn, whoseValues, type CashWhose } from '../../alerts/DoorReturnCard';
 import type { PhoneAnswering, PhoneBill, PhoneRequest } from '../data/devices-types';
 import './styles';
 
@@ -70,6 +71,7 @@ const isVariance = (r: PhoneRequest) => r.kind === 'shift_variance';
 const isRiderShort = (r: PhoneRequest) => r.kind === 'rider_short' && r.yes === 'approve';
 /** the rider's name: the request's identifier (the bill label here) */
 const riderOf = (r: PhoneRequest) => (r.bill !== null && 'label' in r.bill && r.bill.label !== '' ? r.bill.label : t('answer.short_rider'));
+const billText = (r: PhoneRequest) => (r.bill !== null && 'label' in r.bill ? doorOrder(r.bill.label) : '');
 /** "− Rs 571": the discount / the shortage as the frames draw it */
 const minus = (m: number) => `− ${money(Math.abs(m))}`;
 
@@ -102,6 +104,15 @@ function CardHead({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string
 
 /** the full card's facts (no buttons) */
 function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string }) {
+  // ⚠️ 12r v0.10 §3.7a: a door payment's return has its own card (DoorReturnCard), below the head
+  if (r.kind === DOOR_RETURN)
+    return (
+      <>
+        <CardHead r={r} clock={clock} />
+        <h2>{fill(t('dpay.card.title'), { d: billText(r) })}</h2>
+        {r.requester_name !== null && <small className="muted">{fill(t('dpay.card.asks'), { name: r.requester_name, device: r.requester_device ?? '' })}</small>}
+      </>
+    );
   if (isVariance(r))
     return (
       <>
@@ -302,6 +313,10 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   const open = p.requests.filter((r) => !answered.has(r.alert_id));
   const current = open.find((r) => r.alert_id === currentId) ?? open[0] ?? null;
   const rest = open.filter((r) => r !== current);
+  // ⚠️ 12r v0.10 §3.7a: whose the cash was, of the card on screen only
+  const [whoseOf, setWhoseOf] = useState<{ id: string; w: CashWhose } | null>(null);
+  const whose = whoseOf !== null && whoseOf.id === current?.alert_id ? whoseOf.w : null;
+  const back = useDoorReturn(current ?? { kind: '', alert_id: '' });
   // ⚠️ 01d v1.3.37 QA24-3: the card whose answer is on its way, while the person stays on it; picking another card
   // clears it, so that card's late outcome never moves or resets the card picked since
   const sentOn = useRef<string | null>(null);
@@ -367,7 +382,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
     setMessage(null);
     sentOn.current = r.alert_id;
     const decision_values = decision === r.yes ? values.current : undefined;
-    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method, ...(decision_values === undefined ? {} : { decision_values }) }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
+    const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method, ...(decision_values === undefined ? {} : { decision_values }) }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name, kind: r.kind });
     setBusy(false);
     settle(r, outcome, method === 'pin' ? 'pin' : 'card');
   };
@@ -393,6 +408,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
       <>
         <div className="ph-card" data-alert-id={current.alert_id}>
           <Facts r={current} clock={clock} />
+          {current.kind === DOOR_RETURN && step.k === 'card' && <DoorReturnFacts r={back} order={billText(current)} whose={whose} onWhose={(w) => setWhoseOf({ id: current.alert_id, w })} locked={!up || busy} />}
           {!up && (
             <div className="tk-hint dk-u4-err" role="alert">
               <Ico n="wifioff" cls="ico ico--sm" />
@@ -431,6 +447,11 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
                     {fill(t('answer.short_owed'), { name: riderOf(current) })}
                   </button>
                 </>
+              ) : current.kind === DOOR_RETURN ? (
+                <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" data-door-approve="" {...off(!up || busy || !mayApprove(back, whose))} onClick={() => mayApprove(back, whose) && choose(current, current.yes, whoseValues(back, whose))}>
+                  <Ico n="shield" />
+                  {back?.ask_whose === true && whose === null ? t('dpay.card.first') : yesLabel(current)}
+                </button>
               ) : (
                 <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" {...off(!up || busy)} onClick={() => choose(current, current.yes)}>
                   <Ico n="check" />

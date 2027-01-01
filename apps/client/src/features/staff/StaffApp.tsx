@@ -49,6 +49,8 @@ import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
+import { DoorReturnWatch } from './orders/delivery/cash/DoorReturnWatch';
+import { riderAppOn, useRiderAppOf } from './orders/delivery/shared/rider-app';
 import { createEnqueue, queueOf } from './orders/queue/enqueue';
 import { useDrainOnReadsBack } from './orders/queue/reads-back';
 import { createShellHooks } from './orders/queue/shell-hooks';
@@ -92,6 +94,7 @@ import { TopBar } from './tables/TopBar';
 import { createPrintSkipDismiss } from '../alerts/labels-03b';
 import { AuditLog } from '../audit/AuditLog';
 import { createDevicesApi } from '../devices/api';
+import { CustomersScreen } from '../customers/CustomersScreen';
 import { DeviceList } from '../devices/DeviceList';
 import { checkTarget } from '../alerts/deeplink-check';
 import { canAnswer as canAnswerRow, tapAlert } from '../alerts/deeplink-tap';
@@ -267,7 +270,7 @@ export interface StaffAppProps {
 }
 
 /** ⚠️ 05 v1.0.55 QA5-13 (R5-13): the phone screens no floating alert card ever covers */
-export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert']);
+export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert', '/rider-trips']);
 /** ⚠️ 01d v1.3.31 (QA19-20): the phone screens that list the open requests themselves (the request is on screen) */
 const PHONE_REQUEST_LISTS: ReadonlySet<string> = new Set(['/requests', '/approve', '/inbox']);
 
@@ -451,6 +454,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const localFlags = useMemo(() => createLocalFlags(), []);
   const shellConfig = useMemo(() => createShellConfig({ load: () => api.query<BranchConfigReply | null>('/queries/branch-config'), live: liveBus }), [api, liveBus]);
   useEffect(() => () => shellConfig.dispose(), [shellConfig]);
+  const riderApp = useRiderAppOf(shellConfig); // ⚠️ 12r v0.12 SW-3
   // ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): request cards read a discount reason as the branch's own label
   useEffect(() => {
     const apply = () => setDiscountReasonLabels((shellConfig.snapshot() as { billing?: { discount_reasons?: Array<{ code: string; label: string }> } } | null)?.billing?.discount_reasons ?? null);
@@ -1271,6 +1275,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       createAnswerSender({
         link: conn,
         fetch: hubFetch,
+        riderApp: () => riderAppOn(shellConfig.snapshot()), // ⚠️ 12r v0.12 SW-3
         // task 40's context(), filled from the staff sign-in and the page (H-10: memory only)
         context: () => {
           const token = api.sessionToken();
@@ -1279,7 +1284,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           return { deviceToken: device.token, sessionToken: token, tenantId: meta.tenantId, branchId: meta.branchId, deviceId: device.id, staffId: who.staffId };
         },
       }),
-    [conn, hubFetch, api, device, meta],
+    [conn, hubFetch, api, device, meta, shellConfig],
   );
 
   // --------------------------------------------------------------------------------------------- ui state
@@ -1318,6 +1323,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showAudit = has('manager') && allowed.has('view-audit-log');
   // 05a §8 (task 31): the device list, manage-devices unmasked (a listed device); width never decides (C-1)
   const showDevices = has('manager') && allowed.has('manage-devices');
+  // 13 v1.3 §8 (12r v0.10 §6.8): listed-only, so never allowed on a shared device
+  const showCustomers = riderApp && has('manager') && allowed.has('blacklist-customer');
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
@@ -1340,6 +1347,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showDayClose = has('manager') && allowed.has('close-business-day');
   // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
   const showVerify = has('manager') && allowed.has('close-shift-for-others');
+  const showRiderTrips = riderApp && showVerify; // ⚠️ 12r v0.12 SW-3; 12r v0.10 §6.11; whether the tile stands: ManagerRoute (tracked, or a trail still kept)
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1354,6 +1362,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/days': showReports,
     '/trail': showReports,
     '/to-verify': showVerify,
+    // ⚠️ 12r v0.12 SW-3: off, these two are not pages at all (as `main`), never "Not allowed"
+    ...(riderApp ? { '/rider-trips': showRiderTrips, '/customers': showCustomers } : {}),
     '/audit': showAudit,
     '/devices': showDevices,
     '/test-alert': showTest,
@@ -1451,6 +1461,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const path = routePath(rec.from);
     if (path === '/audit') return showAudit ? rec.from : null;
     if (path === '/devices') return showDevices ? rec.from : null;
+    if (path === '/customers') return showCustomers ? rec.from : null;
     if (path === '/bills' || path === '/bill') return showBills ? rec.from : null;
     if (path === '/shift') return showShift ? rec.from : null;
     if (path === '/reports') return showReports ? rec.from : null;
@@ -1458,6 +1469,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
     if (path === '/to-verify') return showVerify ? rec.from : null;
     if (path === '/forms' || path.startsWith('/forms/')) return has('manager') || has('inventory') ? rec.from : null;
+    if (path === '/rider-trips') return showRiderTrips ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1699,7 +1711,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onNavigate={navigate}
         dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         requests={views}
-        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose, customers: showCustomers, riders: showRiderTrips }}
         {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
         // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
         shared={deviceView?.access === 'everyone'}
@@ -1716,6 +1728,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     page = <DeliveryBoardPage />; // ⚠️ 12 v1.4 §8 Board (§11 task 11): 05a screen key `delivery`
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
+  } else if (path === '/customers' && showCustomers) {
+    page = <CustomersScreen onBack={() => navigate('/manager')} />;
   } else if (path === '/devices' && showDevices) {
     // §8: the QR / link `#/devices?r=<request_id>` opens that request's approve form (code still typed)
     const devicesQuery = new URLSearchParams(route.split('?')[1] ?? '');
@@ -1749,6 +1763,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
     page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/rider-trips' && showRiderTrips) {
+    page = <ManagerRoute screen="riders" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />; // 12r v0.10 GH-1
   } else if (path === '/ready' && device.type === 'phone') {
     // ⚠️ 01d v1.3.25 DN-16 (b) (frames WaiterReady, WaiterEmpty): a phone's Food ready — the store's open ready_to_serve rows
     page = <WaiterReady rows={snap.rows} />;
@@ -1993,6 +2009,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
       <QueuedPaidNotice />
       <QueuedSentCard />
+      {me !== null && <DoorReturnWatch />}
       <ToastView bus={toasts} />
     </div>
   );
@@ -2007,6 +2024,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   );
   // ⚠️ 03b v1.0.45 KR3-7: on the Pass the alerts line moves from the top bar into the person menu
   const passBar = path === '/pass';
+  // ⚠️ 12r QA R-38: upright, the delivery board's top bar has no room for the alerts line: it goes into the person menu, as on the Pass
+  const alertsInMenu = passBar || (portrait && routeKey === 'delivery');
   const bindingHeader = <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} />;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}${passBar && !phone ? ' staff--pass' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
@@ -2016,7 +2035,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         brandName={passBar ? t('alerts.screen.pass') : meta.branchName} // ⚠️ 03b v1.0.45 KR3-7: "Pass  Main"
         deviceLine={passBar ? meta.branchName : `${meta.branchName} · ${deviceWord}`}
         bind={
-          device.type === 'tablet' && !passBar ? (
+          device.type === 'tablet' && !alertsInMenu ? (
             bindingHeader
           ) : device.type === 'cashier_kiosk' && me !== null && !switching ? (
             <button type="button" className="tk-btn tk-btn--chrome cd-open" onClick={() => window.open(`/staff/#${DISPLAY_ROUTE}`, DISPLAY_CHANNEL)}>
@@ -2036,7 +2055,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine) || dineOrder) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
-          ...(device.type === 'tablet' && passBar ? { alerts: bindingHeader } : {}), // ⚠️ 03b v1.0.45 KR3-7
+          ...(device.type === 'tablet' && alertsInMenu ? { alerts: bindingHeader } : {}), // ⚠️ 03b v1.0.45 KR3-7
           onSwitch: () => {
             // ⚠️ 05 v1.0.50 R3-35: Switch user forgets the kept sign-in (the next person's sign-in keeps theirs)
             storageSet('session', KEPT_SESSION_KEY, null);
@@ -2210,6 +2229,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {!phone && <QueuedSentCard />}
       {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
       {!phone && me !== null && <QueuedPaidNotice />}
+      {/* 12r v0.12 §3.7a (QA R-25): a manager answered a cash return this desk asked for, whatever screen is open */}
+      {!phone && me !== null && <DoorReturnWatch />}
       {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
       {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}

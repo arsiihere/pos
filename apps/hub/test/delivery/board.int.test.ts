@@ -163,6 +163,9 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const rows = new Map(board().body.data.deliveries.map((x) => [x.order_id, x]));
     expect(rows.get(a.order_id)).toMatchObject({ state: 'delivered', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' }, trip_id, late: false });
     expect(rows.get(b.order_id)).toMatchObject({ state: 'came_back', came_back_reason: 'wrong_address' });
+    // ⚠️ 12r QA R-14 (RC-2): when he tapped, on a Delivery-screen device only
+    expect(rows.get(a.order_id)).not.toHaveProperty('delivered_at');
+    expect(board(true).body.data.deliveries.find((x) => x.order_id === a.order_id)).toMatchObject({ delivered_at: db().prepare('SELECT delivered_at FROM delivery_keys WHERE root_order_id = ?').pluck().get(a.order_id) });
     expect(board(true).body.data.deliveries.find((x) => x.order_id === b.order_id)).toMatchObject({ came_back_note: null }); // 12 delivery QA ui (bug 35): no note typed
     expect(rows.get(c.order_id)).toMatchObject({ state: 'out', rider: { staff_id: 'S_D_RIDER', name: 'Bilal' } });
     // ⚠️ Changed by 12 v1.5 DR-2, DR-15 (test 62): every rider of the day — the trip's stops in dispatch order, back-by, to hand in
@@ -209,6 +212,7 @@ describe('[12 Q1, test 34] delivery-board', () => {
     const at150 = board();
     expect(at150.body.data.deliveries).toHaveLength(150);
     expect(at150.statements).toBe(6);
+    expect(board(true).statements).toBe(7); // ⚠️ 12 v1.11 DR-2: + the door payments and extra cash of "to hand in"
     clone(d.order_id, 151);
     const at301 = board();
     expect(at301.body.meta).toEqual({ truncated: true });
@@ -280,6 +284,32 @@ describe('[12 Q1, test 34] delivery-board', () => {
       [`delivery:${d.order_id}`, `delivery:${add.order_id}`].sort(),
     );
     expect(boardKeysOf([ev('order', 'NEW', 'OrderPlaced', { table_key: 'delivery:NEW' })], engine())).toEqual(['delivery:NEW']);
+  });
+
+  it('[12r QA R-07] an order that came back and has left the kitchen, then is cancelled: the frame still goes; one statement, only for such an order', async () => {
+    const d = await placed();
+    cookAndReady(d.order_id);
+    ok(await h.call(desk(), 'SetRiderAttendance', { attendance_id: ulid(), rider_staff_id: 'S_D_RIDER', present: true }));
+    const trip_id = ulid();
+    ok(await h.call(desk(), 'DispatchTrip', { trip_id, rider_staff_id: 'S_D_RIDER', order_ids: [d.order_id] }));
+    ok(await h.call(desk(), 'MarkDeliveryCameBack', { order_id: d.order_id, trip_id, came_back_id: ulid(), reason: 'refused' }));
+    h.hub.clock.advance(31 * 60_000);
+    const other = await placed(); // the next order takes the old one out of the engine
+    expect(engine().orders[d.order_id]).toBeUndefined();
+    expect(board().body.data.deliveries.map((x) => x.order_id)).toContain(d.order_id);
+
+    const frames: Array<[string[] | null, number]> = [];
+    h.hub.deps.writer.addAfterCommit((appended) => {
+      h.counter.reset();
+      const keys = boardFrameKeys(appended, engine(), db());
+      frames.push([keys, h.counter.count]);
+    });
+    const lines = db().prepare('SELECT order_item_id FROM order_lines WHERE order_id = ?').all(d.order_id) as Array<{ order_item_id: string }>;
+    ok(await h.call(h.who('S_MGR'), 'VoidItems', { order_id: d.order_id, reason_code: 'customer_changed_mind', lines: lines.map((l) => ({ ...l, disposition: l.order_item_id === d.line ? 'wastage' : 'none' })) }));
+    expect(board().body.data.deliveries.map((x) => x.order_id)).toEqual([other.order_id]);
+    expect(frames.filter((f) => f[0] !== null || f[1] > 0)).toEqual([[[`delivery:${d.order_id}`], 1]]);
+    append(h.hub, [on(other.order_id, 'ItemStarted', { order_item_id: other.line, started_at: h.hub.clock.branchNow(), source: 'tap' })]);
+    expect(frames.at(-1)).toEqual([[`delivery:${other.order_id}`], 0]);
   });
 
   // ⚠️ 12 v1.6 (QA 2026-12-21, R3-12 (1)): an area paused or opened again touches no key, yet the board and the order
