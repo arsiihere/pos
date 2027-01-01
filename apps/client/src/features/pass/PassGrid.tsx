@@ -33,8 +33,33 @@ export interface PassGridProps {
   reserve?: boolean;
 }
 
+/** a row's height while its time showed, and its card's width then (another width: measured anew), by dish */
+type KeptRows = Map<string, { w: number; h: number }>;
+const TIME = '.pl__mk[data-mark="next_round"], .pl__mk[data-mark="due_now"]';
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-7 (QA KR-10): a waiting dish's time leaves at Start; where its name beside the time took more lines than
+ * the button is high (Urdu: two), the row got shorter and what is under it jumped up. A row keeps the height it had.
+ */
+function keepRows(card: HTMLElement, kept: KeptRows): void {
+  const w = card.offsetWidth;
+  for (const r of card.querySelectorAll<HTMLElement>('.pl[data-id]')) {
+    const id = r.dataset['id']!;
+    const was = kept.get(id);
+    const live = !r.classList.contains('pl--muted');
+    if (was !== undefined && (!live || was.w !== w)) kept.delete(id);
+    if (live && r.querySelector(TIME) !== null) {
+      r.style.minBlockSize = '';
+      const h = r.getBoundingClientRect().height;
+      if (h > 0) kept.set(id, { w, h: Math.max(h, kept.get(id)?.h ?? 0) });
+    }
+    const h = kept.get(id)?.h;
+    r.style.minBlockSize = h === undefined ? '' : `${h}px`;
+  }
+}
+
 /** ⚠️ 03b v1.0.55 KR4-7: a dish turning late moves no card — the room its words may still need (layout.ts CARD_RESERVE). */
-function lateRoom(card: HTMLElement): { late?: { head: boolean; rows: number } } {
+function lateRoom(card: HTMLElement, kept: KeptRows): { late?: { head: boolean; rows: number } } {
   const open = [...card.querySelectorAll<HTMLElement>('.pl:not(.pl--muted)')];
   if (open.length === 0) return {};
   // a name on one line has the room inside its 48 px row; one that wraps grows by the late word's line
@@ -42,14 +67,19 @@ function lateRoom(card: HTMLElement): { late?: { head: boolean; rows: number } }
   const ur = card.closest('[lang="ur"]') !== null ? CARD_RESERVE.ur : 0;
   // ⚠️ KR4-7: a waiting row's time ("7:15 PM") narrows its name and is gone when the dish is late, so the name is measured
   // without it: else the room changed, and the cards below moved, the moment the time left
-  const times = open.flatMap((r) => [...r.querySelectorAll<HTMLElement>('.pl__mk[data-mark="next_round"], .pl__mk[data-mark="due_now"]')]);
+  const times = open.flatMap((r) => [...r.querySelectorAll<HTMLElement>(TIME)]);
+  const held = open.filter((r) => kept.has(r.dataset['id'] ?? '')).map((r) => ({ r, h: r.getBoundingClientRect().height, min: r.style.minBlockSize }));
   for (const m of times) m.style.display = 'none';
+  for (const { r } of held) r.style.minBlockSize = '';
   const wraps = new Map(open.map((r) => [r, (r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34]));
+  // what a row that keeps its height already has over its height without the time: that much less to reserve
+  const has = new Map(held.map(({ r, h }) => [r, h - r.getBoundingClientRect().height]));
   for (const m of times) m.style.display = '';
+  for (const { r, min } of held) r.style.minBlockSize = min;
   const rows = open.reduce((n, r) => {
     if (r.querySelector('.pl__say') !== null) return n;
     const lines = (wraps.get(r) === true ? 1 : 0) + (r.hasAttribute('data-counter') && card.offsetWidth < 340 ? 1 : 0);
-    return n + lines * CARD_RESERVE.say + ur;
+    return n + Math.max(0, lines * CARD_RESERVE.say + ur - (has.get(r) ?? 0));
   }, 0);
   return { late: { head: card.querySelector('[data-late-mark="order"]') !== null, rows } };
 }
@@ -60,6 +90,7 @@ export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, clas
   /** the heights the layout uses (applied), by key */
   const [applied, setApplied] = useState<ReadonlyMap<string, number>>(new Map());
   const measured = useRef(new Map<string, number>());
+  const keptRows = useRef<KeptRows>(new Map());
   const appliedNow = useRef(applied);
   appliedNow.current = applied;
   const touch = useRef<{ down: boolean; tapped: string | null; last: number | null }>({ down: false, tapped: null, last: null });
@@ -135,10 +166,11 @@ export function PassGrid({ slots, sizes, store, cols: fixedCols, now, card, clas
         const inner = box.firstElementChild as HTMLElement | null;
         if (inner === null) continue;
         seen.add(key);
+        if (reserve) keepRows(inner, keptRows.current);
         // ⚠️ KR3-23: with `reserve`, the layout keeps the foot's and the status line's room under a card that does not
         // show them yet (its box is that much taller than the card), so they appear without moving anything
         const drawn = Math.ceil(inner.scrollHeight);
-        const h = reserve ? layoutHeight(drawn, { foot: inner.querySelector(':scope > .pc__f') !== null, strip: inner.querySelector(':scope > .pc__slot:not(:empty)') !== null, ...lateRoom(inner) }) : drawn;
+        const h = reserve ? layoutHeight(drawn, { foot: inner.querySelector(':scope > .pc__f') !== null, strip: inner.querySelector(':scope > .pc__slot:not(:empty)') !== null, ...lateRoom(inner, keptRows.current) }) : drawn;
         if (h > 0 && measured.current.get(key) !== h) {
           measured.current.set(key, h);
           changed = true;

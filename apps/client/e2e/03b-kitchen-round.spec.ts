@@ -204,3 +204,37 @@ for (const lang of ['en', 'ur'] as const)
         await w.context.close();
       }
     });
+
+for (const lang of ['en', 'ur'] as const)
+  test(`[03b v1.0.55 KR4-7 · QA KR-10] ${lang}: Start on a waiting dish whose name wraps beside its time: nothing under it moves`, async ({ browser, request }) => {
+    g = await bootDineHub();
+    const bilal = new Api(g, 'bilal', g.tablet1);
+    for (const t of TABLES.slice(0, 8)) await dineOrder(request, bilal, t, ['Chicken Karahi — Half', 'Seekh Kabab ×6', 'Roghni Naan']);
+    const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: LAND[0]!, lang });
+    try {
+      const page = s.page;
+      await ui.signInLanded(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+      await expect.poll(() => page.locator('.pslot[data-slot-key]').count(), { timeout: 20_000 }).toBe(8);
+      await page.waitForTimeout(1_200);
+      // the first card's waiting dish with the tallest name that has a row under it
+      const id = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll<HTMLElement>('article.pc .pl[data-id]')].filter((r) => r.querySelector('.pl__mk[data-mark="next_round"]') !== null && r.querySelector('.btn--start') !== null && r.nextElementSibling !== null);
+        return rows.sort((a, b) => b.querySelector<HTMLElement>('.pl__t')!.offsetHeight - a.querySelector<HTMLElement>('.pl__t')!.offsetHeight)[0]?.dataset['id'] ?? null;
+      });
+      expect(id, 'a waiting dish with its time').not.toBeNull();
+      const places = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pslot[data-slot-key], article.pc .pl[data-id]')].map((e) => `${e.dataset['slotKey'] ?? e.dataset['id']} ${Math.round(e.getBoundingClientRect().top)} ${Math.round(e.getBoundingClientRect().height)}`));
+      const row = page.locator(`.pl[data-id="${id}"]`);
+      expect(await row.locator('.pl__t').evaluate((e) => (e as HTMLElement).offsetHeight), 'its name wraps').toBeGreaterThan(34);
+      const before = await places();
+      await page.screenshot({ path: test.info().outputPath(`start-before-${lang}.png`) });
+      await row.locator('.btn--start').click();
+      await page.getByRole('button', { name: lang === 'en' ? 'Start now' : 'ابھی شروع کریں' }).click();
+      await expect(row, 'started').toHaveAttribute('data-end', 'done', { timeout: 10_000 });
+      await expect(row.locator('.pl__mk[data-mark="next_round"]')).toHaveCount(0);
+      await page.waitForTimeout(2_500); // a height change waits for the finger's guard
+      await page.screenshot({ path: test.info().outputPath(`start-after-${lang}.png`) });
+      expect(await places()).toEqual(before);
+    } finally {
+      await s.context.close();
+    }
+  });
