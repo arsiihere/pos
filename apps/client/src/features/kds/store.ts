@@ -34,6 +34,11 @@ export interface KdsRow {
    */
   parts?: readonly KdsRow[];
   /**
+   * ⚠️ 03b v1.0.55 KR4-13: set only on a view row: units cooking and units of the same dish still waiting for their place
+   * (not fired); the row's units are both, its `parts` (and so its Done) only the cooking ones.
+   */
+  split?: { cooking: number; waiting: number };
+  /**
    * ⚠️ 03b v1.0.13 §3.3 (STAB-6): the line's batch load (EngineLine.load_id: from the catch-up, the plan line or the
    * FireDispatched); null / absent off a batch station. Keys the row per round.
    */

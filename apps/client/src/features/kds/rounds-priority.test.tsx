@@ -215,3 +215,47 @@ describe('[03b v1.0.14 §3.3, #94, #95] KDS priority chip (STAB-7)', () => {
     expect(nextRows().map(chipOf)).toEqual([t('kds.priority_short')]);
   });
 });
+
+describe('[03b v1.0.55 KR4-13] part cooking, part waiting: one row', () => {
+  const P = ['N', 'N-p2', 'N-p3', 'N-p4', 'N-p5'];
+  const parts = (ids: string[], d: Partial<LineDetail> = {}) => ids.map((id) => detail(id, { part_of: 'N', ...d }));
+  const cooking = (id: string, over: Partial<NowLine> = {}) => nowLine(id, { stage: 'cooking', started_at: MIN, load_id: 'ST:L1', ...over }, { part_of: 'N', options: ['Extra butter'] });
+  const splitOf = (el: Element) => el.querySelector('[data-split]')?.textContent ?? null;
+  const counts = () => [m.container.querySelector('.knx .ksec__h .n')?.textContent, m.container.querySelector('.klater b')?.textContent];
+
+  it('"5 × Naan · 2 cooking, 3 waiting"; not again under Next or Later, whose counts follow; Done goes to the cooking parts only; other dishes stay in Next', async () => {
+    const s = store();
+    s.apply(
+      catchUp(body([cooking('N'), cooking('N-p2')], [...parts(P.slice(2), { options: ['Extra butter'] }), detail('R', { item_name: 'Roghni Naan' })]), [
+        planLine('N-p3', { load_id: 'ST:L2' }),
+        planLine('N-p4', { load_id: 'ST:L2' }),
+        planLine('N-p5', { load_id: 'ST:L3', frozen: false }),
+        planLine('R', { load_id: 'ST:L2' }),
+      ]),
+    );
+    const calls: Calls = [];
+    m = mount();
+    m.render(<Harness api={fakeApi(calls)} v={s.snapshot()} />);
+    expect(nowCards().map((c) => [itemText(c), splitOf(c), c.querySelector('.kl__opts')?.textContent])).toEqual([['5\u00a0×Naan', '2 cooking, 3 waiting', '5 x Extra butter']]);
+    expect(nextRows().map(itemText)).toEqual(['1\u00a0×Roghni Naan']);
+    expect(counts()).toEqual(['1', '0']);
+    expect(m.container.querySelector('.kwait')).toBeNull();
+    m.click(m.button('Done', nowCards()[0]));
+    await flush();
+    expect(calls.map(([name, p]) => [name, (p as { order_item_id: string }).order_item_id]).sort()).toEqual([['doneItem', 'N'], ['doneItem', 'N-p2']]);
+  });
+
+  it('a part that fired and needs its Start keeps its own row; a second cooking load too, the waiting ones are in the first; once the cooking is done the waiting are in Next again', () => {
+    const s = store();
+    s.apply(catchUp(body([cooking('N'), cooking('N-p2', { load_id: 'ST:L2' }), nowLine('N-p3', { load_id: 'ST:L3' }, { part_of: 'N' })], parts(P.slice(3))), [planLine('N-p4', { load_id: 'ST:L4' }), planLine('N-p5', { load_id: 'ST:L4' })]));
+    m = mount();
+    m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
+    expect(nowCards().map((c) => [itemText(c), splitOf(c)])).toEqual([['3\u00a0×Naan', '1 cooking, 2 waiting'], ['1\u00a0×Naan', null], ['1\u00a0×Naan', null]]);
+    expect(nextRows()).toHaveLength(0);
+    s.apply(ev('ItemDone', { order_item_id: 'N', done_at: 2 * MIN }));
+    s.apply(ev('ItemDone', { order_item_id: 'N-p2', done_at: 2 * MIN }));
+    m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
+    expect(nowCards().map(splitOf)).toEqual([null, null, null]);
+    expect(nextRows().map(itemText)).toEqual(['2\u00a0×Naan']);
+  });
+});

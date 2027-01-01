@@ -182,3 +182,21 @@ test('[03b v1.0.55 KR4-4, KR4-3, KR4-9] "Press Start" after 2 minutes, red with 
   await shot(page, 'late');
   await context.close();
 });
+
+test('[03b v1.0.55 KR4-13] the tandoor holds 12: 15 Naan are one row, "3 cooking, 12 waiting", not again under Next', async ({ browser, request }) => {
+  g = await boot();
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  await send(request, bilal, 'T1', [{ item: 'Naan', n: 15 }]);
+  const { page, context } = await ui.screenOn(browser, g.baseURL, g.kds.tandoor, { path: '/kds/', viewport: VIEW[test.info().project.name]! });
+  const cards = page.locator('.kcards > article.kl');
+  await expect(cards).toHaveCount(1, { timeout: 20_000 });
+  // the hub sends the small load first; fired, its Start not pressed: its own row, the rest still to come
+  await expect(cards.locator('.kl__it')).toHaveText('3\u00a0×Naan');
+  await cards.getByRole('button', { name: 'Start' }).click();
+  await expect(cards.locator('.kl__it')).toHaveText('15\u00a0×Naan');
+  await expect(cards.locator('[data-split]')).toHaveText('3 cooking, 12 waiting');
+  await expect(page.locator('.knx .knr')).toHaveCount(0);
+  await expect(page.locator('.klater b')).toHaveText('0');
+  await shot(page, 'split');
+  await context.close();
+});

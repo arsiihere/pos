@@ -67,6 +67,35 @@ export function groupNow(rows: readonly KdsRow[]): KdsRow[] {
   return groupByPartOf(rows, keyOf).map(mergeParts);
 }
 
+/**
+ * ⚠️ 03b v1.0.55 KR4-13 (owner's tandoor case; the Pass: groupLines): a dish of which a part cooks and a part still waits
+ * for its place (a plan line, not fired) is one Now row, "5 × Naan · 2 cooking, 3 waiting"; the waiting part is then not in
+ * `plan` (Next, Later and their counts). A part that fired keeps its own row, and so does a second cooking load.
+ */
+export function joinWaiting(view: Pick<KdsView, 'rows' | 'plan' | 'details'>): { rows: KdsRow[]; plan: StationPlanBody | null } {
+  const rows = groupNow(view.rows);
+  const waiting = new Map<string, LineDetail[]>();
+  for (const r of rows) if (r.stage === 'cooking' && r.detail?.part_of != null) waiting.set(r.detail.part_of, []);
+  const here = new Set(view.rows.map((r) => r.order_item_id));
+  const lines = (view.plan?.lines ?? []).filter((l) => {
+    const d = view.details.get(l.order_item_id);
+    const to = d?.part_of == null || here.has(l.order_item_id) ? undefined : waiting.get(d.part_of);
+    to?.push(d!);
+    return to === undefined;
+  });
+  return {
+    plan: view.plan === null ? null : { ...view.plan, lines },
+    rows: rows.map((r) => {
+      const of = r.detail?.part_of ?? null;
+      const more = of === null || r.stage !== 'cooking' ? undefined : waiting.get(of);
+      if (more === undefined || more.length === 0) return r;
+      waiting.delete(of!);
+      const detail = merged(r.detail!, [r.detail!, ...more]);
+      return { ...r, parts: partsOf(r), detail, split: { cooking: r.detail!.units, waiting: detail.units - r.detail!.units } };
+    }),
+  };
+}
+
 /** the store rows a view row stands for */
 export const partsOf = (row: KdsRow): readonly KdsRow[] => row.parts ?? [row];
 

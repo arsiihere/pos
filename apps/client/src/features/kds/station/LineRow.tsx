@@ -129,6 +129,12 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
           <span className="q">{lineQty(d) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>
           <bdi>{d.item_name}</bdi>
         </div>
+        {/* ⚠️ 03b v1.0.55 KR4-13: part cooking, part waiting for its place */}
+        {row.split !== undefined && (
+          <div className="kl__sub" data-split="">
+            {fill(t('pass.r4.split'), { cooking: String(row.split.cooking), waiting: String(row.split.waiting) })}
+          </div>
+        )}
         {sub !== null && <div className="kl__sub">{sub}</div>}
         {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
         {d.weight_pending === true && d.wanted_g !== undefined && <div className="kl__sub">{fill(t('kds.about'), { w: `${d.wanted_g / 1000} ${t('quantity.kg')}` })}</div>}
