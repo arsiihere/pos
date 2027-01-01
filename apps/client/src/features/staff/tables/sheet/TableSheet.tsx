@@ -102,6 +102,11 @@ const REFRESH_ON: ReadonlySet<string> = new Set([
   'LineCompRemoved',
   'OrderContactSet',
   'BillClosed',
+  // ⚠️ 03b v1.0.55 KR4-2: the sheet's own copy of the tile counts a late dish too: its fire, its Start and its Done, as the map
+  'FireDispatched',
+  'ItemStarted',
+  'ItemDone',
+  'ItemDoneUndone',
 ]);
 const DEBOUNCE_MS = 250;
 

@@ -658,6 +658,10 @@ describe('[02a §8 Table sheet] table sheet', () => {
     ['05 row T-3 (7)', 'BillClosedEmpty'],
     ['05 row Q-2; G-26', 'OrdersUnbilled'],
     ['05 row Q-4; G-26', 'LineCompRemoved'],
+    ['03b v1.0.55 KR4-2', 'FireDispatched'],
+    ['03b v1.0.55 KR4-2', 'ItemStarted'],
+    ['03b v1.0.55 KR4-2', 'ItemDone'],
+    ['03b v1.0.55 KR4-2', 'ItemDoneUndone'],
   ])('[%s] a %s frame re-reads the map once (debounced)', async (_row, event_type) => {
     vi.useFakeTimers();
     try {
