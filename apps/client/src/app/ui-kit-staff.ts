@@ -16,3 +16,5 @@ import '../../../../packages/ui-kit/components/pulse-04-additions.css';
 import '../../../../packages/ui-kit/components/pulse-04-audit.css';
 // Q-73: the five-tab phone bar (handoff files are byte copies, so 02 additions live here)
 import '../../../../packages/ui-kit/components/staff-02-additions.css';
+// 03b v1.0.55 KR4: the kitchen round, last (one allergy look on every screen)
+import '../../../../packages/ui-kit/components/kitchen-round.css';

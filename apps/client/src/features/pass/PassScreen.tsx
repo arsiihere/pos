@@ -20,6 +20,7 @@ import { ScreenlessActions } from './actions/ScreenlessActions';
 import { guardEnd, guarded } from '../kds/actions/tap-rule';
 import { cardGroups, PassCard } from './cards/PassCard';
 import { PassIcon } from './cards/icons';
+import { allergyChips } from '../../components/AllergyNote';
 import { cardLate, dishLate, DISH_LATE_PCT_DEFAULT } from './cards/marks';
 import { motionOf, type CardMotion } from './motion';
 import { Loading, Offline } from './states/Offline';
@@ -446,6 +447,7 @@ export function PassScreen() {
   // station plans every staff socket gets)
   const pct = (shell.config?.snapshot?.()?.engine_settings as { dish_late_pct?: unknown } | undefined)?.dish_late_pct;
   const latePct = typeof pct === 'number' ? pct : DISH_LATE_PCT_DEFAULT;
+  const chips = allergyChips(shell.config?.snapshot?.());
   const fireAt = new Map<string, number>();
   for (const plan of pass.takeovers.plans().values()) for (const l of plan.lines) fireAt.set(l.order_item_id, l.fire_ms);
   const dueOf = (id: string) => fireAt.get(id) ?? null;
@@ -461,14 +463,14 @@ export function PassScreen() {
       return {
         key: b.key,
         ready: st === 'ready' || st === 'sent',
-        late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs })?.kind ?? null,
+        late: cardLate(b.orders, { nowMs, state: st, promiseMs: pr, readyWindowMs, latePct, counterStations })?.kind ?? null,
         // ⚠️ KR3-18 / KR3-20: the dishes the ONE rule calls late now (they flash and buzz when they become so)
         // ⚠️ 03b v1.0.48 KQ28-6: the card's counter rows (their arrival buzzes)
         counterRows: b.orders.flatMap((x) => x.lines.filter((l) => counterStations.has(l.station_id)).map((l) => l.order_item_id)),
         lateRows: b.orders.flatMap((x) =>
           x.lines.filter((l) => {
-            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id) })?.kind;
-            return k === 'cooking_long' || k === 'due_now';
+            const k = dishLate(l, { nowMs, latePct, dueAt: dueOf(l.order_item_id), counter: counterStations.has(l.station_id) })?.kind;
+            return k === 'dish' || k === 'due_now';
           }).map((l) => l.order_item_id),
         ),
       };
@@ -752,6 +754,8 @@ export function PassScreen() {
                 state,
                 promiseMs: promise,
                 readyWindowMs,
+                latePct,
+                counterStations,
               });
               // the Ready's Undo (30 s) in the status strip; ⚠️ 03b v1.0.30 KQ15-2: a part Ready reads "{n} of {all} ready"
               // ⚠️ 03b v1.0.42 KQ24-15: only a Ready with a dish of it still here (openReady)
@@ -813,8 +817,8 @@ export function PassScreen() {
                           n: String(late.minutes),
                         })}
                       >
-                        <PassIcon name="late" />
-                        <span className="num">{late.minutes}</span>
+                        <PassIcon name="plate" />
+                        <span>{fill(t('pass.r3.min'), { n: String(late.minutes) })}</span>
                       </span>
                     )}
                   </>
@@ -826,8 +830,8 @@ export function PassScreen() {
                       n: String(late.minutes),
                     })}
                   >
-                    <PassIcon name="late" />
-                    <span className="num">{late.minutes}</span>
+                    <PassIcon name="plate" />
+                    <span>{fill(t('pass.r3.min'), { n: String(late.minutes) })}</span>
                   </span>
                 ) : null;
               return (
@@ -852,6 +856,7 @@ export function PassScreen() {
                   span={span}
                   reprint={!archived}
                   latePct={latePct}
+                  allergyChips={chips}
                   dueOf={dueOf}
                   flashRows={flashRows}
                   picker={

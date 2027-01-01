@@ -200,11 +200,12 @@ export function overDrawn(key: string, applied: number, measured: number | undef
  * under it moves when they come: the foot (Ready to serve, 64 px) and the status line (the Ready's Undo, a message,
  * 44 px). A part already shown keeps no extra room (it is in the card's own height).
  */
-export const CARD_RESERVE = Object.freeze({ foot: 64, strip: 44 });
+export const CARD_RESERVE = Object.freeze({ foot: 64, strip: 44, /** ⚠️ 03b v1.0.55 KR4-2, KR4-7: the head's "Karahi 8 min late" on its second line */ late: 20, /** a late word under a dish name that already wraps */ say: 18 });
 
 /** ⚠️ KR3-23: a card's height in the layout: its drawn height + the room for the parts it does not show yet */
-export function layoutHeight(drawn: number, shows: { foot: boolean; strip: boolean }): number {
-  return drawn + (shows.foot ? 0 : CARD_RESERVE.foot) + (shows.strip ? 0 : CARD_RESERVE.strip);
+export function layoutHeight(drawn: number, shows: { foot: boolean; strip: boolean; /** ⚠️ KR4-7: absent = nothing can turn late any more */ late?: { head: boolean; rows: number } }): number {
+  const late = shows.late === undefined ? 0 : (shows.late.head ? 0 : CARD_RESERVE.late) + shows.late.rows * CARD_RESERVE.say;
+  return drawn + late + (shows.foot ? 0 : CARD_RESERVE.foot) + (shows.strip ? 0 : CARD_RESERVE.strip);
 }
 
 /** px of a card's parts before its first draw (pass-r3.css): the head, a station heading, a dish row, the foot, a message */
