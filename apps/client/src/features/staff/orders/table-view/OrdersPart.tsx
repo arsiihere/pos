@@ -19,6 +19,7 @@ import type { MarkServedPayload, OrdersCatchUp, SeatingLine, SeatingOrder, Seati
 import { LateCard } from '../late/LateCard';
 import { releasable } from '../late/ReleaseSheet';
 import { lateCards, LateAlertsContext, type SlipRef } from '../late/late-groups';
+import { lateNowOf } from '../late/late-now';
 import { money, MONEY_DIR } from '../money';
 import { queueOf } from '../queue/enqueue';
 import { MarkServedSheet } from '../actions/MarkServedSheet';
@@ -238,6 +239,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     tableNames: names,
     done: new Set([...answered, ...gone]),
     now_ms: shell.clock.nowMs(),
+    lateOf: (ids) => lateNowOf(orders.filter((o) => ids.includes(o.order_id)), shell.clock.nowMs()),
   });
 
   // a grouped card whose orders have nothing left to send or hurry is resolved (the hub closes it with them)

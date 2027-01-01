@@ -2,6 +2,7 @@ import { createContext } from 'react';
 import { lateMinutes } from '@pos/domain';
 import type { AlertDetails, BranchConfig } from '@pos/events';
 import type { SeatingLine, SeatingOrder } from '../contracts';
+import type { LateNow } from './late-now';
 
 // 02b v1.0.11 §8 Late cards (O18; owner ruling Q-10, hub H5; §10 #35): which late cards a seating's orders part shows.
 // - With H5 (`open_slips` in the catch-up `orders` part, `SlipWarned` frames): every open slip warning is placed under
@@ -59,6 +60,13 @@ function dishOf(rows: readonly LateAlertRow[], ids: readonly string[], now_ms: n
   return best;
 }
 
+/** the sheet's own latest dish and minutes in place of the alert's, once a dish is late by its own time: one number on one sheet */
+function asSheet(dish: LateDish | null, late: LateNow | null | undefined): LateDish | null {
+  if (dish === null || late == null || late.name === null) return dish;
+  const { station_name, ...rest } = dish;
+  return { ...rest, item: late.name, minutes_late: late.minutes, late_since_ms: late.due_ms, ...(late.name === dish.item && station_name !== undefined ? { station_name } : {}) };
+}
+
 /** The table codes a 01d lock shows ("F4", "F4 + F5"). */
 const codesOf = (code: string): string[] => code.split('+').map((c) => c.trim()).filter((c) => c !== '');
 
@@ -76,6 +84,8 @@ export function lateCards(o: {
   done: ReadonlySet<string>;
   /** ⚠️ 03b v1.0.55 KR4-5: the hub's clock now, so the minutes count on */
   now_ms?: number | undefined;
+  /** ⚠️ 03b v1.0.55 KR4-5 (QA KR-5): what the sheet itself says of these orders now (`lateNowOf`): the card then says the same */
+  lateOf?: (order_ids: readonly string[]) => LateNow | null | undefined;
 }): LateCardModel[] {
   const mine = new Map(o.orders.map((x) => [x.order_id, x.placed_at]));
   const closed = new Set(o.rows.filter((r) => r.state === 'closed').map((r) => r.alert_id));
@@ -97,7 +107,7 @@ export function lateCards(o: {
       for (const id of slip.order_ids) if (mine.has(id)) order_ids.add(id);
     }
     if (alert_ids.length === 0) return [];
-    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: [...order_ids], minutes: minutesOf(o.rows, alert_ids), dish: dishOf(o.rows, alert_ids, o.now_ms) }];
+    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: [...order_ids], minutes: minutesOf(o.rows, alert_ids), dish: asSheet(dishOf(o.rows, alert_ids, o.now_ms), o.lateOf?.([...order_ids])) }];
   }
   const names = new Set(o.tableNames);
   return o.rows

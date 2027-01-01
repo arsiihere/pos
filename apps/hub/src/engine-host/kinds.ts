@@ -164,7 +164,12 @@ function slipDish(state: EngineState, slip: { order_ids: readonly string[]; prom
     return { ...named(state.lines[late.name!]!), minutes_late: late.minutes, late_since_ms: since, ...(more > 0 ? { late_more: more } : {}) };
   }
   const slowest = slowestOf(state, open);
-  return slowest === undefined ? {} : { ...named(slowest), late_since_ms: slip.promise };
+  if (slowest === undefined) return {};
+  // ⚠️ KR4-5 (QA KR-5): over its own time though not orange yet: its own due time, else the card counts from the promise for
+  // good and says another number than the Pass a minute later
+  const due = lateDishAt(slowest)?.due_ms;
+  const minutes = due === undefined ? 0 : lateMinutes(now, due);
+  return { ...named(slowest), ...(minutes > 0 ? { minutes_late: minutes, late_since_ms: due! } : { late_since_ms: slip.promise }) };
 }
 
 /**

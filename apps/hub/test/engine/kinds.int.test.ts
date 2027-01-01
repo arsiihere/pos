@@ -13,7 +13,7 @@ import { unregisterTick } from '../../src/alerts/tick';
 import { lockOnlyView, signedInView, type ViewRow } from '../../src/alerts/ws-frames';
 import type { CommandCtx } from '../../src/commands/registry';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
-import { lateDish } from '../../src/orders/round-late';
+import { lateDish, lateDishAt } from '../../src/orders/round-late';
 import { bindFiresAlertsTick, firesAlertsTick } from '../../src/engine-host/fires-alerts-tick';
 import { hostFlags, resetHostFlags } from '../../src/engine-host/host-flags';
 import { ENGINE_ALERT_KINDS, readLineFacts, SLIP_WARNING, SlipWarningDetails, slipDetails } from '../../src/engine-host/kinds';
@@ -353,6 +353,13 @@ describe('03a task 23: the engine alert kinds', () => {
         { name: 'Mutton Karahi', quantity: 1, state: 'added' },
         { name: 'Naan', quantity: 3, state: 'added' },
       ],
+    });
+    // ⚠️ KR4-5 (QA KR-5): the slowest dish is over its own time but not orange yet → its own due time all the same, so the
+    // number is the Pass's from the first minute on
+    const soon = dueOf('L1') + MIN;
+    expect(lateDishAt(engine().lines.L1!)!.orange_ms).toBeGreaterThan(soon);
+    expect(slipDetails(engine(), { order_ids: ['O1'], estimate: warned.estimated_land_ms, promise: warned.promise_ms }, readLineFacts(hub.deps.db, engine(), ['O1']), soon)).toMatchObject({
+      item: 'Mutton Karahi', late_since_ms: dueOf('L1'), minutes_late: 1,
     });
     // no dish late by its own time yet → the slowest open dish, and the minutes of the promise
     const early = Math.min(dueOf('L1'), dueOf('L2'));
