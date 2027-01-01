@@ -2,6 +2,8 @@ import { Fragment, type ReactNode } from 'react';
 import { piece, t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { timeText } from '../../alerts/labels';
+import { isAllergyNote, type DishLateNow } from '@pos/domain';
+import { AllergyNote } from '../../../components/AllergyNote';
 import type { PointLine } from '../contracts';
 import { PassIcon } from './icons';
 import { dishName, type RowEnd, type RowView } from './marks';
@@ -41,26 +43,41 @@ export function RowMark({ end, utcOffsetMs = 0 }: { end: RowEnd; utcOffsetMs?: n
       </span>
     );
   }
-  // ⚠️ KR3-18: cooking long (dish late a) — the orange ⏱ + the minutes since its Start
-  if (end.kind === 'late') {
-    const label = fill(t('pass.r3.dish_late'), { n: String(end.minutes) });
+  // ⚠️ 03b v1.0.55 KR4-10: a ready dish not sent — the plate + the minutes it stands, orange from five
+  if (end.kind === 'stands') {
+    const label = fill(t('pass.r4.stands'), { n: String(end.minutes) });
     return (
-      <span className="pl__mk c-warn" data-mark="dish_late" data-late-mark="dish" title={label} aria-label={label} role="img">
-        <PassIcon name="late" />
-        <span className="num">{end.minutes}</span>
+      <span className={end.orange ? 'pl__mk c-warn' : 'pl__mk c-mute'} data-mark="stands" title={label} aria-label={label} role="img">
+        <PassIcon name="plate" />
+        <span>{fill(t('pass.r3.min'), { n: String(end.minutes) })}</span>
       </span>
     );
   }
-  if (end.kind === 'priority') {
-    const label = end.minutes === null ? t('kds.priority_short') : fill(t('pass.r3.priority'), { n: String(end.minutes) });
+  // ⚠️ 03b v1.0.55 KR4-2: the word alone — the clock sign with a number is minutes late and nothing else
+  if (end.kind === 'priority')
     return (
-      <span className="pl__mk c-warn" data-mark="priority" title={label} aria-label={label} role="img">
-        <PassIcon name="late" />
-        {end.minutes !== null && <span className="num">{end.minutes}</span>}
+      <span className="pl__mk c-warn" data-mark="priority">
+        {t('kds.priority_short')}
       </span>
     );
-  }
   return null;
+}
+
+/** ⚠️ 03b v1.0.55 KR4-2 … KR4-4: what a late dish says under its name: "8 min late", "Press Start", "Not served yet" */
+export function LateSay({ say }: { say: DishLateNow }) {
+  const word = say.why === 'press_start' ? t('pass.r4.press_start') : say.why === 'not_served' ? t('pass.r4.not_served') : null;
+  return (
+    <span className="pl__say" data-say={say.why}>
+      {word !== null && <b>{word}</b>}
+      {word !== null && say.minutes !== null && ' · '}
+      {say.minutes !== null && (
+        <b className="pl__late" data-late-mark="dish" data-minutes={say.minutes}>
+          <PassIcon name="late" />
+          {fill(t('pass.r4.late'), { n: String(say.minutes) })}
+        </b>
+      )}
+    </span>
+  );
 }
 
 export interface LineRowProps {
@@ -73,15 +90,20 @@ export interface LineRowProps {
   utcOffsetMs?: number;
   /** ⚠️ 03b v1.0.46 KR3-20: the row just became late — its one flash (motion.ts) */
   flash?: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-11: hub now, for "guest waits 12 min" */
+  nowMs?: number;
+  /** ⚠️ KR4-9: the texts of the branch's allergy chips */
+  allergyChips?: readonly string[];
 }
 
-export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false }: LineRowProps) {
+export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
-  const extra: ReactNode[] = [...(line.wanted_g === undefined ? [] : [fill(t('kds.about'), { w: `${line.wanted_g / 1000} ${t('quantity.kg')}` })]), ...line.options.map(piece), ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
+  const allergy = isAllergyNote(line.kitchen_note, allergyChips);
+  const extra: ReactNode[] = [...(line.wanted_g === undefined ? [] : [fill(t('kds.about'), { w: `${line.wanted_g / 1000} ${t('quantity.kg')}` })]), ...line.options.map(piece), ...(line.kitchen_note === null || allergy ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
   const acts = view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo';
   const stateWord = view.icon === 'refunded' ? t('pass.r3.refunded') : t(`pass.stage.${stageOf(line)}`);
-  // ⚠️ 03b v1.0.46 KR3-18: a soft orange row while the dish is cooking long or due now (dishLate)
-  const hot = view.late?.kind === 'cooking_long' || view.late?.kind === 'due_now';
+  // ⚠️ 03b v1.0.46 KR3-18: a soft orange row while the dish is late, its Start is missing, or it is due now (dishLate)
+  const hot = view.late?.kind === 'dish' || view.late?.kind === 'due_now';
   const cls = ['pl', 'pl--r3', view.muted ? 'pl--muted' : null, line.handed_over ? 'ho' : null, view.struck ? 'pl--struck' : null, hot ? 'pl--late' : null, flash ? 'pl--flash' : null]
     .filter((c) => c !== null)
     .join(' ');
@@ -104,14 +126,27 @@ export function LineRow({ line, view, action, of, utcOffsetMs = 0, flash = false
             {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
           </span>
         )}
+        {view.say !== null && <LateSay say={view.say} />}
       </span>
       <span className="pl__end">
         {(view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo') && view.end.warn !== undefined && <RowMark end={{ kind: 'not_printed', title: view.end.warn }} />}
         {view.end.kind === 'start' && view.end.next !== undefined && <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
-        {(view.end.kind === 'start' || view.end.kind === 'done') && view.end.prio !== undefined && <RowMark end={{ kind: 'priority', minutes: view.end.prio.minutes }} />}
-        {view.end.kind === 'done' && view.end.late !== undefined && <RowMark end={{ kind: 'late', minutes: view.end.late.minutes }} />}
+        {(view.end.kind === 'start' || view.end.kind === 'done') && view.end.prio !== undefined && <RowMark end={{ kind: 'priority' }} />}
         {acts ? action : <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}
       </span>
+      {allergy && line.kitchen_note !== null && (
+        <span className="pl__o pl__al">
+          <AllergyNote note={line.kitchen_note} />
+        </span>
+      )}
+      {/* ⚠️ 03b v1.0.55 KR4-11: this dish replaces one sent back — its new ready time and how long the guest waits */}
+      {line.made_again != null && (
+        <span className="pl__o pl__again" data-made-again="">
+          <b>{t('pass.r4.made_again')}</b>
+          {line.stage !== 'done' && !line.handed_over && line.made_again.ready_ms !== null && <> · {fill(t('pass.r4.made_again_ready'), { time: timeText(line.made_again.ready_ms, utcOffsetMs) })}</>}
+          {nowMs !== undefined && !line.handed_over && <> · {fill(t('pass.r4.guest_waits'), { n: String(Math.max(0, Math.floor((nowMs - line.made_again.since_ms) / 60_000))) })}</>}
+        </span>
+      )}
       {extra.length > 0 && (
         <span className="pl__o">
           {extra.map((x, i) => (
