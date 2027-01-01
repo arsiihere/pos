@@ -365,4 +365,14 @@ describe('[03b §3.4] Pass store', () => {
     store.apply(catchUp({ point_id: 7 } as unknown as PointViewBody));
     expect(store.snapshot().view).toBeNull();
   });
+
+  it('[03b v1.0.55 KR4-4 · QA KR-1] a live line keeps the hub\'s fired_at; a later FireDispatched fills a null one', () => {
+    const store = createPassStore({ now: () => 7_000 });
+    store.apply(catchUp(view()));
+    store.apply(pointLines([{ ...detail('A'), fired_at: 4_000 } as LineDetail, { ...detail('B'), fired_at: null } as LineDetail]));
+    const at = () => store.snapshot().view!.orders[0]!.lines.map((l) => l.fired_at);
+    expect(at()).toEqual([4_000, null]);
+    store.apply(ev('FireDispatched', { order_item_ids: ['A', 'B'] }));
+    expect(at()).toEqual([4_000, 7_000]);
+  });
 });

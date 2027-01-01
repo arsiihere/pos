@@ -214,6 +214,9 @@ export const WsPointLines = z.object({
       // the same two fields on the `point_view` catch-up's lines. Additive; absent from an older hub.
       done_at: z.number().int().nullable().optional(),
       made_again: MadeAgainSchema.nullable().optional(),
+      // ⚠️ 03b v1.0.55 KR4-4, KR4-13 (QA KR-1): when the kitchen got the dish (null = not yet). Without it an open Pass never
+      // knew it for an order that came live. Additive; absent from an older hub = unknown.
+      fired_at: z.number().int().nullable().optional(),
     }),
   ),
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): additive; may come with an empty `lines`; absent from an older hub

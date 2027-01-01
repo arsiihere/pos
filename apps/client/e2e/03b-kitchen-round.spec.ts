@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { bootDineHub, floorOf, PEOPLE, type DineHub } from './02-dine-fixture';
+import { bootDineHub, floorOf, itemId, PEOPLE, tableId, type DineHub } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 import { Api, dineOrder } from './03b-qa23-support';
 
 // The kitchen round (03b v1.0.55), in the built client on a fresh dine hub; the kiosk project, each step at its own sizes.
+// KR4-4, KR4-13 (QA KR-1): an order that comes while the Pass is open: "Press Start" and one row per dish, with no reload.
 // KR4-7: the Pass turned upright and back keeps every card in column 1; Tidy shows and one tap spreads them.
 // KR4-8: a filter tapped while the Pass is scrolled down shows its first cards.
 // KR4-12: the waiter's message after a hand-over is whole, in at most two lines, English and Urdu.
@@ -22,6 +23,34 @@ const LAND = [
   { width: 1920, height: 1080 },
 ];
 const TALL = { width: 800, height: 1280 };
+
+test('[03b v1.0.55 KR4-4, KR4-13 · QA KR-1] an open Pass, no reload: Press Start after 2 minutes; a dish half cooking, half waiting is one row', async ({ browser, request }) => {
+  g = await bootDineHub();
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: LAND[0]! });
+  try {
+    const page = s.page;
+    await ui.signInLanded(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+    await expect(page.locator('.empty--pass')).toBeVisible({ timeout: 20_000 });
+    const o = await dineOrder(request, bilal, 'T1', ['Chicken Karahi — Half']);
+    const many = 'KR1-MANY';
+    await bilal.command(request, 'SubmitOrder', { order_id: many, order_type: 'dine_in', open_table: { table_id: tableId('T2'), party_size: 2 }, lines: [{ order_item_id: `${many}-0`, item_id: itemId('Malai Boti'), quantity: 8 }] });
+    const rows = page.locator(`article.pc[data-order="${many}"] .pl`);
+    // the grill has 6 places: 6 come, 2 wait
+    await expect.poll(() => Object.values(g.state().lines).filter((l) => l.order_id === many && l.fired_at !== null).length, { timeout: 15_000 }).toBe(6);
+    const start = rows.locator('.btn--start').first();
+    await start.click();
+    await expect(rows, 'KR4-13: one row').toHaveCount(1, { timeout: 15_000 });
+    await expect(rows.first()).toContainText('6 cooking, 2 waiting');
+    await expect(page.locator(`[data-id="${o.ids[0]!}"]`)).not.toContainText('Press Start');
+    // both clocks go on by 3 minutes: a reload would bring the fire time by the catch-up and hide the fault
+    await page.evaluate((ms) => { const real = performance.now.bind(performance); performance.now = () => real() + ms; }, 3 * 60_000);
+    g.minutes(3);
+    await expect(page.locator(`[data-id="${o.ids[0]!}"]`), 'KR4-4').toContainText('Press Start', { timeout: 15_000 });
+  } finally {
+    await s.context.close();
+  }
+});
 
 for (const vp of LAND)
   test(`[03b v1.0.55 KR4-7] ${vp.width}: upright and back, no card moves by itself, Tidy shows and one tap spreads them`, async ({ browser, request }) => {

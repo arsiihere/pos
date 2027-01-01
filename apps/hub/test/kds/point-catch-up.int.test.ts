@@ -251,6 +251,9 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
     expect(framed.find((l) => l.order_item_id === 'R1')!.serve_mode).toBe('immediate');
     expect(framed.find((l) => l.order_item_id === 'C1')!.serve_mode).toBe('sync');
     for (const f of pointLines(pass)) WsPointLines.parse(f);
+    // ⚠️ 03b v1.0.55 KR4-4 (QA KR-1): a live line says when it was fired (null = not yet), as the catch-up does
+    for (const l of framed) expect(l, l.order_item_id).toHaveProperty('fired_at');
+    expect(framed.find((l) => l.order_item_id === 'C1')!.fired_at).toBeNull();
 
     // ⚠️ 03b v1.0.55 KR4-11: the dish sent back is made again, since the return, with its own ready time; the Pass's live
     // line, its catch-up and the waiter's line say one thing
@@ -410,7 +413,7 @@ describe('[03b §6.16] point_lines frame (b21)', () => {
     expect(WsPointLines.parse(frames[0])).toEqual({
       type: 'point_lines',
       point_id: 'P1',
-      lines: [...buildLineDetails(hub.deps.db, engine(), ['B1', 'B2']).values()].map((d) => ({ ...d, ...serve(d.order_item_id), done_at: null, made_again: null })), // ⚠️ 03b v1.0.55 KR4-10, KR4-11
+      lines: [...buildLineDetails(hub.deps.db, engine(), ['B1', 'B2']).values()].map((d) => ({ ...d, ...serve(d.order_item_id), done_at: null, made_again: null, fired_at: null })), // ⚠️ 03b v1.0.55 KR4-10, KR4-11, KR4-4
       orders: [{ order_id: b, ...NO_PICKUP }],
     });
   });

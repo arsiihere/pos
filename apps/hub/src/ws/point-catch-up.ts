@@ -50,11 +50,11 @@ const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 
  */
 // ⚠️ 03b v1.0.55 KR4-10, KR4-11: + `done_at` (the engine line's, null until done) and `made_again` (a dish the guest sent
 // back: since when, and the new dish's own ready time), both memory
-export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null; done_at: number | null; made_again: MadeAgain | null };
+export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null; done_at: number | null; made_again: MadeAgain | null; fired_at: number | null };
 // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): started_at = the engine line's (null while waiting), so a grouped Done on the Pass
 // sends the part that started last first
 // ⚠️ 03b v1.0.33 KQ18-4: + `fired_at` (null = not fired yet: the Pass offers "Due 1:38 · Start now?", never the print guard)
-export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null; fired_at: number | null };
+export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null };
 export interface PointViewBody {
   point_id: string;
   stations: PointStation[];
@@ -72,7 +72,7 @@ export interface PointViewBody {
 
 const serveOf = (state: EngineState, id: string, now: number, memo?: Map<string, number>): ServeFields => {
   const l = state.lines[id]!;
-  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null, done_at: l.done_at, made_again: madeAgain(state, id) };
+  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null, done_at: l.done_at, made_again: madeAgain(state, id), fired_at: l.fired_at };
 };
 
 /** The live lines of `point_id` whose order is in the engine (memory). */
@@ -304,7 +304,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     const lines = order.line_ids.flatMap((id): PointLine[] => {
       const d = details.get(id);
       if (!lineSet.has(id) || d === undefined) return [];
-      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at, fired_at: state.lines[id]!.fired_at }];
+      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at }];
     });
     if (lines.length === 0) continue;
     // the catch-up's COD mark is the 'c' rows below (orderMetaOf never sets `cod`; only the live path adds it)
