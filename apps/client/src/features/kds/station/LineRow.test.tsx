@@ -103,12 +103,23 @@ describe('[03b §3.3] line row', () => {
     expect(card.querySelector('.kl__note')?.textContent).toBe('“کم مرچ”');
   });
 
+  it('[03b v1.0.55 KR4-3] a late dish of a "Ready at once" station says "Not served yet"', () => {
+    const card = show({ row: row('B', { started_at: 0 }), nowMs: 240_000, rule: { cooked: false } });
+    expect(card.querySelector('.kl__band')?.textContent).toBe('Not served yet');
+    expect(card.textContent).not.toMatch(/cooking/i);
+    m.unmount();
+    expect(show({ row: row('C', { started_at: 0 }), nowMs: 240_000 }).querySelector('.kl__band')).toBeNull();
+  });
+
   it('[03b §3.3] the ring: waiting, cooking, late (word, not colour alone), done; a placeholder for a row without details', () => {
     let card = show({ row: row('A', { stage: 'added', fired_at: 0, started_at: null }), nowMs: 70_000 });
     expect(card.querySelector('.ring')?.getAttribute('aria-label')).toBe('waiting 1:10');
     expect(card.querySelector('.ring')?.className).toContain('c-mute');
     m.unmount();
-    card = show({ row: row('B', { started_at: 0 }), nowMs: 200_000 });
+    card = show({ row: row('B', { started_at: 0 }), nowMs: 239_999 });
+    expect(card.classList.contains('s-late')).toBe(false); // ⚠️ 03b v1.0.55 KR4-3: 2 min past its 2 min, not before
+    m.unmount();
+    card = show({ row: row('B', { started_at: 0 }), nowMs: 240_000 });
     expect(card.classList.contains('s-late')).toBe(true);
     expect(card.querySelector('.ring')?.getAttribute('aria-label')).toBe('late +2 min');
     expect(card.querySelector('.ring__in')?.textContent).toBe('+2min late');

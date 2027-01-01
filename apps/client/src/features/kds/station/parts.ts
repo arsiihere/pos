@@ -41,10 +41,6 @@ export function largest(ps: ReadonlyArray<RowPriority | null>): RowPriority | nu
   return out;
 }
 
-/** ⚠️ 03b v1.0.14 §3.3 (m-7): "Priority · n min late", or "Priority" alone when n is 0 or not known yet (m-6) */
-export const priorityText = (p: RowPriority): string =>
-  p.minutes_late === null || p.minutes_late === 0 ? t('kds.priority_short') : fill(t('kds.priority'), { n: String(p.minutes_late) });
-
 /**
  * ⚠️ 03b v1.0.13 §3.3 (STAB-6; post-review m-8): the round tag of each load = its place among ALL the station's
  * unfinished loads in fire order (the fired Now rows not done, in append order, then the plan's loads by fire_ms):
@@ -93,7 +89,7 @@ export interface NextRow {
   line: StationPlanBody['lines'][number];
   detail: LineDetail | undefined;
   ids: string[];
-  /** ⚠️ 03b v1.0.14 §3.3 (STAB-7): the row's chip (any part, the largest n; a flagged part reads "Priority") */
+  /** ⚠️ 03b v1.0.14 §3.3 (STAB-7): the row's chip (any part, the word alone: v1.0.55 KR4-2) */
   priority: RowPriority | null;
 }
 

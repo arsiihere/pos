@@ -6,7 +6,7 @@ import { fill } from '../../../i18n/en';
 import { identifierText } from './Identifier';
 import { clockText } from './LineTimer';
 import { MarkTag } from './MarkTag';
-import { groupNext, priorityText } from './parts';
+import { groupNext } from './parts';
 import { lineQty } from './qty';
 
 // 03b §3.3, #70 (K2; frame 03b-S01 Next column): Next = the `station_plan` lines with `frozen: true`, each with
@@ -51,7 +51,7 @@ export function NextColumn({
           return (
             <div key={l.order_item_id} className={l.mark === null ? 'knr' : 'knr mk'} data-id={l.order_item_id}>
               {l.mark !== null && <MarkTag mark={l.mark} {...(l.mark === 'moved' ? { extra: inText } : {})} />}
-              {priority !== null && <span className="kmk c-warn kmk--prio">{priorityText(priority)}</span>}
+              {priority !== null && <span className="kmk c-warn kmk--prio">{t('kds.priority_short')}</span>}
               <span className="knr__n">{identifierText(d.identifier)}{d.qr === true && <small data-qr=""> QR</small>}</span>
               <span className="knr__it">
                 <span className="q">{lineQty(d) /* ⚠️ 05 v1.0.94 D7G-1 */}</span>

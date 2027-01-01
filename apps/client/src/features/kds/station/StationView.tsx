@@ -5,6 +5,7 @@ import { KDS_GRID, kdsGridId, useFixedGrid, useStableSlots } from '../fixed-grid
 import { onSlotsChanged } from '../slots';
 import type { KdsRow, KdsView } from '../store';
 import { LineRow } from './LineRow';
+import type { LateRule } from './LineTimer';
 import { isReturn, ON_TOP } from './MarkTag';
 import { nextOf, NextColumn } from './NextColumn';
 import { groupNow, partsOf, roundsOf } from './parts';
@@ -54,9 +55,11 @@ export interface StationViewProps {
   highlight?: ReadonlySet<string>;
   /** K4: a batch station (frames KdsBatch*): four compact columns at 1920 (`kgrid--batch`, IR-14) */
   batch?: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-3: how this branch and station count "late" */
+  rule?: LateRule;
 }
 
-export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch }: StationViewProps) {
+export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch, rule }: StationViewProps) {
   const narrow = useCompact();
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
@@ -127,6 +130,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
                 hasPrinter={station?.has_printer ?? false}
                 highlight={partsOf(row).some((p) => highlight?.has(p.order_item_id) === true)}
                 {...(row.load_id != null && row.stage !== 'done' && rounds.has(row.load_id) ? { round: rounds.get(row.load_id)! } : {})}
+                {...(rule === undefined ? {} : { rule })}
                 {...(actionsFor === undefined ? {} : { actions: actionsFor(row) })}
                 {...(messageFor === undefined ? {} : { message: messageFor(row) })}
               />

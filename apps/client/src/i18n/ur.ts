@@ -398,7 +398,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.round.this': 'یہ باری',
   'kds.round.next': 'اگلی باری',
   'kds.round.n': 'باری {n}',
-  'kds.priority': 'ترجیح · {n} منٹ دیر',
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ پھر دبائیں',

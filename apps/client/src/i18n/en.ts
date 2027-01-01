@@ -4237,7 +4237,6 @@ export const en = {
   'kds.round.this': 'this round',
   'kds.round.next': 'next round',
   'kds.round.n': 'round {n}',
-  'kds.priority': 'Priority · {n} min late',
   'kds.priority_short': 'Priority',
   // Pass (03b-S02, S03, D01)
   'pass.title': '{point}',

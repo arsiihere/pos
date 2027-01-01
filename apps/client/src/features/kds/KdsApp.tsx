@@ -25,6 +25,7 @@ import { createKdsSound, kdsAudio } from './sound/sound';
 import { LockLines, soundBlocked, TapForSound } from './sound/TapForSound';
 import { startStationSession, type KdsPage, type StationAuth, type StationSession } from './session';
 import { Placeholder } from './station/Placeholder';
+import type { LateRule } from './station/LineTimer';
 import { StationView } from './station/StationView';
 import { Archived } from './states/Archived';
 import { DayNotStarted } from './states/DayNotStarted';
@@ -559,6 +560,9 @@ function Live({
   /** 03b §3.3: null until the config is read (Start, then Done) */
   const mode: CompletionMode = cfg.station?.completion_mode ?? null;
 
+  // ⚠️ 03b v1.0.55 KR4-3: the branch's orange percent, and whether this station cooks at all
+  const rule: LateRule = { cooked: cfg.station?.is_counter !== true, ...(cfg.dish_late_pct === undefined ? {} : { orange_pct: cfg.dish_late_pct }) };
+
   // the clock ref follows cfg.hub_time (a dependency on purpose)
   const ctx = useMemo<KdsCtx>(
     () => ({ meta: page.meta, clock: clock.current, deviceToken: token, session, store, up, fetch, api }),
@@ -592,6 +596,7 @@ function Live({
             utcOffsetMs={clock.current.utcOffsetMs}
             up={up}
             batch={cfg.station?.station_type === 'batch'}
+            rule={rule}
             banner={
               <>
                 {/* ⚠️ 03b v1.0.29 KQ14-1, v1.0.40 KQ23-5: lines a return closed — "don't cook" / "set aside" until OK */}
