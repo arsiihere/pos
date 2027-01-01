@@ -24,7 +24,7 @@
 import { suppliersReport } from '../../suppliers/report.js';
 import { deliveryReport } from '../queries/delivery-report.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, waiterLate, type ReportWarning } from '@pos/domain';
+import { buildReport, lateFromDishes, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -32,7 +32,7 @@ import type { DayCloseAppender, DayCloseGuard } from '../../commands/close-busin
 import type { CommandCtx } from '../../commands/registry.js';
 import type { Clock } from '../../lib/clock.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
-import { roundInFlight, roundPromise } from '../../orders/round-promise.js';
+import { roundLate } from '../../orders/round-late.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
 import { hubBilling } from '../defaults.js';
@@ -271,7 +271,7 @@ export interface KitchenOpen {
   cooking: KitchenOrder[];
   /** done, not served (dine-in) / not handed over (takeaway, parking) */
   waiting: KitchenOrder[];
-  /** rounds past their promise with food in flight (the tile's own late rule, 02a DN-35) */
+  /** rounds late by the tile's own rule (⚠️ 03b v1.0.55 KR4-2: a dish past its own time, or a passed promise with a dish not fired) */
   late: KitchenOrder[];
 }
 
@@ -329,9 +329,9 @@ export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>,
     if (cooking.length > 0) push(out.cooking, { ...head, lines: cooking });
     const waiting = grouped('waiting');
     if (waiting.length > 0) push(out.waiting, { ...head, lines: waiting });
-    const promise = roundPromise(state, { order_id: r.order_id, held: r.held === 1 && !billed, ready_at_ms: r.ready_at_ms }, now);
-    const late_min = waiterLate({ in_flight: promise !== null && roundInFlight(state, r.order_id, now), promise_ms: promise, now_ms: now });
-    if (late_min !== null) push(out.late, { ...head, lines: [...cooking, ...unfired], late_min });
+    // ⚠️ 03b v1.0.55 KR4-2: the Pass's number (its latest dish by its own time)
+    const late_min = lateFromDishes({ ...roundLate(state, { order_id: r.order_id, held: r.held === 1 && !billed, ready_at_ms: r.ready_at_ms }, now), now_ms: now })?.minutes;
+    if (late_min !== undefined) push(out.late, { ...head, lines: [...cooking, ...unfired], late_min });
   }
   return out;
 }

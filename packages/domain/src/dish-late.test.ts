@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dishDue, dishLate, orderLate, type LateDish } from './dish-late.js';
+import { dishDue, dishLate, dishLateAt, lateFromDishes, orderLate, type LateDish } from './dish-late.js';
 
 const MIN = 60_000;
 const dish = (o: Partial<LateDish> & { min?: number } = {}): LateDish => ({ stage: 'cooking', fired_at: 0, started_at: 0, prep_ms: 0, cook_ms: (o.min ?? 20) * MIN, cooked: true, ...o });
@@ -64,5 +64,41 @@ describe('KR4-1, KR4-2: the order', () => {
   });
   it('nothing open: not late', () => {
     expect(orderLate({ dishes: [dish({ stage: 'done' })], promise_ms: 1, now_ms: 99 * MIN })).toBeNull();
+  });
+});
+
+describe('KR4-2: the waiter counts from the dishes the hub sends, and says the very number of the Pass', () => {
+  const NAMES = ['Karahi', 'Seekh', 'Lassi', 'Naan'];
+  // what the hub sends of an order (apps/hub orders/round-late.ts does the same over the engine's lines)
+  const sent = (dishes: readonly LateDish[], promise_ms: number | null, pct: number) => ({
+    late_dishes: dishes.flatMap((d, i) => {
+      const due_ms = dishDue(d);
+      return due_ms === null ? [] : [{ due_ms, orange_ms: dishLateAt(d, pct)!.orange, name: NAMES[i]!, order_item_id: `L${i}` }];
+    }),
+    late_queue_ms: dishes.some((d) => d.stage === 'added' && d.fired_at === null) ? promise_ms : null,
+  });
+  const queued = dish({ stage: 'added', started_at: null, fired_at: null });
+  const ORDERS: Array<[string, LateDish[], number | null, number]> = [
+    ['one karahi', [dish()], 10 * MIN, 125],
+    ['a karahi, a ready seekh, a drink', [dish(), dish({ min: 10, stage: 'done' }), dish({ min: 1, cooked: false, started_at: 7 * MIN })], null, 125],
+    ['two late together: the first one is named', [dish(), dish()], 5 * MIN, 125],
+    ['started at odd seconds', [dish({ min: 11, started_at: 12_345 }), dish({ min: 7, started_at: 4 * MIN + 777 })], null, 150],
+    ['fired, Start not pressed', [dish({ min: 10, stage: 'added', started_at: null, prep_ms: 2 * MIN })], 1 * MIN, 125],
+    ['one waits to be fired, one cooks', [queued, dish()], 10 * MIN, 125],
+    ['all wait to be fired', [queued, queued], 10 * MIN, 125],
+    ['waits, with no promise', [queued], null, 125],
+    ['all served', [dish({ stage: 'served' }), dish({ stage: 'done' })], 1, 125],
+  ];
+  it.each(ORDERS)('%s', (_name, dishes, promise_ms, pct) => {
+    const body = sent(dishes, promise_ms, pct);
+    for (let now_ms = 0; now_ms <= 60 * MIN; now_ms += 7_919) {
+      const pass = orderLate({ dishes, promise_ms, now_ms, orange_pct: pct });
+      expect(lateFromDishes({ ...body, now_ms }), String(now_ms)).toEqual(pass === null ? null : { minutes: pass.minutes, name: pass.index === null ? null : NAMES[pass.index] });
+    }
+  });
+  it('at the very instant it turns orange', () => {
+    const body = sent([dish()], null, 125);
+    expect(lateFromDishes({ ...body, now_ms: 25 * MIN - 1 })).toBeNull();
+    expect(lateFromDishes({ ...body, now_ms: 25 * MIN })).toEqual({ minutes: 5, name: 'Karahi' });
   });
 });
