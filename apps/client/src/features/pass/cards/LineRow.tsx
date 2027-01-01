@@ -128,13 +128,17 @@ export function LineRow({ line, view, action, of, split, utcOffsetMs = 0, flash 
             {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
           </span>
         )}
-        {split !== undefined && (
-          <span className="pl__split" data-split="">
-            {fill(t('pass.r4.split'), { cooking: String(split.cooking), waiting: String(split.waiting) })}
-          </span>
-        )}
-        {view.say !== null && <LateSay say={view.say} />}
       </span>
+      {(split !== undefined || view.say !== null) && (
+        <span className="pl__under">
+          {split !== undefined && (
+            <span className="pl__split" data-split="">
+              {fill(t('pass.r4.split'), { cooking: String(split.cooking), waiting: String(split.waiting) })}
+            </span>
+          )}
+          {view.say !== null && <LateSay say={view.say} />}
+        </span>
+      )}
       <span className="pl__end">
         {(view.end.kind === 'start' || view.end.kind === 'done' || view.end.kind === 'undo') && view.end.warn !== undefined && <RowMark end={{ kind: 'not_printed', title: view.end.warn }} />}
         {view.end.kind === 'start' && view.end.next !== undefined && <RowMark end={view.end} utcOffsetMs={utcOffsetMs} />}

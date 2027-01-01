@@ -180,22 +180,22 @@ describe('[03b v1.0.55 KR4] a Pass row says why it is late, an allergy, and "Mad
   const show = (l: PointLine, over: Partial<RowView> = {}, nowMs = 60 * 60_000) => {
     m = mount();
     m.render(<LineRow line={l} view={{ ...V, ...over }} nowMs={nowMs} />);
-    return m.container.querySelector('.pl')!;
+    return m!.container.querySelector('.pl')!;
   };
   it('KR4-2 … KR4-4: "8 min late"; "Press Start"; "Not served yet · 3 min late"', () => {
     expect(show(line('A'), { say: { why: 'cooking', minutes: 8, alert: false } }).querySelector('.pl__say')?.textContent).toBe('8 min late');
-    m.unmount();
+    m!.unmount();
     const press = show(line('A'), { say: { why: 'press_start', minutes: null, alert: false } });
     expect(press.querySelector('.pl__say')?.textContent).toBe('Press Start');
     expect(press.querySelector('.pi--late')).toBeNull();
-    m.unmount();
+    m!.unmount();
     expect(show(line('A'), { say: { why: 'not_served', minutes: 3, alert: true } }).querySelector('.pl__say')?.textContent).toBe('Not served yet · 3 min late');
   });
   it('KR4-9: an allergy note is the allergy note, not a small quote; another note stays small', () => {
     const el = show(line('A', { kitchen_note: 'Nut allergy' }));
     expect(el.querySelector('.allergy bdi')?.textContent).toBe('Nut allergy');
     expect(el.textContent?.match(/Nut allergy/g)).toHaveLength(1);
-    m.unmount();
+    m!.unmount();
     expect(show(line('A', { kitchen_note: 'Less oil' })).querySelector('.allergy')).toBeNull();
   });
   it('KR4-11: made again, its new ready time and how long the guest waits', () => {

@@ -18,3 +18,7 @@
 /* the late card's edge stays whole beside its orange rows */
 .pu .pc.pc--r3.pc--lateb .pl.pl--r3.pl--late { margin-inline: 3px; padding-inline: 9px 3px; }
 .pu .pc .pl.pl--r3 .pl__split { display: block; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--r3-muted); }
+/* the words under the name: a line of their own, the button beside both lines */
+.pu .pc .pl.pl--r3 > .pl__under { grid-column: 2; grid-row: 2; min-width: 0; padding-bottom: 4px; }
+.pu .pc .pl.pl--r3:has(> .pl__under) > .pl__end { grid-row: 1 / span 2; }
+.pu .pc .pl.pl--r3:has(> .pl__under) > .pl__t { padding-bottom: 0; }
