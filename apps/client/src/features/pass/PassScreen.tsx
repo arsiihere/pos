@@ -196,8 +196,11 @@ export function PassScreen() {
   // 02b-tk C3-4: the filter chip and, while Takeaway is on, the takeaway promises
   // ⚠️ 03b v1.0.43 KQ25-1: kept on this device with the slot map (its scope)
   const [filter, setFilterState] = useState<PassFilter>(readPassFilter);
+  const listRef = useRef<HTMLDivElement>(null);
   const setFilter = (f: PassFilter) => {
     writePassFilter(f);
+    // ⚠️ 03b v1.0.55 KR4-8: its first cards are in sight (the old scroll place could be below the last of them)
+    if (listRef.current !== null) listRef.current.scrollTop = 0;
     setFilterState(f);
   };
   const apiRef = useRef(shell.api);
@@ -572,7 +575,7 @@ export function PassScreen() {
           ))}
         </div>
       )}
-      <div className="pscroll">
+      <div className="pscroll" ref={listRef}>
         {shown.length === 0 ? (
           <div className="empty empty--pass">
             <Ring size={96} pct={100} tone="ok">
