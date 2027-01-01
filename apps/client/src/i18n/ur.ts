@@ -3463,6 +3463,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
   'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  // 03b v1.0.55 KR4
+  'allergy.word': 'الرجی',
+  'pass.r4.late': '{n} منٹ لیٹ',
+  'pass.r4.item_late': '{item} {n} منٹ لیٹ',
+  'pass.r4.press_start': 'شروع دبائیں',
+  'pass.r4.not_served': 'ابھی نہیں دیا',
+  'pass.r4.stands': '{n} منٹ سے تیار',
+  'pass.r4.made_again': 'دوبارہ بن رہا ہے',
+  'pass.r4.made_again_ready': '{time} پر تیار',
+  'pass.r4.guest_waits': 'مہمان {n} منٹ سے انتظار میں',
   'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3

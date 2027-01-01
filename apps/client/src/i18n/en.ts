@@ -6400,6 +6400,16 @@ export const en = {
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
   'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  // 03b v1.0.55 KR4
+  'allergy.word': 'ALLERGY',
+  'pass.r4.late': '{n} min late',
+  'pass.r4.item_late': '{item} {n} min late',
+  'pass.r4.press_start': 'Press Start',
+  'pass.r4.not_served': 'Not served yet',
+  'pass.r4.stands': 'Ready for {n} min',
+  'pass.r4.made_again': 'Made again',
+  'pass.r4.made_again_ready': 'ready {time}',
+  'pass.r4.guest_waits': 'guest waits {n} min',
   'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
