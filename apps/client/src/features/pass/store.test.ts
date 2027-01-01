@@ -105,6 +105,8 @@ describe('[03b §3.4] Pass store', () => {
     store.apply(ev('ItemStarted', { order_item_id: 'A', station_id: 'ST-TANDOOR', started_at: 4_000 }));
     expect(stageOf(store, 'A')).toBe('cooking');
     store.apply(ev('ItemDone', { order_item_id: 'A', station_id: 'ST-TANDOOR', done_at: 4_500 }));
+    // ⚠️ v1.0.55 KR4-10: since when it stands, live
+    expect(store.snapshot().view!.orders.flatMap((o) => o.lines).find((l) => l.order_item_id === 'A')!.done_at).toBe(4_500);
     expect(stageOf(store, 'A')).toBe('done');
     store.apply(ev('ItemDoneUndone', { order_item_id: 'A' }));
     expect(stageOf(store, 'A')).toBe('cooking');

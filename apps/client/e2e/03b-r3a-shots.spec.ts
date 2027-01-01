@@ -110,16 +110,16 @@ test('[03b v1.0.45 KR3-1–KR3-9] the rush on the Pass at 1333 × 728 and 1280 �
       const geo = await page.evaluate(() => {
         const b = (q: string) => document.querySelector(q)!.getBoundingClientRect();
         return {
-          // ⚠️ v1.0.55 KR4-2: but a late dish whose name takes two lines (its late words are the third)
-          rows: [...new Set([...document.querySelectorAll('article.pc .pl')].filter((e) => !(e.querySelector('.pl__say') !== null && (e.querySelector('.pl__t') as HTMLElement).offsetHeight > 34)).map((e) => Math.round(e.getBoundingClientRect().height)))],
+          // ⚠️ v1.0.55 KR4-2: but a late dish whose name or late words take two lines
+          rows: [...new Set([...document.querySelectorAll('article.pc .pl')].filter((e) => !(e.querySelector('.pl__say') !== null && ((e.querySelector('.pl__t') as HTMLElement).offsetHeight > 34 || (e.querySelector('.pl__under') as HTMLElement).offsetHeight > 24))).map((e) => Math.round(e.getBoundingClientRect().height)).map((h) => (document.querySelector('.pu')!.getAttribute('lang') === 'ur' && h > 48 && h <= 54 ? 54 : h)))].sort(),
           tall: Math.max(0, ...[...document.querySelectorAll('article.pc .pl')].map((e) => Math.round(e.getBoundingClientRect().height))),
           gap: Math.round(b('.pbanners').top - b('.pscroll').bottom),
           foot: Math.round(window.innerHeight - b('.pbanners').bottom),
           cardH: (document.querySelector('.pcards') as HTMLElement).dataset['cardH'],
         };
       });
-      expect(geo.rows, 'KR3-10: one 48 px track per dish row').toEqual([48]);
-      expect(geo.tall, 'KR4-2: a late dish with a two-line name').toBeLessThanOrEqual(68);
+      expect(geo.rows, 'KR3-10: one 48 px track per dish row').toEqual(lang === 'ur' ? [48, 54] : [48]); // ⚠️ v1.0.55 KR4-2: an Urdu late row
+      expect(geo.tall, 'KR4-2: a late dish with a two-line name or two lines of late words').toBeLessThanOrEqual(74);
       expect(geo.gap, 'KR3-11: no dock row between the cards and the band').toBeLessThanOrEqual(4);
       expect(geo.foot, 'KR3-11: the page foot').toBeLessThanOrEqual(6);
       console.log(`[r3a] ${vp.width}x${vp.height} ${lang} card ${geo.cardH}px; dishes seen / on card: ${seen.map((c) => `${c.id} ${c.seen}/${c.rows}`).join(', ')}`);

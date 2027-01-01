@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Slot, StableSlots } from '../kds/fixed-grid';
 import { HANDOVER_GUARD_MS } from '../kds/actions/tap-rule';
-import { heightStep, layoutHeight, overDrawn, passColumns, placeCards, PASS_LAYOUT, type CardSize } from './layout';
+import { CARD_RESERVE, heightStep, layoutHeight, overDrawn, passColumns, placeCards, PASS_LAYOUT, type CardSize } from './layout';
 
 // ⚠️ 03b v1.0.46 KR3-16 (layout (c), owner-approved; design `Final.webp`): the ONE place that lays out Pass cards.
 // - columns from the area's width (pass/layout.ts passColumns: ~300 px each, at most 4);
@@ -38,7 +38,13 @@ function lateRoom(card: HTMLElement): { late?: { head: boolean; rows: number } }
   const open = [...card.querySelectorAll<HTMLElement>('.pl:not(.pl--muted)')];
   if (open.length === 0) return {};
   // a name on one line has the room inside its 48 px row; one that wraps grows by the late word's line
-  const rows = open.filter((r) => r.querySelector('.pl__say') === null && (r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34).length;
+  // ("Not served yet · 30 min late" of a counter dish: two lines on a narrow card)
+  const ur = card.closest('[lang="ur"]') !== null ? CARD_RESERVE.ur : 0;
+  const rows = open.reduce((n, r) => {
+    if (r.querySelector('.pl__say') !== null) return n;
+    const lines = ((r.querySelector<HTMLElement>('.pl__t')?.offsetHeight ?? 0) > 34 ? 1 : 0) + (r.hasAttribute('data-counter') && card.offsetWidth < 340 ? 1 : 0);
+    return n + lines * CARD_RESERVE.say + ur;
+  }, 0);
   return { late: { head: card.querySelector('[data-late-mark="order"]') !== null, rows } };
 }
 

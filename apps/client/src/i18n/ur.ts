@@ -3473,6 +3473,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'allergy.word': 'الرجی',
   'pass.r4.late': '{n} منٹ لیٹ',
   'pass.r4.item_late': '{item} {n} منٹ لیٹ',
+  'pass.r4.item_late_apart': '{item} · {n} منٹ لیٹ',
   'pass.r4.press_start': 'شروع دبائیں',
   'pass.r4.not_served': 'ابھی نہیں دیا',
   'pass.r4.split': '{cooking} پک رہے ہیں، {waiting} انتظار میں',

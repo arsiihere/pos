@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { bootDineHub, itemId, PEOPLE, tableId, type DineHub } from './02-dine-fixture';
+import { bootDineHub, floorOf, itemId, PEOPLE, tableId, type DineHub } from './02-dine-fixture';
 import { Api } from './03b-qa23-support';
 import * as ui from './helpers/dine-ui';
 
@@ -44,6 +44,8 @@ test('[03b v1.0.55 KR4-1, KR4-2, KR4-9] a late karahi beside a ready seekh: the 
   // the naan waits for the karahi: the tandoor has nothing to cook yet (KR4-6)
   const k = await ui.screenOn(browser, g.baseURL, g.kds.tandoor, { path: '/kds/', viewport: vp });
   await expect(k.page.locator('body')).toContainText(/Nothing to cook/i, { timeout: 20_000 });
+  // also right after the page opens: the hub names the waiting dish and why it waits
+  if (!LOOK_ONLY) await expect(k.page.locator('.kwait').first()).toContainText(/Naan.*waiting for the .*Karahi.*start \d+:\d\d/, { timeout: 20_000 });
   await k.page.waitForTimeout(1_500);
   await k.page.screenshot({ path: shot('6-station-waits') });
   await k.context.close();
@@ -71,6 +73,17 @@ test('[03b v1.0.55 KR4-1, KR4-2, KR4-9] a late karahi beside a ready seekh: the 
     const onPass = Number(await row.getAttribute('data-minutes'));
     expect(kitchen, 'the kitchen screen and the Pass say one number').toBeGreaterThanOrEqual(onPass - 1);
     expect(kitchen).toBeLessThanOrEqual(onPass);
+    // the waiter: the table's sheet names the same dish with the same minutes as the card's head
+    const w = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: vp });
+    await ui.signInLanded(w.page, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+    await ui.openTable(w.page, 'T5', floorOf('T5'));
+    const said = ui.sheet(w.page).locator('[data-food-late]').first();
+    await expect(said).toBeVisible({ timeout: 20_000 });
+    const head = async () => ((await card.locator('.pc__lt--what').innerText()).replace(/\s+/g, ' ').trim());
+    await expect.poll(async () => (await said.innerText()).replace(/\s+/g, ' ').trim() === (await head()), { timeout: 20_000 }).toBe(true);
+    await expect(ui.sheet(w.page).locator('.allergy bdi').first()).toHaveText('Nut allergy, no cashew paste');
+    await w.page.screenshot({ path: shot('2-waiter') });
+    await w.context.close();
     await expect(card.locator('.pc__lt--what')).toContainText(/\d+ min late/);
     await expect(card.locator('.allergy bdi')).toHaveText('Nut allergy, no cashew paste');
     // nothing of the card's words is cut

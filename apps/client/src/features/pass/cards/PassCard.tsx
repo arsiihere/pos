@@ -402,6 +402,7 @@ export function PassCard({
                   key={r.line.order_item_id}
                   line={r.line}
                   view={view}
+                  counter={station?.ready_at_once === true}
                   utcOffsetMs={utcOffsetMs}
                   nowMs={now}
                   allergyChips={allergyChips}

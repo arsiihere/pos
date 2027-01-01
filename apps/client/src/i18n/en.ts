@@ -6418,6 +6418,7 @@ export const en = {
   'allergy.word': 'ALLERGY',
   'pass.r4.late': '{n} min late',
   'pass.r4.item_late': '{item} {n} min late',
+  'pass.r4.item_late_apart': '{item} · {n} min late',
   'pass.r4.press_start': 'Press Start',
   'pass.r4.not_served': 'Not served yet',
   'pass.r4.split': '{cooking} cooking, {waiting} waiting',

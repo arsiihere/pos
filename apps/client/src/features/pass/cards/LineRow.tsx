@@ -89,6 +89,8 @@ export interface LineRowProps {
   of?: { done: number; all: number };
   /** ⚠️ 03b v1.0.55 KR4-13: "2 cooking, 3 waiting" */
   split?: { cooking: number; waiting: number };
+  /** ⚠️ 03b v1.0.55 KR4-3: a dish of a "Ready at once" station (its late words are the long ones: PassGrid keeps their room) */
+  counter?: boolean;
   utcOffsetMs?: number;
   /** ⚠️ 03b v1.0.46 KR3-20: the row just became late — its one flash (motion.ts) */
   flash?: boolean;
@@ -98,7 +100,7 @@ export interface LineRowProps {
   allergyChips?: readonly string[];
 }
 
-export function LineRow({ line, view, action, of, split, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
+export function LineRow({ line, view, action, of, split, counter = false, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const allergy = isAllergyNote(line.kitchen_note, allergyChips);
   const extra: ReactNode[] = [...(line.wanted_g === undefined ? [] : [fill(t('kds.about'), { w: `${line.wanted_g / 1000} ${t('quantity.kg')}` })]), ...line.options.map(piece), ...(line.kitchen_note === null || allergy ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
@@ -110,7 +112,7 @@ export function LineRow({ line, view, action, of, split, utcOffsetMs = 0, flash 
     .filter((c) => c !== null)
     .join(' ');
   return (
-    <div className={cls} data-id={line.order_item_id} data-state={view.icon} data-end={view.end.kind} data-dish-late={view.late?.kind ?? 'none'}>
+    <div className={cls} data-id={line.order_item_id} data-state={view.icon} data-end={view.end.kind} data-dish-late={view.late?.kind ?? 'none'} {...(counter ? { 'data-counter': '' } : {})}>
       <span className={`pl__si c-${view.tone}`} title={stateWord}>
         <PassIcon name={view.icon} />
         <span className="sr">{stateWord}</span>

@@ -22,3 +22,6 @@
 .pu .pc .pl.pl--r3 > .pl__under { grid-column: 2; grid-row: 2; min-width: 0; padding-bottom: 4px; }
 .pu .pc .pl.pl--r3:has(> .pl__under) > .pl__end { grid-row: 1 / span 2; }
 .pu .pc .pl.pl--r3:has(> .pl__under) > .pl__t { padding-bottom: 0; }
+.pu[lang="ur"] .pc .pl.pl--r3 > .pl__under,
+.pu[lang="ur"] .pc .pl.pl--r3 > .pl__under * { line-height: 18px; }
+.pu[lang="ur"] .pc .pl.pl--r3 .pl__say { max-height: 36px; }
