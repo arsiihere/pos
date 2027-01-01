@@ -62,10 +62,10 @@ Rider app OFF ho, tab bhi yeh purani ghaltiyan theek rahengi. Baqi sab `main` ja
 - R-12: Delivery wapas aayi aur paise nahi mile: ab Cancel mein dishes nazar aati hain aur order cancel ho sakta hai. Pehle window khali thi.
 - R-39: Ek dish ke 2 hatao: ab dono ke paise dikhte hain (Rs 3,000). Pehle sirf ek ke dikhte thay (Rs 1,500).
 - R-48: Rider ke note ginte waqt buttons ab apni jagah se nahi hilte. Pehle pehla note dabane ke baad hil jate thay, aur agla tap ghalat note par lag sakta tha.
-- R-85: Agar card machine ki slip aur hamara total alag ho, to din ki report par ab yeh farq likha aata hai (slip, hamara total, kam ya zyada). Pehle din band karne ke baad kahin nahi dikhta tha. Koi raqam nahi badalti.
 - R-67: Rider purana udhaar wapas de aur hub ka jawab na aaye: dobara dabane par ab wohi ek entry jati hai. Pehle do baar likhi ja sakti thi.
 
 **Report aur log (koi raqam nahi badalti)**
+- R-85: Agar card machine ki slip aur hamara total alag ho, to din ki report par ab yeh farq likha aata hai (slip, hamara total, kam ya zyada). Pehle din band karne ke baad kahin nahi dikhta tha. Koi raqam nahi badalti.
 - R-86: Rider ke paise kam hon aur cashier note likhe: ab manager ko woh note nazar aata hai. Pehle sirf "Other" likha aata tha.
 - R-88: Manager request khole aur network ek lamha chala jaye: ab note khud aa jata hai. Pehle app dobara kholni parti thi.
 - R-34: "Today so far" ke paper par ab wohi lines hain jo screen par hain: riders, open deliveries, wallet payments.
