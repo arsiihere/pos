@@ -8,6 +8,8 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 import { identifierText } from '../voids/identifier.js';
 import { rootPlacedAtSql, tokenDate } from '../kds/token-date.js';
 import { lateDishAt } from '../orders/round-late.js';
+import { lineName } from '../kds/line-names.js';
+import type { HubDeps } from '../server.js';
 import { slowestOf } from './waits-for.js';
 
 // 03a §6.4: the three kinds 03a registers, at module load (index.ts imports this file statically, so the kinds exist
@@ -147,7 +149,7 @@ const cartLine = (order_item_id: string): string => order_item_id.replace(/-p\d+
  * (`lateFromDishes`, the Pass's number), or, while none is late by its own time yet, the slowest open dish against the
  * promise. Nothing open → nothing to name.
  */
-function slipDish(state: EngineState, slip: { order_ids: readonly string[]; promise: number }, facts: ReadonlyMap<string, LineFacts>, now: number): Partial<SlipWarningDetails> {
+function slipDish(state: EngineState, slip: { order_ids: readonly string[]; promise: number }, facts: ReadonlyMap<string, Pick<LineFacts, 'name'>>, now: number): Partial<SlipWarningDetails> {
   const open = [...new Set(slip.order_ids)].flatMap((order_id) => state.orders[order_id]?.line_ids ?? []).flatMap((id) => {
     const l = state.lines[id];
     return l === undefined || isPlaceholder(l) || (l.stage !== 'added' && l.stage !== 'cooking') ? [] : [l];
@@ -170,6 +172,38 @@ function slipDish(state: EngineState, slip: { order_ids: readonly string[]; prom
   const due = lateDishAt(slowest)?.due_ms;
   const minutes = due === undefined ? 0 : lateMinutes(now, due);
   return { ...named(slowest), ...(minutes > 0 ? { minutes_late: minutes, late_since_ms: due! } : { late_since_ms: slip.promise }) };
+}
+
+/** the running hub's engine state and clock, for `slipDetailsNow` (registerSlipNow, at the server build) */
+let live: { state: () => EngineState; now: () => number } | null = null;
+export function registerSlipNow(deps: Pick<HubDeps, 'state' | 'clock'>): void {
+  live = { state: () => deps.state.get(), now: () => deps.clock.branchNow() };
+}
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-5 (QA KR-12): the dish and the minutes of an open "Running late" as they are now: a Start after the
+ * raise moves the dish's due time, and the named dish may be out. The names are in memory (kds/line-names). A dish on the
+ * fire and not over its own time counts from that time (still ahead: no minutes), never from the promise. Nothing open or a
+ * name not known → the details of the raise.
+ */
+export function slipDetailsNow(values: SlipWarningValues, details: SlipWarningDetails): SlipWarningDetails {
+  if (live === null) return details;
+  const state = live.state();
+  const now = live.now();
+  const ids = [...new Set(values.order_ids)].flatMap((id) => state.orders?.[id]?.line_ids ?? []);
+  const facts = new Map(ids.flatMap((id) => {
+    const name = lineName(id);
+    return name === null ? [] : [[id, { name }] as const];
+  }));
+  const open = ids.flatMap((id) => (state.lines[id]?.stage === 'added' || state.lines[id]?.stage === 'cooking' ? [state.lines[id]!] : []));
+  if (open.length === 0 || open.some((l) => !facts.has(l.order_item_id))) return details;
+  const promise = Math.min(...values.order_ids.flatMap((id) => state.orders[id]?.promise_ms ?? []));
+  const dish = slipDish(state, { order_ids: values.order_ids, promise }, facts, now);
+  if (dish.item === undefined) return details;
+  const rest = { ...details };
+  delete rest.late_more;
+  const since = dish.minutes_late === undefined ? (lateDishAt(slowestOf(state, open)!)?.due_ms ?? promise) : dish.late_since_ms!;
+  return { ...rest, ...dish, late_since_ms: since, minutes_late: dish.minutes_late ?? lateMinutes(now, since) };
 }
 
 /**
@@ -243,6 +277,7 @@ export const SLIP_WARNING = defineAlertKind<SlipWarningValues, SlipWarningDetail
   labels: { card: 'alert.slip_warning.card', lock: 'alert.slip_warning.lock' },
   // ⚠️ Changed by 01d v1.3 (L-4c), 03a v1.2.5 §4.2: the deep-link target, the group's oldest order = the subject (§3.13.1 row 7)
   link: (v) => ({ type: 'order', order_id: v.order_ids[0]! }),
+  details_now: slipDetailsNow,
   request: {
     answers: ['accept', 'decline'],
     right: { mode: 'named' },

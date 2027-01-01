@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import { lateMinutes } from '@pos/domain';
+import { minutesNow } from '../../../alerts/kitchen-line';
 import type { AlertDetails, BranchConfig } from '@pos/events';
 import type { SeatingLine, SeatingOrder } from '../contracts';
 import type { LateNow } from './late-now';
@@ -54,7 +54,7 @@ function dishOf(rows: readonly LateAlertRow[], ids: readonly string[], now_ms: n
   for (const r of rows) {
     const d = ids.includes(r.alert_id) ? r.card?.details : undefined;
     if (d?.item === undefined || d.late_since_ms === undefined) continue;
-    const minutes_late = now_ms === undefined ? d.minutes_late : Math.max(1, lateMinutes(now_ms, d.late_since_ms));
+    const minutes_late = now_ms === undefined ? d.minutes_late : minutesNow(now_ms, d.late_since_ms);
     if (best === null || (minutes_late ?? 0) > (best.minutes_late ?? 0)) best = { ...d, minutes_late };
   }
   return best;

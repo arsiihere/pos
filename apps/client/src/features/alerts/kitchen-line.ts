@@ -59,13 +59,16 @@ interface KitchenRow {
   raised_at?: number | undefined;
 }
 
+/** at least 1 once the time is over; 0 before it (QA KR-12: a dish started after its alert has a new time, still ahead) */
+export const minutesNow = (now_ms: number, since_ms: number): number => (now_ms < since_ms ? 0 : Math.max(1, lateMinutes(now_ms, since_ms)));
+
 /**
  * ⚠️ 03b v1.0.55 KR4-3, KR4-5: a late dish's notice with its minutes as they are now, counted from the same due time as the
  * tile, the sheet and the Pass. Any other row stays as it is.
  */
 export function lateNow<T extends KitchenRow>(row: T, now_ms: number): T {
   const d = row.card?.details;
-  if (row.card !== undefined && d?.late_since_ms !== undefined) return { ...row, card: { ...row.card, details: { ...d, minutes_late: Math.max(1, lateMinutes(now_ms, d.late_since_ms)) } } };
+  if (row.card !== undefined && d?.late_since_ms !== undefined) return { ...row, card: { ...row.card, details: { ...d, minutes_late: minutesNow(now_ms, d.late_since_ms) } } };
   return row.late === undefined ? row : { ...row, raised_at: now_ms };
 }
 

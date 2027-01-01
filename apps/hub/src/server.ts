@@ -7,6 +7,7 @@ import type { HubConfig } from './config/schema.js';
 import type { Host } from './host/types.js';
 import type { AuthGeneration } from './engine-host/auth-generation.js';
 import { registerEngineHost } from './engine-host/index.js';
+import { registerSlipNow } from './engine-host/kinds.js';
 import { registerLineNames } from './kds/line-names.js';
 import type { EngineState } from '@pos/engine';
 import type { StateHolder } from './engine-host/state-holder.js';
@@ -255,6 +256,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   // 05a §4.2: the deviceProfile map, built here (after boot's catch-up) and rebuilt after device commits
   loadDeviceProfiles(deps.db);
   deps.writer.addAfterCommit(refreshDeviceProfilesAfter(deps.db));
+  registerSlipNow(deps); // ⚠️ 03b v1.0.55 KR4-5: an open "Running late" reads its dish from the live state
   registerLineNames(deps); // ⚠️ 03b v1.0.55 KR4-6: before the hooks that read a name
   registerCommandRoutes(app, deps, options.testCommands === true);
   registerApprovePairingRequest(app, deps);

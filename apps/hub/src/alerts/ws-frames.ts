@@ -346,6 +346,8 @@ export interface LockViewRow {
 
 /** A signed-in view also reads the details and the request part (answers, needs_pin; AD-23). */
 export interface ViewRow extends LockViewRow {
+  /** the inbox reads closed alerts too: those keep the details of their raise */
+  state?: 'open' | 'closed';
   details_json: string | null;
   request_json: string | null;
   /** AD-165: the raising device, on a request's signed-in view only */
@@ -448,7 +450,8 @@ export function lockOnlyView(row: LockViewRow, kind: AlertKind, step: number, pl
  * own staff sockets, inbox, catch-up and requests-to-answer rows (cardRule); the strict lock pick refuses it.
  */
 export function signedInView(row: ViewRow, kind: AlertKind, step: number, place: ViewPlace): z.infer<typeof StrictCardView> {
-  const details = row.details_json === null ? null : (JSON.parse(row.details_json) as AlertDetails);
+  const raised = row.details_json === null ? null : (JSON.parse(row.details_json) as AlertDetails);
+  const details = raised === null || kind.details_now === undefined || row.state === 'closed' ? raised : kind.details_now(JSON.parse(row.values_json) as Record<string, unknown>, raised);
   const request = row.request_json === null ? null : (JSON.parse(row.request_json) as Pick<AlertRequestPart, 'answers' | 'needs_pin'>);
   return StrictCardView.parse({
     ...lockView(row, kind, step),

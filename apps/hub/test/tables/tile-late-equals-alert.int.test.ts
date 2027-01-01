@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startTickLoop, TICK_MS, unregisterTick } from '../../src/alerts/tick';
 import { currentDirectory } from '../../src/auth/guards';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
-import { ENGINE_ALERT_KINDS, readLineFacts, slipDetails } from '../../src/engine-host/kinds';
+import { signedInView, type ViewRow } from '../../src/alerts/ws-frames';
+import { ENGINE_ALERT_KINDS, readLineFacts, SLIP_WARNING, slipDetails } from '../../src/engine-host/kinds';
 import { resetHostFlags } from '../../src/engine-host/host-flags';
 import { resetSlipReaders } from '../../src/engine-host/slip-readers';
 import { lateDish } from '../../src/orders/round-late';
@@ -151,5 +152,29 @@ describe('[03a v1.2.18 LN-6] tile = sheet = alert: late only when now > P', () =
     const slip = { order_ids: [order_id], estimate: hub.clock.branchNow(), promise: readyAt(order_id) };
     const facts = readLineFacts(hub.deps.db, engine(), [order_id]);
     expect(slipDetails(engine(), slip, facts)).toMatchObject({ item: 'Naan', late_since_ms: naan.due_ms, late_more: 1, minutes_late: tile().late_min });
+  });
+
+  it('[03b v1.0.55 KR4-5 · QA KR-12] a dish started after its alert: the open notice counts from the new time, as the tile; a closed one keeps its raise', async () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] });
+    hub.clock.set(readyAt(order_id) - 12 * MIN);
+    fireLines(hub, FX.station, ['N1']);
+    await pass(hub.clock.branchNow() + TICK_MS);
+    await pass(engine().next_alert_due_at!);
+    const row = () => hub.deps.db.prepare('SELECT * FROM alerts WHERE kind = ?').get(ENGINE_ALERT_KINDS.slip) as ViewRow;
+    const view = (state: 'open' | 'closed' = 'open') => signedInView({ ...row(), state }, SLIP_WARNING, 0, { escalation: false, set: 'answerer', for_staff_id: null }).card.details!;
+    const raised = cards()[0]!;
+    expect(view()).toMatchObject({ item: 'Naan', late_since_ms: raised.late_since_ms, minutes_late: raised.minutes_late });
+    // Start now: a new due time, still ahead — no minutes on the notice and none on the tile
+    const now = hub.clock.branchNow();
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemStarted', payload: { order_item_id: 'N1', started_at: now, source: 'tap' } }]);
+    const due = tile().late_dishes[0]!.due_ms;
+    expect(due).toBeGreaterThan(now);
+    expect(view()).toMatchObject({ item: 'Naan', late_since_ms: due, minutes_late: 0 });
+    expect(tile().late_min).toBeNull();
+    hub.clock.set(due + 7 * MIN);
+    same(order_id, 7);
+    expect(view()).toMatchObject({ item: 'Naan', late_since_ms: due, minutes_late: 7 });
+    expect(view('closed')).toMatchObject({ late_since_ms: raised.late_since_ms });
   });
 });
