@@ -501,3 +501,11 @@
 .kl.s-press { --kt-edge: var(--warn); --kt-edge-w: 3px; }
 .kl__slot > .kl__band--press { justify-content: center; background: var(--c-solid, var(--c)); color: #1E1003; font-weight: 850; }
 .kl__slot > .kl__msg ~ .kl__band--press { display: none; }
+/* ⚠️ 03b v1.0.55 KR4-6: why the dishes of Later wait. Under Later the list takes only the room the Next rows leave: it
+   gives way before them (the huge shrink), and a line that does not fit whole wraps out of the clipped box, never half a
+   line; "Later: n" above still counts every dish */
+.kwait { display: flex; flex-flow: column wrap; gap: 6px 24px; flex: 0 99999 auto; min-height: 0; overflow: hidden; font-size: 17px; font-weight: 650; line-height: 1.3; color: var(--ink-2); }
+.kwait > * { width: 100%; box-sizing: border-box; padding: 0 4px; overflow-wrap: anywhere; }
+.kwait__more { color: var(--muted); }
+.kgrid > .knx > .klater, .kgrid > .knx > .kmore, .kgrid > .knx > .ksec__h { flex: none; }
+.kfull .kwait { flex: none; flex-wrap: nowrap; gap: 10px; max-width: 100%; padding: 0 24px; box-sizing: border-box; font-size: 24px; color: var(--ink); }

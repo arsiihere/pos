@@ -9,6 +9,7 @@ import type { LateRule } from './LineTimer';
 import { isReturn, ON_TOP } from './MarkTag';
 import { nextOf, NextColumn } from './NextColumn';
 import { groupNow, partsOf, roundsOf } from './parts';
+import { WaitLines, waitLines } from './WaitLines';
 
 // 03b v1.0.8 §3.3, §8, #70, Q-50 (K2; frames 03b-S01 Kds, Kds1280, KdsRush, KdsRush1280, KdsEmpty): the station
 // view. Now = the store's rows in append order (new lines join at the end, Done leaves after its undo window, nothing
@@ -73,6 +74,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const station = view.station;
   const rows = nowOrder(groupNow(view.rows));
   const rounds = roundsOf(view);
+  const waits = waitLines(view.plan, view.details, utcOffsetMs);
   const empty = rows.length === 0 && nextOf(view.plan).next.length === 0;
   const cardSlots = slots.arrange(
     rows.map((r) => r.order_item_id),
@@ -101,6 +103,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
           </span>
           <b>{t('kds.empty')}</b>
           <span>{t('kds.empty_sub')}</span>
+          <WaitLines lines={waits} />
         </div>
       ) : (
         <section className="ksec">
@@ -139,7 +142,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
           </div>
         </section>
       )}
-      <NextColumn plan={view.plan} details={view.details} nowMs={nowMs} rounds={rounds} {...(view.flagged === undefined ? {} : { flagged: view.flagged })} {...(nextFooter === undefined ? {} : { footer: nextFooter })} />
+      <NextColumn plan={view.plan} details={view.details} nowMs={nowMs} rounds={rounds} waits={waits} {...(view.flagged === undefined ? {} : { flagged: view.flagged })} {...(nextFooter === undefined ? {} : { footer: nextFooter })} />
     </main>
   );
 }

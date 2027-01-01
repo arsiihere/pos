@@ -8,6 +8,7 @@ import { clockText } from './LineTimer';
 import { MarkTag } from './MarkTag';
 import { groupNext } from './parts';
 import { lineQty } from './qty';
+import { WaitLines } from './WaitLines';
 
 // 03b §3.3, #70 (K2; frame 03b-S01 Next column): Next = the `station_plan` lines with `frozen: true`, each with
 // "in m:ss" to its fire_ms (hub clock); Later: N = the rest, counted. A planned line without details yet is a
@@ -26,6 +27,7 @@ export function NextColumn({
   footer,
   rounds,
   flagged,
+  waits = [],
 }: {
   plan: StationPlanBody | null;
   details: ReadonlyMap<string, LineDetail>;
@@ -35,6 +37,8 @@ export function NextColumn({
   rounds?: ReadonlyMap<string, string>;
   /** ⚠️ 03b v1.0.14 §3.3 (m-6): planned lines a LinePrioritized frame named since the last plan */
   flagged?: ReadonlySet<string>;
+  /** ⚠️ 03b v1.0.55 KR4-6: why the Later dishes wait (WaitLines.tsx) */
+  waits?: readonly string[];
 }) {
   const { next: lines, later } = nextOf(plan);
   const next = groupNext(lines, details, flagged);
@@ -74,6 +78,7 @@ export function NextColumn({
         {t('kds.later').split('{n}')[0]}
         <b className="num">{later}</b>
       </div>
+      <WaitLines lines={waits} />
       {footer !== undefined && <div className="kmore">{footer}</div>}
     </aside>
   );

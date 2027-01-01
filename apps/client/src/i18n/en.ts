@@ -4481,6 +4481,10 @@ export const en = {
   'kds.ring.waiting': 'waiting',
   'kds.ring.done': 'done',
   'kds.ring.min_late': 'min late',
+  // ⚠️ 03b v1.0.55 KR4-6: why a dish of Later waits ("2 Seekh, waiting for the Karahi, start 1:46")
+  'kds.wait': '{what}, start {time}',
+  'kds.wait_for': '{what}, waiting for the {dish}, start {time}',
+  'kds.wait_more': '+ {n} more',
   'kds.to_fire': 'to fire',
   'kds.empty_sub': 'New lines show here when they fire.',
   'kds.mark.moved_time': 'new time {time}',
