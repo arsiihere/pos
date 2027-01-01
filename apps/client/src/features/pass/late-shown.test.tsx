@@ -102,7 +102,7 @@ describe('[03b v1.0.45 KR3-5] the Pass shows exactly what cardLate says', () => 
     }
     // the fixture covers every late state
     expect([...seen].sort()).toEqual(['none', 'order', 'waiting']);
-    expect(m.container.querySelector('[data-order="D-LATE"] [data-late-mark="order"]')?.textContent).toBe('D2 20 min late');
+    expect(m.container.querySelector('[data-order="D-LATE"] [data-late-mark="order"]')?.textContent).toBe('D2 · 20 min late');
     expect(m.container.querySelector('[data-order="T-WAIT"] [data-late-mark="waiting"]')?.textContent).toBe('9 min');
   });
 
