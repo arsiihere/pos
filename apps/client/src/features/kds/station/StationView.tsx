@@ -54,6 +54,8 @@ export interface StationViewProps {
   nextFooter?: ReactNode;
   /** K3: rows a batch tap just changed (highlighted together) */
   highlight?: ReadonlySet<string>;
+  /** ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): the parts of each tap on its way, one card until all changed stage */
+  together?: ReadonlyArray<readonly string[]>;
   /** K4: a batch station (frames KdsBatch*): four compact columns at 1920 (`kgrid--batch`, IR-14) */
   batch?: boolean;
   /** ⚠️ 03b v1.0.55 KR4-3: how this branch and station count "late" */
@@ -62,7 +64,7 @@ export interface StationViewProps {
   allergyChips?: readonly string[];
 }
 
-export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch, rule, allergyChips }: StationViewProps) {
+export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, together, batch, rule, allergyChips }: StationViewProps) {
   const narrow = useCompact();
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
@@ -75,7 +77,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const gridRef = useFixedGrid(narrow ? KDS_GRID.compact : KDS_GRID.wide);
   const station = view.station;
   // ⚠️ 03b v1.0.55 KR4-13: the waiting part of a cooking dish is in its row, not in Next / Later
-  const { rows: joined, plan } = joinWaiting(view);
+  const { rows: joined, plan } = joinWaiting(view, together);
   const rows = nowOrder(joined);
   const rounds = roundsOf(view);
   const waits = waitLines(plan, view.details, utcOffsetMs);

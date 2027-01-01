@@ -580,7 +580,7 @@ function Live({
       {/* ⚠️ 03b v1.0.40 KQ23-15 (6): with the day open, the lock lines and Tap for sound are docked over the Next column */}
       {(locks || blocked) && !station.day_open && (
         <div className="krow">
-          <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} />
+          <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} nowMs={nowMs} />
           {blocked && <TapForSound audio={audio} onTurnedOn={() => setBlocked(false)} />}
         </div>
       )}
@@ -595,6 +595,7 @@ function Live({
             nowMs={nowMs}
             utcOffsetMs={clock.current.utcOffsetMs}
             up={up}
+            together={actions.together}
             batch={cfg.station?.station_type === 'batch'}
             rule={rule}
             {...(cfg.allergy_chips === undefined ? {} : { allergyChips: cfg.allergy_chips })}
@@ -604,7 +605,7 @@ function Live({
                 {view.refunded !== undefined && view.refunded.length > 0 && <RefundedNotes notes={view.refunded} onOk={() => store.dismissRefunded()} />}
                 {(locks || blocked) && (
                   <div className="krow krow--dock">
-                    <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} />
+                    <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} nowMs={nowMs} />
                     {blocked && <TapForSound audio={audio} onTurnedOn={() => setBlocked(false)} />}
                   </div>
                 )}

@@ -1,4 +1,5 @@
 import { t } from '../../../i18n';
+import { lateNow } from '../../alerts/kitchen-line';
 import { lockText, MANAGER_REQUEST_KINDS, timeText } from '../../alerts/labels';
 import type { ToneContext } from '../../alerts/sounds';
 import type { AlertRow } from '../../alerts/store';
@@ -37,7 +38,7 @@ export function TapForSound({ audio, onTurnedOn }: { audio: () => ToneContext | 
  * the dark KDS kit — family, lock text (never details), Escalated, time (12-hour hub time). No buttons: a station
  * session answers nothing.
  */
-export function LockLines({ rows, utcOffsetMs }: { rows: readonly AlertRow[]; utcOffsetMs: number }) {
+export function LockLines({ rows, utcOffsetMs, nowMs }: { rows: readonly AlertRow[]; utcOffsetMs: number; nowMs: number }) {
   // ⚠️ 05 v1.0.55 QA5-25 (R5-25): the kitchen screen never shows a manager request (a discount, a void, …)
   const open = rows.filter((r) => r.state === 'open' && !MANAGER_REQUEST_KINDS.has(r.kind));
   if (open.length === 0) return null;
@@ -46,7 +47,8 @@ export function LockLines({ rows, utcOffsetMs }: { rows: readonly AlertRow[]; ut
       {open.map((r) => (
         <div key={r.alert_id} className="lockp__r lockp__r--kds" role="status">
           <FamilyPill row={r} />
-          <span>{lockText(r)}</span>
+          {/* ⚠️ 03b v1.0.55 KR4-5 (QA KR-8): a late dish's minutes count on, as on its card */}
+          <span>{lockText(lateNow(r, nowMs))}</span>
           {r.escalation && (
             <Tag tone="danger" icon="esc">
               {t('alerts.tag.escalated')}
