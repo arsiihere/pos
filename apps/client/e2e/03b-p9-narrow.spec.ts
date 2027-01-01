@@ -47,16 +47,16 @@ for (const lang of ['en', 'ur'] as const)
       await page.evaluate(() => (window.location.hash = '#/pass'));
       const card = page.locator(`article.pc[data-order="${order_id}"]`);
       await expect(card).toHaveCount(1, { timeout: 20_000 });
-      await expect(card.locator('.pl__mk').first()).toBeVisible({ timeout: 20_000 });
+      await expect(card.locator('.pl__say .pl__late').first()).toBeVisible({ timeout: 20_000 }); // ⚠️ v1.0.55 KR4-2: under the name
       const cut = await page.locator('.pc .pl--r3').evaluateAll((els) =>
         els.map((row) => {
           const t = row.querySelector('.pl__t')!;
           const box = t.getBoundingClientRect();
           const end = row.querySelector('.pl__end')!.getBoundingClientRect();
-          const parts = [...t.querySelectorAll('.pl__nm, .q')].flatMap((x) => [...x.getClientRects()]).filter((r) => r.width > 0);
+          const parts = [...t.querySelectorAll('.pl__nm, .q'), ...row.querySelectorAll('.pl__say')].flatMap((x) => [...x.getClientRects()]).filter((r) => r.width > 0);
           return {
             text: t.textContent,
-            whole: parts.every((r) => r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2),
+            whole: parts.every((r) => r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 2 && r.bottom <= (row.querySelector('.pl__under') ?? t).getBoundingClientRect().bottom + 2),
             free: parts.every((r) => r.right <= end.left + 1 || r.left >= end.right - 1 || r.bottom <= end.top || r.top >= end.bottom),
             marks: row.querySelectorAll('.pl__mk').length,
           };
