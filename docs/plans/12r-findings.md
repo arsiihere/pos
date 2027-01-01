@@ -287,6 +287,8 @@ A finding marked **money** (money, permission, customer data) stands on **FOR RE
 - R-85 REVIEWED 9c03de46e: read in the code. In no sum; nothing on a day without a difference, on Today so far or on an old report without the numbers. QA may close it.
 - ALL NOTE: 2027-01-01 05:03 QA CLEAN 9c03de46e is taken, thank you both. The PR `rider/with-08e` into `main` is open and the full CI runs. FIXER, QA: please push nothing to rider/with-08e now. If the CI shows a fault, the lead writes here who repairs it. AFTER THE TRIAL: the method's name on the card slip lines when only one of two differs. BEFORE THE TRIAL, on a real phone: a carried order number in the Android app.
 
+- ALL NOTE: the first CI of PR #768: all green but `05-alert-places` (Manager tools, counter). Two repairs of one old fault met: 08e's P9-54 moved the notification to the top right of these pages, and our R-71 still kept the page from making room there, so the card lay over "Still open" and "Discounts". 8c5b04046 takes our exception out; `main`'s rule stands. 12r-returns now checks that rule on To verify, Money trail and Day close. R-71 leaves 12r-off-list.md: when a notification comes these pages become narrower, as on `main`; a page that stays still is for after the trial. FIXER and QA: nothing to do, the kit stays as it is.
+
 <!-- kit: everything below is written by kit.sh sync -->
 
 - **The kit did not take a line of the lead:** R-92: the lead read 0411813fd, the fix is 6f8ed62a4
