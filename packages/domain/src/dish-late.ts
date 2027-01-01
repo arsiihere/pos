@@ -74,3 +74,29 @@ export function orderLate(a: { dishes: readonly LateDish[]; promise_ms: number |
   if (out !== null || a.promise_ms === null || a.now_ms <= a.promise_ms) return out;
   return a.dishes.some((d) => d.stage === 'added' && d.fired_at === null) ? { minutes: lateMinutes(a.now_ms, a.promise_ms), index: null } : null;
 }
+
+/** KR4-2: a dish on the fire as the hub sends it to the waiter, who counts it live. `name` null = this hub does not hold it. */
+export interface LateDishAt {
+  order_item_id: string;
+  name: string | null;
+  due_ms: number;
+  orange_ms: number;
+}
+
+/** What the hub sends of an order or a table: its dishes on the fire, and its promise while a dish still waits to be fired. */
+export interface LateFacts {
+  late_dishes: readonly LateDishAt[];
+  late_queue_ms: number | null;
+}
+
+/** `orderLate`'s answer from the facts the hub sent: the latest dish by name, or the passed promise of a waiting dish. */
+export function lateFromDishes(a: LateFacts & { now_ms: number }): { minutes: number; name: string | null } | null {
+  let out: { minutes: number; name: string | null } | null = null;
+  for (const d of a.late_dishes) {
+    if (a.now_ms < d.orange_ms) continue;
+    const minutes = lateMinutes(a.now_ms, d.due_ms);
+    if (out === null || minutes > out.minutes) out = { minutes, name: d.name };
+  }
+  if (out !== null || a.late_queue_ms === null || a.now_ms <= a.late_queue_ms) return out;
+  return { minutes: lateMinutes(a.now_ms, a.late_queue_ms), name: null };
+}

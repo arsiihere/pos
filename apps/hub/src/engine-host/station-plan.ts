@@ -1,6 +1,6 @@
 import { canonicalJson } from '@pos/domain/hash';
 import { stationPlan, type EngineState } from '@pos/engine';
-import type { StationPlanBody, WsStationPlan } from '@pos/events';
+import type { PosEvent, StationPlanBody, WsStationPlan } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import type { Clock } from '../lib/clock.js';
 import type { HubDeps } from '../server.js';
@@ -9,6 +9,7 @@ import { stationPlanAudience } from '../ws/engine-audiences.js';
 import { wsHubFor } from '../ws/server.js';
 import { onFreezeEntry, takeCommittedCrossed } from './fires-tick.js';
 import { touchedIn } from './reducer.js';
+import { waitsFor } from './waits-for.js';
 
 // 03a §3.6.3, §6.4 (test #83): the `station_plan` catch-up part and frame. Re-plans write no event (D13) and lines
 // enter Next with time, so 03b's KDS learns the plan from these, never from ItemAdded.
@@ -28,7 +29,26 @@ const isEngineState = (s: unknown): s is EngineState =>
   typeof s === 'object' && s !== null && typeof (s as Partial<EngineState>).stations === 'object' && typeof (s as Partial<EngineState>).lines === 'object';
 
 export function stationPlanBody(state: EngineState, station_id: string, now: number, as_of_seq: number): StationPlanBody {
-  return { ...stationPlan(state, station_id, now), as_of_seq };
+  const plan = stationPlan(state, station_id, now);
+  // ⚠️ 03b v1.0.55 KR4-6: + the dish each line waits for (memory; absent = none)
+  const lines = plan.lines.map((l) => {
+    const waits_for = waitsFor(state, l.order_item_id);
+    return waits_for === null ? l : { ...l, waits_for };
+  });
+  return { ...plan, lines, as_of_seq };
+}
+
+/** ⚠️ 03b v1.0.55 KR4-6: the stations still to cook for an order this commit changed: what their lines wait for may differ. */
+function waitingStations(state: unknown, appended: readonly PosEvent[]): string[] {
+  if (!isEngineState(state)) return [];
+  const out: string[] = [];
+  for (const order_id of new Set(appended.filter((e) => e.stream_type === 'order').map((e) => e.stream_id))) {
+    for (const id of state.orders[order_id]?.line_ids ?? []) {
+      const l = state.lines[id];
+      if (l !== undefined && l.stage === 'added' && l.fired_at === null) out.push(l.station_id);
+    }
+  }
+  return out;
 }
 
 // proposed (implementer): the part's value is an array of bodies, one per station of state.stations in id order
@@ -98,6 +118,6 @@ export function bindStationPlans(app: FastifyInstance, deps: HubDeps): void {
 
   onFreezeEntry(deps, send);
   deps.writer.addAfterCommit((appended) => {
-    send([...takeCommittedCrossed(deps), ...touchedIn(appended)]);
+    send([...takeCommittedCrossed(deps), ...touchedIn(appended), ...waitingStations(deps.state.get(), appended)]);
   });
 }

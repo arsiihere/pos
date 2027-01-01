@@ -1,10 +1,11 @@
 import type { LineDetail } from '@pos/domain';
 import { isOrderInEngine, priorityOfLine, stationView, type EngineState, type LinePriority } from '@pos/engine';
-import type { KdsStationBody, PointOrderMeta, PointStation, WsPointLines, WsPointViewRefresh } from '@pos/events';
+import type { KdsStationBody, MadeAgain, PointOrderMeta, PointStation, WsPointLines, WsPointViewRefresh } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { buildLineDetails, devicePoint, pointOfLine } from '../kds/contracts.js';
 import { bagReadyAtOf } from '../kds/exports.js';
+import { madeAgain } from '../orders/round-late.js';
 import { DEVICE_MAP_EVENT_TYPES, screenStations } from '../kds/device-roles.js';
 import { takeoverStations } from '../kds/presence.js';
 import { stationHasPrinter } from '../print/api.js';
@@ -47,7 +48,9 @@ const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 
  * too; null off a batch station) and `priority` (the engine view's, 03a v1.2.10 §3.5.7 PR-8; null on a line that is
  * not priority), both memory.
  */
-export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null };
+// ⚠️ 03b v1.0.55 KR4-10, KR4-11: + `done_at` (the engine line's, null until done) and `made_again` (a dish the guest sent
+// back: since when, and the new dish's own ready time), both memory
+export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null; done_at: number | null; made_again: MadeAgain | null };
 // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): started_at = the engine line's (null while waiting), so a grouped Done on the Pass
 // sends the part that started last first
 // ⚠️ 03b v1.0.33 KQ18-4: + `fired_at` (null = not fired yet: the Pass offers "Due 1:38 · Start now?", never the print guard)
@@ -69,7 +72,7 @@ export interface PointViewBody {
 
 const serveOf = (state: EngineState, id: string, now: number, memo?: Map<string, number>): ServeFields => {
   const l = state.lines[id]!;
-  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null };
+  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null, done_at: l.done_at, made_again: madeAgain(state, id) };
 };
 
 /** The live lines of `point_id` whose order is in the engine (memory). */
@@ -409,6 +412,13 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
   // was on when its details were given (an engine station change sends the line again)
   const stationsGiven = new Map<string, Set<string>>();
   const lineStation = new Map<string, Map<string, string>>();
+  // ⚠️ 03b v1.0.55 KR4-11: the ready minute each Pass was last told of a dish made again; a re-plan that moves it sends
+  // the line again (no other line, so a commit with none costs nothing)
+  const toldReady = new Map<string, number | null>();
+  const readyMinute = (state: EngineState, id: string): number | null => {
+    const at = madeAgain(state, id)?.ready_ms ?? null;
+    return at === null ? null : Math.floor(at / 60_000);
+  };
   // ⚠️ 12 v1.6 (QA round 2, bug 30): per Pass socket, the point whose view it holds (catch-up or a refresh); a socket
   // whose device gains / changes its point while signed in gets that point's view (below), never placeholders
   const pointGiven = new Map<string, string | null>();
@@ -531,6 +541,17 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     const changed = new Set<string>();
     for (const e of appended) {
       if (UNIT_CHANGES.has(e.event_type)) changed.add((e.payload as { order_item_id: string }).order_item_id);
+    }
+
+    // ⚠️ 03b v1.0.55 KR4-11: the dishes made again whose ready time moved (memory)
+    for (const id in state.lines) {
+      if (madeAgain(state, id) === null) {
+        toldReady.delete(id);
+        continue;
+      }
+      const at = readyMinute(state, id);
+      if (toldReady.has(id) && toldReady.get(id) !== at && state.lines[id]!.stage !== 'done') changed.add(id);
+      toldReady.set(id, at);
     }
 
     // Q-47 (§6.16): the orders of the seatings a table event of this commit touched (1 statement, only with such an event).

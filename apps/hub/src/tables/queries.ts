@@ -1,4 +1,4 @@
-import { DomainError, type DeviceType, type TableState } from '@pos/domain';
+import { DomainError, type DeviceType, type LateFacts, type TableState } from '@pos/domain';
 import { tableQrOf, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -12,6 +12,7 @@ import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
 import { HELD_AFTER_SQL } from '../orders/exports.js';
 import { tileMarksOf } from './tile-marks.js';
+import { NOT_LATE } from '../orders/round-late.js';
 import { counterReady, NO_TIMES, parseOrderFacts, passReady, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
@@ -75,8 +76,12 @@ export interface MapTile {
   handed_item_ids: string[];
   counter_item_ids: string[];
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
-   *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
+   *  ⚠️ Changed by 03b v1.0.55 KR4-2: the latest dish by its own time, `lateFromDishes` of the two fields below at the read */
   late_min: number | null;
+  /** ⚠️ 03b v1.0.55 KR4-2 (additive, R29): the seating's dishes on the fire (fired, not done, no held round), and the first
+   *  promise of a round that still has a dish to fire — the client counts the minutes live with `@pos/domain` lateFromDishes */
+  late_dishes: LateFacts['late_dishes'];
+  late_queue_ms: number | null;
   /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1; additive, R29): the smallest round promise among the seating's rounds with a line in flight; null when none */
   late_promise_ms: number | null;
   /** ⚠️ 02a v1.1.14 DN-3: live orders still held (02b S6b `orders.held = 1`, not billed); statement 3 */
@@ -249,6 +254,7 @@ export function tableMapBody(
         counter_item_ids: [],
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
+        ...NOT_LATE, // ⚠️ 03b v1.0.55 KR4-2
         held_orders: 0,
         held_only: false,
         naan_held_orders: 0,

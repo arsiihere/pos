@@ -1,4 +1,7 @@
 import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
+import type { LateFacts } from '@pos/domain';
+import type { MadeAgain } from '@pos/events';
+import { madeAgain, roundLate } from '../round-late.js';
 import { roundInFlight, roundPromise } from '../round-promise.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
@@ -80,8 +83,12 @@ export interface SeatingOrder {
    *  (fired and not started, or COOKING; not weight-pending; ⚠️ 03a v1.2.24 LN-10: a counter line too, until its Ready tap) — screens say late only
    *  with `waiterLate(in_flight, promise_ms, now)` */
   in_flight: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-2 (additive, R29): the round's dishes on the fire, each by its own time, and its promise while a dish
+   *  still waits to be fired: the screen says late with `@pos/domain` lateFromDishes, the Pass's number */
+  late_dishes: LateFacts['late_dishes'];
+  late_queue_ms: number | null;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
-  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
+  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null; /** ⚠️ 03b v1.0.55 KR4-11 (additive): only on a dish made again, not served yet */ made_again?: MadeAgain }>;
 }
 
 /** ⚠️ 02b v1.0.11 §6.15 (Q-11): the line's open `comp` request — its id, the requested units and its amount. */
@@ -136,6 +143,8 @@ export function pendingComps(db: Database.Database, log: PendingCompLog, who?: W
   return out;
 }
 
+const madeAgainOf = (m: MadeAgain | null): { made_again?: MadeAgain } => (m === null ? {} : { made_again: m });
+
 /**
  * ⚠️ 02b v1.0.11 §6.18a (Q-8): one order in the §6.15 shape, the builder `seating-orders` and `order-view` share
  * (0 statements: names from the directory, promise / stage / fired from EngineState).
@@ -149,6 +158,9 @@ export function toSeatingOrder(
   printedOn: ReadonlyMap<string, string> = new Map(),
 ): SeatingOrder {
   const inEngine = isOrderInEngine(state, o.order_id, now);
+  // ⚠️ 03b v1.0.55 KR4-2: the names are the lines' own, already read
+  const names = new Map(o.lines.map((l) => [l.order_item_id, l.name]));
+  const late = roundLate(state, o, now);
   return {
     order_id: o.order_id,
     placed_by: { staff_id: o.placed_by, name: directory.get(o.placed_by)?.display_name ?? null },
@@ -168,8 +180,11 @@ export function toSeatingOrder(
     // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-9): the round's one stored promise, the helper the tile shares (round-promise.ts)
     promise_ms: roundPromise(state, o, now),
     in_flight: roundInFlight(state, o.order_id, now), // ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1)
+    late_dishes: late.late_dishes.map((d) => ({ ...d, name: names.get(d.order_item_id) ?? d.name })),
+    late_queue_ms: late.late_queue_ms,
     lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
+      ...madeAgainOf(inEngine ? madeAgain(state, l.order_item_id) : null), // ⚠️ 03b v1.0.55 KR4-11
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
       served_by_name: served_by === undefined || served_by === null ? null : (directory.get(served_by)?.display_name ?? null),
       stage: lineStage(state, l, inEngine),
