@@ -74,6 +74,10 @@
 .knr .kround { grid-column: 1 / -1; justify-self: start; height: 26px; font-size: 13px; }
 .kmk.kmk--prio { color: #1E1003; }
 
+/* ⚠️ 03b v1.0.55 KR4-4, KR4-9: the allergy purple and the ink on the orange Press Start band */
+.allergy.allergy { --allergy: #6a1b9a; --allergy-ink: #fff; }
+.kl__band--press { --press-ink: #1E1003; }
+
 /* 03b v1.0.16 §3.4 (R3-M-9, R3-B-2): the R8 "not collected" Pass card turns amber (the warn edge on the warn tint, as
    .tk-rt--late on the counter tile; frames PackerPass, TokenLate, ReadyTiles), and the takeaway "Handed to customer"
    button is the plain raised button of the frame's "Handed over" (greyed until the bill is known). Pulse tokens only:
@@ -499,7 +503,7 @@
 /* ⚠️ 03b v1.0.55 KR4-4 (owner 2027-01-01): Start not pressed for 2 minutes — the card's edge and its "Press Start" are
    orange. The words stand in the strip kept under the buttons (KQ21-15), so they move nothing; a refusal there goes first */
 .kl.s-press { --kt-edge: var(--warn); --kt-edge-w: 3px; }
-.kl__slot > .kl__band--press { justify-content: center; background: var(--c-solid, var(--c)); color: #1E1003; font-weight: 850; }
+.kl__slot > .kl__band--press { justify-content: center; background: var(--c-solid, var(--c)); color: var(--press-ink); font-weight: 850; }
 .kl__slot > .kl__msg ~ .kl__band--press { display: none; }
 /* ⚠️ 03b v1.0.55 KR4-6: why the dishes of Later wait. Under Later the list takes only the room the Next rows leave: it
    gives way before them (the huge shrink), and a line that does not fit whole wraps out of the clipped box, never half a
@@ -517,3 +521,12 @@
   .kgrid--1280 { --knx-w: 260px; }
   .kgrid--1280 .kcards--fixed > .kl > .kl__acts { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 03b v1.0.55 KR4-9: the allergy note, one look on the kitchen screen, the Pass and the waiter's sheet (AllergyNote.tsx).
+   Purple is used for nothing else on these screens. */
+.allergy.allergy { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; box-sizing: border-box; margin-block: 4px; padding: 7px 10px; border-radius: 10px; background: var(--allergy); color: var(--allergy-ink); font-size: 18px; line-height: 1.3; font-weight: 700; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.allergy.allergy > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--allergy-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.allergy.allergy > span { min-width: 0; }
+/* the words keep the note's own ink and size: the waiter's sheet styles every span and a struck dish's name in a line (.ol__n span, .ol.struck .ol__n b) */
+.allergy.allergy.allergy :is(span, b, bdi) { color: inherit; font-size: inherit; line-height: inherit; }
+.allergy.allergy b { font-weight: 900; letter-spacing: 0.02em; }

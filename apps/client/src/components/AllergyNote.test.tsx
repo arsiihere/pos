@@ -19,3 +19,11 @@ it("the branch's allergy chips, both languages; none without the snapshot part",
   expect(allergyChips({})).toEqual([]);
   expect(allergyChips(null)).toEqual([]);
 });
+it('a note that begins with the word itself says it once; the rest stays as written', () => {
+  for (const [note, shown] of [['ALLERGY: peanuts', 'peanuts'], ['الرجی: مونگ پھلی', 'مونگ پھلی'], ['Allergy to nuts', 'Allergy to nuts'], ['ALLERGY:', 'ALLERGY:']] as const) {
+    m = mount();
+    m.render(<AllergyNote note={note} />);
+    expect(m.container.querySelector('bdi')?.textContent).toBe(shown);
+    m.unmount();
+  }
+});
