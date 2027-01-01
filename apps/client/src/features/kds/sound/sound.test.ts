@@ -79,6 +79,19 @@ describe('[03b §8] KDS sounds', () => {
     expect(done).toBe(1);
   });
 
+  it('[03b v1.0.55 KR4-5 · QA KR-8] a late dish on a lock line: its minutes count on with the screen clock', () => {
+    const MIN = 60_000;
+    // the station's socket sends the lock view: the minutes come from `late`
+    const rows = [alertRow({ alert_id: 'L1', kind: 'line_cooking_long', raised_at: 10 * MIN, card: undefined, late: { since_ms: 0, why: 'cooking' }, lock: { kind_label_key: 'alert.line_cooking_long.lock', table_code: 'G1', point_code: null, requester_name: null, device_name: null } })];
+    m = mount();
+    const text = (nowMs: number) => {
+      m.render(createElement(LockLines, { rows, utcOffsetMs: 0, nowMs }));
+      return m.text();
+    };
+    expect(text(10 * MIN)).toContain('10 min late');
+    expect(text(32 * MIN)).toContain('32 min late');
+  });
+
   it('[03b §8] 01d lock lines render on the dark KDS kit', () => {
     m = mount();
     m.render(
@@ -88,6 +101,7 @@ describe('[03b §8] KDS sounds', () => {
           alertRow({ alert_id: 'R2', state: 'closed' }),
         ],
         utcOffsetMs: 0,
+        nowMs: 0,
       }),
     );
     const lines = m.container.querySelectorAll('.lockp__r.lockp__r--kds');

@@ -32,5 +32,11 @@ export function lateNowOf(sent: readonly LateSent[], now_ms: number): LateNow | 
   return { ...late, due_ms: due.length === 0 ? late_queue_ms! : Math.min(...due) };
 }
 
+/** ⚠️ 03b v1.0.55 KR4-5 (QA KR-9): how many more dishes are late than the one named (the pieces of one line count once) */
+export function lateMoreOf(sent: readonly LateSent[], now_ms: number): number {
+  const late = sent.flatMap((s) => s.late_dishes ?? []).filter((d) => now_ms >= d.orange_ms);
+  return Math.max(0, new Set(late.map((d) => d.order_item_id.replace(/-p\d+$/, ''))).size - 1);
+}
+
 /** "Karahi 8 min late", or "8 min late" when no dish is named: the Pass's words. */
 export const lateText = (late: Pick<LateNow, 'minutes' | 'name'>): string => itemLateText(late.name === null ? null : shareWords(late.name), late.minutes);

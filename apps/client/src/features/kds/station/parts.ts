@@ -62,9 +62,15 @@ const keyOf = (r: KdsRow): string | null => {
   return of === null ? null : `${of} ${r.stage} ${r.mark ?? ''} ${r.done_undone ? 1 : 0} ${r.load_id ?? ''}`;
 };
 
-/** §3.3: the Now rows with a split line's parts in one stage grouped */
-export function groupNow(rows: readonly KdsRow[]): KdsRow[] {
-  return groupByPartOf(rows, keyOf).map(mergeParts);
+/**
+ * §3.3: the Now rows with a split line's parts in one stage grouped. ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): `together` = the parts
+ * of each tap on its way: one command per part, so the parts change stage one after the other; until all did they stay the
+ * one card the cook tapped (the first part's stage). Else a piece done first is for a moment a card of its own and takes
+ * the empty place a new order would get.
+ */
+export function groupNow(rows: readonly KdsRow[], together: ReadonlyArray<readonly string[]> = []): KdsRow[] {
+  const tapOf = new Map(together.flatMap((ids, i) => ids.map((id) => [id, `tap ${i}`] as const)));
+  return groupByPartOf(rows, (r) => tapOf.get(r.order_item_id) ?? keyOf(r)).map(mergeParts);
 }
 
 /**
@@ -72,8 +78,8 @@ export function groupNow(rows: readonly KdsRow[]): KdsRow[] {
  * for its place (a plan line, not fired) is one Now row, "5 × Naan · 2 cooking, 3 waiting"; the waiting part is then not in
  * `plan` (Next, Later and their counts). A part that fired keeps its own row, and so does a second cooking load.
  */
-export function joinWaiting(view: Pick<KdsView, 'rows' | 'plan' | 'details'>): { rows: KdsRow[]; plan: StationPlanBody | null } {
-  const rows = groupNow(view.rows);
+export function joinWaiting(view: Pick<KdsView, 'rows' | 'plan' | 'details'>, together?: ReadonlyArray<readonly string[]>): { rows: KdsRow[]; plan: StationPlanBody | null } {
+  const rows = groupNow(view.rows, together);
   const waiting = new Map<string, LineDetail[]>();
   for (const r of rows) if (r.stage === 'cooking' && r.detail?.part_of != null) waiting.set(r.detail.part_of, []);
   const here = new Set(view.rows.map((r) => r.order_item_id));

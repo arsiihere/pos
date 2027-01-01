@@ -60,11 +60,16 @@ function dishOf(rows: readonly LateAlertRow[], ids: readonly string[], now_ms: n
   return best;
 }
 
-/** the sheet's own latest dish and minutes in place of the alert's, once a dish is late by its own time: one number on one sheet */
-function asSheet(dish: LateDish | null, late: LateNow | null | undefined): LateDish | null {
-  if (dish === null || late == null || late.name === null) return dish;
+/**
+ * ⚠️ 03b v1.0.55 KR4-5 (QA KR-5, KR-9): one number on one sheet. The sheet's own latest dish and minutes in place of the
+ * notice's, once a dish is late by its own time; none is → the notice's dish while it is still on its way, else no dish.
+ */
+function asSheet(dish: LateDish | null, late: (LateNow & { more: number }) | null | undefined, onItsWay: (item: string) => boolean): LateDish | null {
+  if (dish === null || late === undefined) return dish;
   const { station_name, ...rest } = dish;
-  return { ...rest, item: late.name, minutes_late: late.minutes, late_since_ms: late.due_ms, ...(late.name === dish.item && station_name !== undefined ? { station_name } : {}) };
+  delete rest.late_more; // counted at the raise: some may be served by now
+  if (late === null || late.name === null) return onItsWay(dish.item ?? '') ? { ...rest, ...(station_name === undefined ? {} : { station_name }) } : null;
+  return { ...rest, item: late.name, minutes_late: late.minutes, late_since_ms: late.due_ms, ...(late.more > 0 ? { late_more: late.more } : {}), ...(late.name === dish.item && station_name !== undefined ? { station_name } : {}) };
 }
 
 /** The table codes a 01d lock shows ("F4", "F4 + F5"). */
@@ -85,7 +90,9 @@ export function lateCards(o: {
   /** ⚠️ 03b v1.0.55 KR4-5: the hub's clock now, so the minutes count on */
   now_ms?: number | undefined;
   /** ⚠️ 03b v1.0.55 KR4-5 (QA KR-5): what the sheet itself says of these orders now (`lateNowOf`): the card then says the same */
-  lateOf?: (order_ids: readonly string[]) => LateNow | null | undefined;
+  lateOf?: (order_ids: readonly string[]) => (LateNow & { more: number }) | null | undefined;
+  /** ⚠️ 03b v1.0.55 KR4-5 (QA KR-9): is this dish of these orders still on its way (not ready, not served)? */
+  onItsWay?: (order_ids: readonly string[], item: string) => boolean;
 }): LateCardModel[] {
   const mine = new Map(o.orders.map((x) => [x.order_id, x.placed_at]));
   const closed = new Set(o.rows.filter((r) => r.state === 'closed').map((r) => r.alert_id));
@@ -107,7 +114,11 @@ export function lateCards(o: {
       for (const id of slip.order_ids) if (mine.has(id)) order_ids.add(id);
     }
     if (alert_ids.length === 0) return [];
-    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: [...order_ids], minutes: minutesOf(o.rows, alert_ids), dish: asSheet(dishOf(o.rows, alert_ids, o.now_ms), o.lateOf?.([...order_ids])) }];
+    const ids = [...order_ids];
+    const sent = dishOf(o.rows, alert_ids, o.now_ms);
+    const dish = asSheet(sent, o.lateOf?.(ids), (item) => o.onItsWay?.(ids, item) ?? true);
+    // the notice's dish is served and none is late: no minutes of it either
+    return [{ mode: 'grouped', key: alert_ids.join(), alert_ids, order_ids: ids, minutes: sent !== null && dish === null ? null : minutesOf(o.rows, alert_ids), dish }];
   }
   const names = new Set(o.tableNames);
   return o.rows

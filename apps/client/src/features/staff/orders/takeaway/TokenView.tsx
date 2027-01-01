@@ -98,6 +98,7 @@ function chipOf(l: SeatingLine): { key: MessageKey; tone: string; icon: TkIconNa
   if (l.refunded === true) return { key: 'stage.refunded', tone: '', icon: null };
   if (isServed(l)) return { key: 'v.given', tone: '', icon: 'hand' };
   if (readyNow(l)) return { key: 'v.ready', tone: 'tk-chip--ok', icon: 'check' };
+  if (l.stage === 'cooking' && l.not_cooked === true) return { key: 'pass.r4.not_served', tone: 'tk-chip--warn', icon: 'clock' }; // ⚠️ 03b v1.0.55 KR4-3 (QA KR-6)
   if (l.stage === 'cooking') return { key: 'v.cooking', tone: 'tk-chip--warn', icon: 'pot' };
   return { key: 'v.waiting', tone: '', icon: 'clock' };
 }
