@@ -120,3 +120,6 @@ html[data-kb="up"] .pu.staff.phone :is(.ph-top, .tabbar, .sbar) { display: none;
 /* ---------- 02b v1.0.62 DN-B88 (QA25T-20): a line's badge ("Comped ×1", …) is as wide as its words — pulse-02's
    `.ol__n span { display: block }` (the options line) stretched it across the line */
 .pu.staff .ol__n .bdg { display: inline-flex; width: fit-content; max-width: 100%; }
+/* 03b v1.0.55 KR4-11 (QA KR-3): "Made again · ready 2:51 PM · guest waits 12 min" takes a second line, never under the stage chip */
+.pu.staff .ol__n .bdg[data-made-again] { height: auto; min-height: 22px; padding-block: 2px; border-radius: 12px; white-space: normal; }
+.pu.staff .ol__n .bdg[data-made-again] .ico { flex: none; }
