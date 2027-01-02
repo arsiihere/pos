@@ -52,23 +52,21 @@ describe('[03b #75] kds config', () => {
     config.dispose();
   });
 
-  it('[03b v1.0.55 KR4-3, KR4-9] the branch\'s dish_late_pct and allergy chips (both languages), the "Ready at once" station; absent → absent', async () => {
+  it('[03b v1.0.55 KR4-3, KR4-9] the branch\'s allergy chips (both languages), the "Ready at once" station; absent → absent', async () => {
     const reply = {
       ok: true as const,
       data: {
         snapshot: {
           stations: [{ station_id: 'ST', name: 'Drinks', completion_mode: 'two_tap', station_type: 'slot', is_archived: false, is_counter: true }],
-          engine_settings: { dish_late_pct: 140 },
           table_qr: { note_chips: [{ chip_id: 'C1', en: 'No peanuts', ur: 'مونگ پھلی نہیں', allergy: true }, { chip_id: 'C2', en: 'Less spicy', ur: 'کم مرچ', allergy: false }] },
         },
       },
     };
     const config = createKdsConfig({ stationId: 'ST', load: vi.fn().mockResolvedValueOnce(reply).mockResolvedValueOnce(snap('B', 'two_tap')) });
     await flush();
-    expect(config.state()).toMatchObject({ dish_late_pct: 140, allergy_chips: ['No peanuts', 'مونگ پھلی نہیں'], station: { is_counter: true } });
+    expect(config.state()).toMatchObject({ allergy_chips: ['No peanuts', 'مونگ پھلی نہیں'], station: { is_counter: true } });
     config.onFrame(applied);
     await flush();
-    expect(config.state().dish_late_pct).toBeUndefined();
     expect(config.state().allergy_chips).toBeUndefined();
   });
 });

@@ -105,6 +105,7 @@ const REFRESH_ON: ReadonlySet<string> = new Set([
   // ⚠️ 03b v1.0.55 KR4-2: the sheet's own copy of the tile counts a late dish too: its fire, its Start and its Done, as the map
   'FireDispatched',
   'ItemStarted',
+  'BranchConfigApplied', // ⚠️ 23 v0.2 E-13: a dish's late times
   'ItemDone',
   'ItemDoneUndone',
 ]);

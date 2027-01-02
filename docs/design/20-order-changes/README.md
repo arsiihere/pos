@@ -24,3 +24,9 @@ Drawn pictures of the screens of specs 20 to 23, with the colours and fonts of `
 | 20 | Owner: the page "Rules" | 23 §2 |
 | 21 | One rule: good for, when over, different for … | 22 K-11, K-12, 23 E-1 |
 | 22 | Late times | 23 §5 |
+| 23 | Pass: given out | 24 §2 |
+| 24 | Take back: the sheet | 24 T-2, T-3 |
+| 25 | The Pass after it: the real minutes, who and when | 24 T-3, T-4 |
+| 26 | Waiter: take back on a served dish | 24 §2 |
+| 27 | Take back when an OK is needed | 24 T-10 |
+| 28 | Owner: the rules for it | 24 T-8 |

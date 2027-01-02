@@ -144,7 +144,7 @@ describe('[12 row A-1] delivery config', () => {
     const item = (await call(f, 'PUT', '/v1/admin/delivery/charge-item', { name: 'Delivery charge', tax_class_id: tc })).json().data.charge_item;
     await call(f, 'PUT', branchUrl(f, 'delivery-settings'), SETTINGS);
     const full = await snapshotOf(f);
-    expect(statements).toBe(35); // 20 §4: + 1 type prices; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: the builder's 29 + 1 delivery read
+    expect(statements).toBe(36); // 23 v0.2 §3: + 1 order_rules; 20 §4: + 1 type prices; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: the builder's 29 + 1 delivery read
     expect(BranchConfigSnapshotSchemaV4.safeParse(full).success).toBe(true);
     const snap = full.delivery!;
     expect(snap).toMatchObject({ ...SETTINGS, slow_kitchen_ms: 1_500_000, rush_open_orders: 10, charge_item: item, areas: [{ area_id: A, name: 'A', travel_ms: 600_000, min_order_minor: null, is_active: true, sort: 0, aliases: [] }] });

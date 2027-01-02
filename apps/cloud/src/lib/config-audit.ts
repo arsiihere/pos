@@ -41,6 +41,7 @@ export type AuditEntity =
   | 'supplier' // 14 v0.3 P-1 (0040); never its phone
   | 'branch_forms' // 17 v0.4 §6 (0047; entity id = branch_id)
   | 'type_prices' // 20 P-18 (0053; entity id = branch_id)
+  | 'order_rule' // 23 v0.2 §3 (0054; entity id = the setting's key)
   | 'stock_item_ordering'; // 15 v0.3 O-1, O-3 (0041; entity id = stock_item_id)
 export type AuditAction =
   | 'create'

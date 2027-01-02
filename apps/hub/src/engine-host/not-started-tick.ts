@@ -1,4 +1,4 @@
-import { dishDue, dishLateAt, lateMinutes } from '@pos/domain';
+import { dishDue, dishLateAt, LATE_RULE_DEFAULTS, lateMinutes, pressStartAt } from '@pos/domain';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import { AlertDetailsBase, type AlertTarget, type PosEvent } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -11,7 +11,8 @@ import { readOnlyDb } from './read-only-tx.js';
 import { slipReaders } from './slip-readers.js';
 import { screenStations } from '../kds/device-roles.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
-import { dishLatePct, lateDish } from '../orders/round-late.js';
+import { lateDish } from '../orders/round-late.js';
+import { lineLateRule } from '../sync/order-rules.js';
 import { readSlipFacts } from './kinds.js';
 
 // ⚠️ 03a v1.2.20 EF-2 (owner rulings 10 Dec 2026: record the truth, never fill data with an assumption, make problems
@@ -19,11 +20,11 @@ import { readSlipFacts } from './kinds.js';
 // now, and a cooking line past its cook time occupies until now. A person is told instead, on the existing alert path
 // (AlertRaised / AlertClosed, no new event):
 // - `line_not_started`: a fired line of a two_tap station (a person taps Start: the cook on its KDS, or the Pass for a
-//   printer-only station) still not started NOT_STARTED_AFTER_MS after its fire → "<table> · <item> not started" to whoever
+//   printer-only station) still not started its "Press Start" minutes (`late.press_start_min`, usually 2) after its fire → "<table> · <item> not started" to whoever
 //   operates the station: its KDS (a `device` target, the station's first paired KDS) when it has one, and the Pass point
 //   that owns the station (step `point` from values.point_id).
 // - `station_not_started`: once such a line is still not started its own cook time after its fire (never before
-//   NOT_STARTED_AFTER_MS) → ONE manager notice per station grouping its lines, "Tandoor: 3 lines not started · 6 min"
+//   those minutes) → ONE manager notice per station grouping its lines, "Tandoor: 3 lines not started · 6 min"
 //   (the oldest line's minutes since its fire, at the raise). A line joining the group raises it again (the old card
 //   closes `obsolete`); it closes `done` once none is left.
 // - `line_cooking_long`: ⚠️ Changed by 03b v1.0.55 KR4-3 (was: past twice its cook time): a started line on any station past
@@ -42,7 +43,6 @@ import { readSlipFacts } from './kinds.js';
 export const LINE_NOT_STARTED_KIND = 'line_not_started';
 export const STATION_NOT_STARTED_KIND = 'station_not_started';
 export const LINE_COOKING_LONG_KIND = 'line_cooking_long';
-export const NOT_STARTED_AFTER_MS = 2 * 60_000;
 
 const KINDS = [LINE_NOT_STARTED_KIND, STATION_NOT_STARTED_KIND, LINE_COOKING_LONG_KIND] as const;
 
@@ -140,7 +140,8 @@ export function noteNotStartedFacts(appended: readonly PosEvent[]): void {
     open = null;
     touched = false;
   }
-  if (open === null && appended.some((e) => MOVES_ON.has(e.event_type))) touched = true;
+  // ⚠️ 23 v0.2 E-13: new late times may end a notice too
+  if (open === null && appended.some((e) => MOVES_ON.has(e.event_type) || e.event_type === 'BranchConfigApplied')) touched = true;
 }
 
 const isEngineState = (s: unknown): s is EngineState =>
@@ -161,8 +162,8 @@ function waitingStart(state: EngineState, line: EngineLine, now: number): boolea
  *  station with a point, in the engine at now. */
 function cookingLong(state: EngineState, line: EngineLine, now: number): boolean {
   if (line.stage !== 'cooking') return false;
-  const at = dishLateAt(lateDish(line), dishLatePct());
-  if (at === null || now < at.alert) return false;
+  const at = dishLateAt(lateDish(line));
+  if (at === null || at.alert === null || now < at.alert) return false;
   return (stationCfg(state, line.station_id)?.point_id ?? null) !== null && isOrderInEngine(state, line.order_id, now);
 }
 
@@ -191,6 +192,18 @@ function cartLineOf(state: EngineState, line: EngineLine): string {
   return first !== undefined && first.order_id === line.order_id && first.station_id === line.station_id ? first.order_item_id : line.order_item_id;
 }
 
+/** The usual "Press Start" instant, for a dish whose own is switched off. */
+const usualPressStart = (fired_at: number): number => pressStartAt(fired_at, LATE_RULE_DEFAULTS)!;
+
+/** ⚠️ 23 v0.2 E-13: the dish has not moved on, only its limit has: such a notice closes as `obsolete`, never as "done". */
+function stillThere(state: EngineState, key: string, notice: OpenNotice, now: number): boolean {
+  const cooking = key.startsWith(`${LINE_COOKING_LONG_KIND}:`);
+  return notice.ids.some((id) => {
+    const line = state.lines[id];
+    return line !== undefined && (cooking ? line.stage === 'cooking' && isOrderInEngine(state, line.order_id, now) : waitingStart(state, line, now));
+  });
+}
+
 /** The notices the state wants at now, by dedupe_key. Memory, one read of the lines. */
 function wanted(state: EngineState, now: number): Map<string, Wanted> {
   const out = new Map<string, Wanted>();
@@ -205,8 +218,12 @@ function wanted(state: EngineState, now: number): Map<string, Wanted> {
   for (const id of Object.keys(state.lines).sort()) {
     const line = state.lines[id]!;
     if (waitingStart(state, line, now)) {
-      if (now >= line.fired_at! + NOT_STARTED_AFTER_MS) add(LINE_NOT_STARTED_KIND, line);
-      if (now >= line.fired_at! + Math.max(line.cook_ms, NOT_STARTED_AFTER_MS)) {
+      // ⚠️ 23 v0.2 E-10, E-11: the dish's own "Press Start" minutes; off = no notice of the line, and the station's comes at
+      // the dish's own time, at least the usual minutes
+      const rule = lineLateRule(id);
+      const press = pressStartAt(line.fired_at!, rule);
+      if (press !== null && now >= press) add(LINE_NOT_STARTED_KIND, line);
+      if (now >= Math.max(line.fired_at! + line.cook_ms, press ?? usualPressStart(line.fired_at!))) {
         const list = byStation.get(line.station_id) ?? [];
         list.push(id);
         byStation.set(line.station_id, list);
@@ -317,7 +334,7 @@ export const notStartedTick: TickDef = {
     for (const [key, notice] of current) {
       const w = want.get(key);
       if (!stale(notice, w, key)) continue;
-      closes.push({ alert_id: notice.alert_id, reason: w === undefined ? 'done' : 'obsolete' });
+      closes.push({ alert_id: notice.alert_id, reason: w === undefined && !stillThere(state, key, notice, now) ? 'done' : 'obsolete' });
       closedKeys.add(key);
     }
     const toRaise = [...want].filter(([key]) => (!current.has(key) || closedKeys.has(key)) && !skipped.has(key));

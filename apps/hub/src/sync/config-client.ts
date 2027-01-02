@@ -24,8 +24,8 @@ export interface ConfigClockOptions {
   osNow?: () => number;
 }
 
-/** 20 §4 (01a v2.30 TP-3): what this hub can do with a snapshot, names with commas; the owner's page asks the cloud for it */
-const HUB_FEATURES = 'type_prices';
+/** 23 E-7, 20 §4 (01a v2.30 TP-3): what this hub can do with a snapshot, names with commas; the owner's page asks the cloud for it */
+const HUB_FEATURES = 'type_prices,order_rules';
 
 const TLS_DATE_ERRORS = new Set(['CERT_NOT_YET_VALID', 'CERT_HAS_EXPIRED']);
 

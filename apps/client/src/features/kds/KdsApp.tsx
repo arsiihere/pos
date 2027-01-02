@@ -560,8 +560,8 @@ function Live({
   /** 03b §3.3: null until the config is read (Start, then Done) */
   const mode: CompletionMode = cfg.station?.completion_mode ?? null;
 
-  // ⚠️ 03b v1.0.55 KR4-3: the branch's orange percent, whether this station cooks at all (KR4-4) and has a Start to press
-  const rule: LateRule = { cooked: cfg.station?.is_counter !== true, start: mode !== 'single_tap' && mode !== 'auto_done', ...(cfg.dish_late_pct === undefined ? {} : { orange_pct: cfg.dish_late_pct }) };
+  // ⚠️ 03b v1.0.55 KR4-3: whether this station cooks at all (KR4-4) and has a Start to press
+  const rule: LateRule = { cooked: cfg.station?.is_counter !== true, start: mode !== 'single_tap' && mode !== 'auto_done' };
 
   // the clock ref follows cfg.hub_time (a dependency on purpose)
   const ctx = useMemo<KdsCtx>(
