@@ -135,12 +135,15 @@ const historicalKeySets = {
 
 // ⚠️ 03a v1.2.11 §3.3 D7 (run 3 reconcile (a); v6 unreleased, owner 2026-11-26): v6 = v5's key set + EngineLine
 // from_point_id, from_point_name (the recorded PassPointLinesMoved source).
+const v6 = { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name', 'weight_pending'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'], EngineOrderGroup: [...historicalKeySets[5].EngineOrderGroup, 'promise_ms'] } as const;
 const KEY_SETS = {
   ...historicalKeySets,
   // ⚠️ 03a v1.2.14 §3.3 S6b (v6 still unreleased): + EngineOrder.held (optional; absent = not held)
   // ⚠️ 03a v1.2.16 EQ1-8 (v6 still unreleased): + EngineLine.weight_pending (optional; absent = not pending)
   // ⚠️ 03a v1.2.17 L-8 (v6 still unreleased): + EngineOrderGroup.promise_ms (optional; absent = the R6 reading)
-  6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name', 'weight_pending'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'], EngineOrderGroup: [...historicalKeySets[5].EngineOrderGroup, 'promise_ms'] },
+  6: v6,
+  // 24 v0.3 §4: v7 = v6's key set; the fold ItemsTakenBack is new
+  7: v6,
 } as const;
 
 type Current = (typeof KEY_SETS)[typeof ENGINE_STATE_VERSION];
@@ -202,7 +205,7 @@ describe('@pos/engine EngineState v6', () => {
   it('[03a #56, #160] buildEngineState(engine-log.v6.json) deep-equals engine-state.v6.json; the key set is snapshotted per ENGINE_STATE_VERSION', () => {
     // ⚠️ 03a v1.2.10 §3.3 (STAB-6, STAB-7): v5 (was 4) adds max_delay_ms, priority_at, arrived_at on a line, the two
     // priority fields on a group and EngineState.priority_due. 03a v1.2.2 (B2-2): v4 (was 3) added done_undone.
-    expect(ENGINE_STATE_VERSION).toBe(6);
+    expect(ENGINE_STATE_VERSION).toBe(7); // 24 v0.3 §4: v7 adds the fold ItemsTakenBack; its log is v6's, with one dish served and taken back
     const log = (fixture(`engine-log.v${ENGINE_STATE_VERSION}.json`) as unknown[]).map((e) => parseEvent(e));
     // ⚠️ 03a v1.2.11 §3.5.8 PK-11, test 189 (M-7, m-13, R2-m-4): the v6 log holds pickup orders. O1 (pickup +60) has
     // a sync karahi and four held lines: a from-stock kebab (immediate), fries on the batch fryer, a drink on the FIFO
@@ -213,6 +216,7 @@ describe('@pos/engine EngineState v6', () => {
       'OrderPlaced', 'ItemAdded', 'ItemAdded', 'ItemAdded', 'ItemAdded', 'ItemAdded', 'StockReserved',
       'OrderPlaced', 'ItemAdded', 'ItemAdded', 'OrderPlaced', 'ItemAdded',
       'OrderBoosted', 'FireDispatched', 'FireDispatched', 'FireDispatched', 'ItemStarted', 'ItemStarted', 'ItemStarted', 'ItemDone',
+      'ItemServed', 'ItemsTakenBack', // 24 v0.3
     ]);
     const { diagnostics, ...state } = buildEngineState(deepFreeze(log));
     expect(diagnostics).toEqual([]);
@@ -246,6 +250,9 @@ describe('@pos/engine EngineState v6', () => {
     expect(Object.keys(state.priority_due).sort()).toEqual(['O1:0', 'O1:1', 'O1:2', 'O1:3', 'O1:4']);
     // weight_pending is optional (EQ1-8): absent on a line not waiting for a weight, as on every line here.
     for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...KEY_SETS[6].EngineLine].filter((k) => k !== 'weight_pending').sort());
+    // The v6 log (frozen) folds to the v6 state unchanged.
+    const { diagnostics: v6Diagnostics, ...was6 } = buildEngineState((fixture('engine-log.v6.json') as unknown[]).map((e) => parseEvent(e)));
+    expect([v6Diagnostics, was6]).toEqual([[], fixture('engine-state.v6.json')]);
     // The v5 log (frozen, R2-m-4: no pickup order) folds to the v5 state unchanged under the v6 meaning, its lines
     // with the v6 defaults (⚠️ 03a v1.2.11 §3.3 D7: from_point_id / from_point_name null, not moved).
     const { diagnostics: v5Diagnostics, ...v5 } = buildEngineState(deepFreeze((fixture('engine-log.v5.json') as unknown[]).map((e) => parseEvent(e))));
@@ -300,7 +307,7 @@ describe('@pos/engine EngineState v6', () => {
     const last = log[log.length - 1]!;
     const now = last.recorded_at;
     const doneAt = now + 60_000;
-    const drinkDone = deepFreeze({ ...last, seq: last.seq + 1, event_id: '01J00000000000000000000999', recorded_at: doneAt, occurred_at: doneAt, payload: { order_item_id: 'D1', done_at: doneAt, source: 'tap' } }) as PosEvent;
+    const drinkDone = deepFreeze({ ...last, event_type: 'ItemDone', seq: last.seq + 1, event_id: '01J00000000000000000000999', recorded_at: doneAt, occurred_at: doneAt, payload: { order_item_id: 'D1', done_at: doneAt, source: 'tap' } }) as PosEvent;
     const ready = (s: EngineState, t: number): boolean => groupReadiness(s, 'O2', t).every((g) => g.waiting.length === 0);
     for (const [name, s] of [['live', live], ['full replay', replay], ['snapshot', snapshot]] as const) {
       expect(s.orders.O2, name).toMatchObject({ pickup_at_ms: T0 + 2_400_000, boosted: true });
@@ -386,7 +393,7 @@ describe('@pos/engine EngineState v6', () => {
   it('[03a §3.12] ENGINE_REPLAY_EVENTS are the §3.12 lists per stream', () => {
     expect(ENGINE_REPLAY_EVENTS).toEqual({
       order: [
-        'OrderPlaced', 'OrderLinesAdded', 'ItemAdded', 'ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemServed',
+        'OrderPlaced', 'OrderLinesAdded', 'ItemAdded', 'ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemServed', 'ItemsTakenBack',
         'ItemRemoved', 'ItemVoided', 'ItemMovedToStock', 'ItemReturned', 'OrderBoosted', 'OrderHeld', 'HeldOrderSent', 'ItemsReleased', // ⚠️ 03a v1.2.14 S6b
         'SlipWarned',
         'AlertClosed', 'LinePrioritized', 'PassPointLinesMoved', // ⚠️ 03a v1.2.11 §3.12 D7

@@ -10,6 +10,7 @@ import type {
   ItemStartedPayload,
   ItemVoidedPayload,
   ItemsReleasedPayload,
+  ItemsTakenBackPayload,
   LinePrioritizedPayload,
   OrderGroupPayload,
   OrderLinePayload,
@@ -887,6 +888,106 @@ function foldItemServed(state: EngineState, event: PosEvent, o: FoldOptions): En
   return next;
 }
 
+// 24 v0.3 §4 ItemsTakenBack: dishes given out come back. Nothing is planned, booked or drawn: a ready dish takes no place,
+// and one back to cooking counts at its station as after an Undo Done (live.ts reads its Start).
+//   - a served row: `to` done → done, standing since the event's done_at; `to` cooking → cooking with its old Start, and
+//     done_undone, so an auto_done station waits for a tapped Done. A missing started_at is set: the next serving must not
+//     read the row as never started (stock.ts ItemServed).
+//   - a row handed over and never served is still done here: only its point and carry may change.
+//   - `reentry`: the order, and each listed row the engine does not hold, made anew at done with no place, in a group of
+//     its own with no promise; its draws as copied with nothing reserved.
+// A row the engine never holds (nothing is cooked for it) is passed over.
+function foldItemsTakenBack(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
+  const p = event.payload as unknown as ItemsTakenBackPayload;
+  const at = event.recorded_at;
+  checkStream(event, p.order_id, p.lines[0]!.order_item_id);
+  const back = new Map(p.lines.map((l) => [l.order_item_id, l]));
+  let next = state;
+  if (p.reentry !== null) {
+    const missing = p.reentry.lines.filter((r) => next.lines[r.line.order_item_id] === undefined);
+    const held = next.orders[p.order_id] ?? newOrder(p.order_id, p.reentry.order_header, [], at);
+    const groups = { ...held.groups };
+    missing.forEach((r, i) => {
+      const group_id = `${p.order_id}:${held.next_group_index + i}`;
+      const line = comesInAgain(next, p.order_id, group_id, r, back.get(r.line.order_item_id)!, at);
+      groups[group_id] = { target_land_ms: line.deadline_ms, line_ids: [line.order_item_id], priority_land_ms: null, priority_delay_ms: null, promise_ms: null };
+      next = setLine(next, line, o);
+    });
+    next = setOrder(next, { ...held, groups, next_group_index: held.next_group_index + missing.length, line_ids: [...held.line_ids, ...missing.map((r) => r.line.order_item_id)] }, o);
+  }
+  for (const b of p.lines) {
+    const line = next.lines[b.order_item_id];
+    if (line === undefined || line.order_id !== p.order_id || (line.stage !== 'served' && line.stage !== 'done')) continue;
+    const where = { point_id: b.point_id, carry_ms: b.carry_ms };
+    if (line.stage === 'done') next = patchLine(next, line.order_item_id, where, o);
+    else if (b.to === 'cooking') next = patchLine(next, line.order_item_id, { ...where, stage: 'cooking', done_at: null, started_at: line.started_at ?? line.fired_at ?? b.given_at, done_undone: true }, o);
+    else next = patchLine(next, line.order_item_id, { ...where, stage: 'done', done_at: b.done_at, started_at: line.started_at ?? b.done_at }, o);
+  }
+  const order = next.orders[p.order_id];
+  if (next === state || order === undefined) return state;
+  return touchOrder(setOrder(next, { ...order, last_served_at: null }, o), p.order_id, at, o.scope);
+}
+
+/** The order the removal step leaves alone: this one, unless every row that was cooked comes in again with the event. */
+function heldByTakeBack(event: PosEvent): string | undefined {
+  const p = event.payload as unknown as ItemsTakenBackPayload;
+  const again = new Set(p.reentry?.lines.map((r) => r.line.order_item_id));
+  const cooked = p.lines.filter((l) => l.to === 'cooking' || l.done_at !== null);
+  return cooked.every((l) => again.has(l.order_item_id)) && p.reentry !== null ? undefined : p.order_id;
+}
+
+/** A row the engine let go, from its own copies; never refused: the dish stands at the Pass whatever its station is today. */
+function comesInAgain(state: EngineState, order_id: string, group_id: string, r: NonNullable<ItemsTakenBackPayload['reentry']>['lines'][number], b: ItemsTakenBackPayload['lines'][number], at: number): EngineLine {
+  const { line: l, item } = r;
+  const batch = state.stations[l.station_id]?.type === 'batch';
+  const fresh = (batch ? item.program_cook_time_ms : item.cook_time_ms) ?? item.cook_time_ms ?? item.program_cook_time_ms ?? 0;
+  const stock = batch ? item.stock_program_cook_time_ms : item.stock_time_ms;
+  return {
+    order_item_id: l.order_item_id,
+    order_id,
+    group_id,
+    serve_mode: 'immediate',
+    station_id: l.station_id,
+    alternates: l.alternates.map((a) => ({ ...a })),
+    point_id: b.point_id,
+    carry_ms: b.carry_ms,
+    units: lineUnits(item),
+    prep_ms: item.prep_buffer_ms ?? 0,
+    cook_ms: l.from_stock ? (stock ?? fresh) : fresh,
+    full_cook_ms: fresh,
+    from_stock: l.from_stock,
+    program_id: item.program_id,
+    stock_cook_ms: stock,
+    stock_program_id: item.stock_program_id,
+    draws: item.stock_draws.map((d) => ({ stock_item_id: d.stock_item_id, quantity: d.quantity, reserved: 0 })),
+    reserved_seq: null,
+    weight_pct: l.weight_pct,
+    max_early_ms: l.max_early_ms,
+    max_late_ms: l.max_late_ms,
+    max_carry_ms: l.max_carry_ms,
+    stage: 'done',
+    fire_ms: null,
+    deadline_ms: b.done_at! + b.carry_ms,
+    fired_at: b.done_at,
+    started_at: b.done_at,
+    done_at: b.done_at,
+    mark: null,
+    return_of: null,
+    load_id: null,
+    booked: null,
+    capped: false,
+    routed_station_id: item.station_id ?? l.station_id,
+    expedited: false,
+    rounds: null,
+    done_undone: false,
+    max_delay_ms: item.max_delay_ms ?? null,
+    priority_at: null,
+    arrived_at: at,
+    from_point_id: null,
+    from_point_name: null,
+  };
+}
+
 // §3.4 ItemRemoved / ItemVoided: any stage before served → removed / voided. BF-12: a partial ItemVoided
 // (units < the line's units) is partialVoid below; a void of the whole line ends it. 03a v1.2 Q-4: an ItemRemoved
 // with units < the line's units takes the same path; units absent or ≥ the line's units removes the whole line.
@@ -1371,7 +1472,7 @@ export function applyEvents(state: EngineState, events: readonly PosEvent[], opt
 // applyEvents' private maps. Not in the package index.
 export function foldNamed(state: EngineState, event: PosEvent, opts?: ApplyOptions, batch?: BatchMaps): { next: EngineState; named: FoldScope } {
   const strict = opts?.strict ?? true;
-  const skip = event.event_type === 'OrderLinesAdded' ? (event.payload as { order_id?: string }).order_id : undefined;
+  const skip = event.event_type === 'OrderLinesAdded' ? (event.payload as { order_id?: string }).order_id : event.event_type === 'ItemsTakenBack' ? heldByTakeBack(event) : undefined;
   const named = new FoldScope(batch);
   const o: FoldOptions = { strict, prune: opts?.prune ?? true, scope: named };
   const base = removeOrders(state, exitedOrderIds(state, event.recorded_at, skip), event, o);
@@ -1623,6 +1724,8 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldItemDoneUndone(state, event, o);
     case 'ItemServed':
       return foldItemServed(state, event, o);
+    case 'ItemsTakenBack':
+      return foldItemsTakenBack(state, event, o);
     case 'ItemRemoved':
       return foldItemEnded(state, event, o, 'removed');
     case 'ItemVoided':

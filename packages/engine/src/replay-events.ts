@@ -8,6 +8,7 @@ export const ENGINE_REPLAY_EVENTS = {
     'ItemDone',
     'ItemDoneUndone',
     'ItemServed',
+    'ItemsTakenBack', // ⚠️ 24 v0.3 §4
     'ItemRemoved',
     'ItemVoided',
     'ItemMovedToStock',

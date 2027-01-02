@@ -94,6 +94,7 @@ export * from './events/order/ItemStarted.v1.js';
 export * from './events/order/ItemDone.v1.js';
 export * from './events/order/ItemDoneUndone.v1.js';
 export * from './events/order/ItemServed.v1.js';
+export * from './events/order/ItemsTakenBack.v1.js'; // 24 v0.3 §3
 export * from './events/order/ItemRemoved.v1.js';
 export * from './events/order/ItemVoided.v1.js';
 export * from './events/order/ItemMovedToStock.v1.js';

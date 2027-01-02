@@ -4,4 +4,5 @@
 // 03a v1.2.10 §3.3 (STAB-6, STAB-7): v5 adds EngineLine.max_delay_ms / priority_at / arrived_at,
 // groups[].priority_land_ms / priority_delay_ms and EngineState.priority_due).
 // 03a §3.5.8 PK-11: v6 replays pickup orders under the whole-order hold rules.
-export const ENGINE_STATE_VERSION = 6;
+// 24 v0.3 §4: v7 folds ItemsTakenBack (a given-out line opens again, an order that left comes in again).
+export const ENGINE_STATE_VERSION = 7;
