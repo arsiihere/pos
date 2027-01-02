@@ -29,16 +29,17 @@ export async function syncConfig(
   log?: Pick<FastifyBaseLogger, 'error'>, // 08b N-4: inventory_key_invalid
 ): Promise<SyncConfigResult> {
   const result = await readConfig(pool, tenant, query, log);
-  await recordHubTimes(pool, clock, tenant, result.kind === 'not_modified');
+  await recordHub(pool, clock, tenant, result.kind === 'not_modified', query.features);
   return result;
 }
 
-// 01a §6.1 step (6), 01b B19: after the read, no lock held by it; 304 → both times, 200 → hub_last_seen_at only.
-async function recordHubTimes(pool: pg.Pool, clock: Clock, tenant: TenantContext, upToDate: boolean): Promise<void> {
+// 01a §6.1 step (6), 01b B19: after the read, no lock held by it; 304 → both times, 200 → hub_last_seen_at only. TP-3: and
+// what the hub can do, as it says now.
+async function recordHub(pool: pg.Pool, clock: Clock, tenant: TenantContext, upToDate: boolean, features: string[] | undefined): Promise<void> {
   await new TenantScopedRepository(tenant, pool).query(
-    `UPDATE branches SET hub_last_seen_at = $4${upToDate ? ', hub_synced_at = $4' : ''}
+    `UPDATE branches SET hub_last_seen_at = $4, hub_features = $5::text[]${upToDate ? ', hub_synced_at = $4' : ''}
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
-    [tenant.branchIds[0]!, clock.branchNow()],
+    [tenant.branchIds[0]!, clock.branchNow(), features ?? null],
   );
 }
 
