@@ -251,7 +251,8 @@ describe('changed_versions and one version builder (01b B23, §5.3, §6)', () =>
       .filter((file) => !file.endsWith('.test.ts') && readFileSync(file, 'utf8').includes('sha256hex(canonicalJson('))
       .map((file) => relative(src, file));
     // ⚠️ 08b v1.0 (r1, AD-22): the recipes module's own V13 version builder
-    expect(hits.sort()).toEqual(['modules/billing-settings/versions.ts', 'modules/config-sync/service.ts', 'modules/menu-variants/versions.ts', 'modules/recipes/versions.ts', 'modules/restaurant/versions.ts', 'modules/rules/versions.ts' /* 23 v0.2 §3 */, 'modules/staff-roles/versions.ts', 'modules/stock-ordering/versions.ts' /* 15 v0.3 O-3: the ordering row's */]);
+    // 20 §4: the prices by order type have their own V13 builder too
+    expect(hits.sort()).toEqual(['modules/billing-settings/versions.ts', 'modules/config-sync/service.ts', 'modules/menu-variants/versions.ts', 'modules/recipes/versions.ts', 'modules/restaurant/versions.ts', 'modules/rules/versions.ts' /* 23 v0.2 §3 */, 'modules/staff-roles/versions.ts', 'modules/stock-ordering/versions.ts' /* 15 v0.3 O-3: the ordering row's */, 'modules/type-prices/versions.ts']);
   });
 });
 

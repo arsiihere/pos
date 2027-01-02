@@ -193,6 +193,9 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   // 17 v0.4 §6
   'GET /v1/admin/branches/:branch_id/forms': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/forms` }),
   'PUT /v1/admin/branches/:branch_id/forms': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/forms`, payload: { expected_version: 0, forms: [] } }),
+  // 20 §4
+  'GET /v1/admin/type-prices': (ids) => ({ url: `/v1/admin/type-prices?branch_id=${ids.branchId}` }),
+  'PUT /v1/admin/type-prices': (ids) => ({ url: '/v1/admin/type-prices', payload: { branch_id: ids.branchId, version: 'v', percents: [], fixed: [] } }),
   // 23 §3
   'GET /v1/admin/rules': (ids) => ({ url: `/v1/admin/rules?branch_id=${ids.branchId}` }),
   'PUT /v1/admin/rules': (ids) => ({ url: '/v1/admin/rules', payload: { branch_id: ids.branchId, expected_version: 'v', changes: [] } }),

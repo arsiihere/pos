@@ -356,6 +356,32 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.totals).toMatchObject({ revenue_minor: String(revenue), sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
   });
 
+  it('[20 P-16] a dish by order type, only when the branch has prices by order type: the parts add up to the row, in the same 5 statements', async () => {
+    await start();
+    const t1 = takeaway([{ order_item_id: 'BT_T', item_id: FX.naan, quantity: 2 }]);
+    const p1 = appendOrder(kit!.hub, { order_type: 'parking', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'BT_P', item_id: FX.naan, quantity: 3 }] }).order_id;
+    const dl = dealX2(kit!.hub, { prefix: 'BT' });
+    for (const o of [t1, p1, dl.order_id]) costAll(o);
+    for (const o of [t1, p1, dl.order_id]) await closeBill(kit!, { order_id: o });
+    const plain = await day();
+    expect(plain.items.some((i) => 'by_type' in i)).toBe(false);
+
+    useConfig({}, { ...branchConfig()!, type_prices: { parking: { items: { [FX.naan]: 5_000 } } } } as BranchConfig);
+    const d = await day(); // `day` holds the call to 5 statements
+    const naan = d.items.find((i) => 'item_id' in i && i.item_id === FX.naan)!;
+    expect(naan.by_type).toEqual([
+      { order_type: 'takeaway', sold: 2, sales_minor: String(netOf('BT_T')), cost_minor: 200 },
+      { order_type: 'parking', sold: 3, sales_minor: String(netOf('BT_P')), cost_minor: 300 },
+    ]);
+    for (const row of d.items) {
+      expect(row.by_type!.reduce((n, x) => n + x.sold, 0)).toBe(row.units_sold);
+      expect(row.by_type!.reduce((n, x) => n + BigInt(x.sales_minor), 0n).toString()).toBe(row.revenue_minor);
+      expect(row.by_type!.reduce((n, x) => n + x.cost_minor!, 0)).toBe(row.cost_minor);
+    }
+    const bare = d.items.map(({ by_type: _by, ...row }) => (void _by, row));
+    expect({ ...d, items: bare }).toEqual(plain);
+  });
+
   it('[07 v0.9.8 §22 Q-19] a removed deal and a voided deal (header + parts, as the cascade writes them) are never sold: no deal row, no part units in any item row', async () => {
     await start();
     const removed = dealX2(kit!.hub, { prefix: 'RD' }); // header ×2, karahi part ×2, naan part ×4

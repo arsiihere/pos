@@ -1,6 +1,8 @@
 import { branchRules, resolveRule } from '@pos/domain';
 import { selectRules } from '../rules/repository.js';
 import { selectSnapshotTableQr } from '../table-qr/service.js';
+import { selectTypePrices } from '../type-prices/repository.js';
+import { snapshotTypePrices } from '../type-prices/snapshot.js';
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { selectForms } from '../forms/repository.js';
 import { selectSnapshotOrdering } from '../stock-ordering/repository.js';
@@ -93,7 +95,7 @@ interface DrawRow {
   quantity_per_sale_unit: number;
 }
 
-// §6.1 step 3, §4.3 (01c §6.17, §4.6): 35 fixed statements (23 §3: + 1 order settings; 02q §5.3: + 1 table_qr; ⚠️ 17 v0.4 §3: + 1 forms; ⚠️ 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
+// §6.1 step 3, §4.3 (01c §6.17, §4.6): 36 fixed statements (23 §3: + 1 order settings; 20 §4: + 1 type prices; 02q §5.3: + 1 table_qr; ⚠️ 17 v0.4 §3: + 1 forms; ⚠️ 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
 // items with this branch's rows, draws, modifier groups with options, this branch's option rows, links, this
 // branch's deal rows, the deals sold here with their active parts and choices, deal windows, schema 3's points,
 // alternates, carry times, engine settings, goes-with (01b v1.5 B-8), and schema 4's zones with their lists (01a v2.2
@@ -357,6 +359,8 @@ export async function buildSnapshotBody(
   // 02q §5.3: the table_qr key, one statement; absent while the owner has never saved it
   const tableQr = await selectSnapshotTableQr(level, branchId, { items: new Set(items.map((i) => i.item_id)), deals: new Set(dealRows.map((d) => d.deal_id)), categories: new Set(categories.map((c) => c.category_id)) });
 
+  // 20 §4: the branch's prices by order type, one statement; the key is absent when no price differs
+  const typePriceRows = await selectTypePrices(level, branchId);
   // 23 v0.2 §3, E-2: the order settings worked out for this branch, one statement; the key is absent when nothing differs
   const orderRules = branchRules(await selectRules(level, branchId), branchId, items);
 
@@ -382,6 +386,7 @@ export async function buildSnapshotBody(
   // price_minor, else the linked item's effective branch price.
   const branchRows = new Map(optionBranches.map((row) => [row.option_id, row]));
   const itemsById = new Map(items.map((item) => [item.item_id, item]));
+  const followsItem = new Map<string, string>();
   const groups: Array<{
     modifier_group_id: string;
     name: string;
@@ -411,7 +416,9 @@ export async function buildSnapshotBody(
     if (atBranch?.is_offered === false) continue;
     const linked = row.linked_item_id === null ? undefined : itemsById.get(row.linked_item_id);
     if (row.linked_item_id !== null && (linked === undefined || linked.sale_unit !== 'piece' || linked.requires_weighing)) continue;
-    const price = atBranch?.price_minor_override ?? row.price_minor ?? linked?.price_minor;
+    const ownPrice = atBranch?.price_minor_override ?? row.price_minor;
+    const price = ownPrice ?? linked?.price_minor;
+    if (ownPrice === null) followsItem.set(row.option_id, row.linked_item_id!); // 20 P-8
     group.options.push({
       option_id: row.option_id,
       name: row.option_name!,
@@ -455,7 +462,7 @@ export async function buildSnapshotBody(
     list.push({ start_ms: w.start_ms, end_ms: w.end_ms });
     dealWindowsById.set(w.deal_id, list);
   }
-  const deals: Array<Record<string, unknown> & { deal_id: string; parts: SnapshotDealPart[] }> = [];
+  const deals: Array<Record<string, unknown> & { deal_id: string; category_id: string; price_minor: number; parts: SnapshotDealPart[] }> = [];
   for (const row of dealRows) {
     let deal = deals.at(-1);
     if (deal === undefined || deal.deal_id !== row.deal_id) {
@@ -566,6 +573,18 @@ export async function buildSnapshotBody(
     }
   }
 
+  const sentGroups = offeredGroups.filter((group) => referenced.has(group.modifier_group_id));
+  const sentDeals = deals.filter((deal) => deal.parts.every((part) => part.choices.length > 0));
+  const typePrices = snapshotTypePrices(
+    typePriceRows,
+    {
+      items: items.map((item) => ({ item_id: item.item_id, category_id: item.category_id, price_minor: Number(item.price_minor) })),
+      options: sentGroups.flatMap((group) => group.options.map((o) => ({ option_id: o.option_id, price_minor: o.price_minor, follows_item_id: followsItem.get(o.option_id) ?? null }))),
+      deals: sentDeals,
+    },
+    header.currency_code,
+  );
+
   return {
     snapshot_schema_version: SNAPSHOT_SCHEMA_VERSION,
     config_version: header.config_version,
@@ -589,7 +608,7 @@ export async function buildSnapshotBody(
     })),
     variant_groups: variantGroups,
     stock_items: stockItems,
-    modifier_groups: offeredGroups.filter((group) => referenced.has(group.modifier_group_id)),
+    modifier_groups: sentGroups,
     items: items.map((item) => ({
       ...item,
       price_minor: Number(item.price_minor), // BIGINT arrives as a string (S27)
@@ -597,7 +616,7 @@ export async function buildSnapshotBody(
       availability_windows: windowsOf('item', item.item_id),
       modifier_group_ids: groupIdsByItem.get(item.item_id) ?? [],
     })),
-    deals: deals.filter((deal) => deal.parts.every((part) => part.choices.length > 0)),
+    deals: sentDeals,
     // 23 E-12: an older hub follows the branch's percent through the old key
     engine_settings: { ...engineSettings, dish_late_pct: resolveRule(orderRules, 'late.orange_pct') },
     goes_with: goesWith,
@@ -609,6 +628,7 @@ export async function buildSnapshotBody(
     forms,
     ...(delivery !== undefined ? { delivery } : {}),
     ...(tableQr !== undefined ? { table_qr: tableQr } : {}),
+    ...(typePrices !== undefined ? { type_prices: typePrices } : {}),
     ...(orderRules !== undefined ? { order_rules: orderRules } : {}),
   };
 }

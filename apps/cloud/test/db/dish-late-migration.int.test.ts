@@ -4,7 +4,7 @@ import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
 import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../helpers/scratch-db';
 
-// ⚠️ 03b v1.0.55 KR4-3: a scratch database at 0051, then 0052_dish_late_from.sql (0053 moves the percent on: order-rules-migration): 125 is the default,
+// ⚠️ 03b v1.0.55 KR4-3: a scratch database at 0051, then 0052_dish_late_from.sql (0054 moves the percent on: order-rules-migration): 125 is the default,
 // a branch on the old 150 moves to it, a percent the owner typed stays, and every hub receives it.
 
 const T = 1_761_000_000_000;

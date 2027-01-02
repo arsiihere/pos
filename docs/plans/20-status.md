@@ -2,7 +2,9 @@
 
 Way of working: `08e-loop.md`, with the order and the PRs of `20-order-changes-plan.md`. The fixer writes this file on the working branch with every push.
 
-**State: BUILD. Step A1 (Part 1, prices by order type), branch `qr/20-type-prices`.**
+**State: READY FOR MERGE. Step 1 (prices by order type), branch `qr/20-type-prices`, tested commit `0eeaf518cc95`** (everything after it is docs).
+
+QA CLEAN on 2027-01-02 16:43 on that commit: no blocker, no major, every sum as on paper. Its last round repeated A, B1, B2, B5 and B6; the side by side with the old build, discount, tax included, return, day report and food cost were OK on the earlier builds and were not repeated (since then only screens changed: the owner page and its forms, the names in Held and Open orders, the delivery read-back). `origin/main` has nothing that is not in the branch. Local: typecheck, lint, 3 540 related tests, the browser story on the tablet 7 of 7 (on the kiosk it skips itself); the owner app's look check 328 on the same code. The full CI has not run: it runs on the PR.
 
 This file is line A. Line B (late times, hand-over, cooked and ready) belongs to the inventory lead; see the plan.
 
@@ -16,7 +18,11 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | # | Task | State |
 |---|---|---|
 | 0 | The "nothing set" proof | done: `apps/cloud/test/type-prices/nothing-set.int.test.ts`, the bytes of the demo restaurant's three branches (own prices at two of them) from before any change; golden files untouched |
-| 1 to 11 | | – |
+| 1 | Rows for the other specs | done: 01a v2.30, 01c v1.9, 02b v1.0.78, 02q v1.3, 08 v1.4.13, 12 v1.12, the index |
+| 2 | `typePrice()` | done, with `typePricer()` (P-3, P-8, P-9 for one branch's set): the builder and the owner's page use the same |
+| 3 | `type_prices`, `configForType()` | done |
+| 4 | Cloud: migration 0053, `GET` and `PUT /v1/admin/type-prices` | done: 6 statements to read, the same number for 8 and for 308 things |
+| 5 to 11 | | – |
 
 ## From the lead
 
@@ -26,8 +32,63 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 
 2027-01-02, third note: **tasks 0 to 4 read by the lead, good work.** Your five points: all yes, as built (the exponent, `currency_code` and `categories` in `GET`, `kind: 'category'` in `sleeping`, the answer of `PUT`, `branches.hub_features`). Go on with 5. At the merge the migration number and the audit list (`config_audit_entity_check`) are made again over what is on `main` then: line B adds `order_rule` to the same list.
 
+2027-01-02, fourth note: **the code of A1 up to `0eeaf518c` read by the lead**: the price rule, the snapshot, the hub's two readers, the owner's save, food cost. No finding. Your three notes after task 7 and 4 to 6 of tasks 8 to 11: all yes, as built. The decisions:
+
+- **Point 7 (QA's T-3): leave it as built, not a bug.** P-17 asks for the right that changes menu prices today, and the server gives that to an owner of one branch for their own branch. Another branch stays closed to them, also as the target of "Copy to another branch": QA looks at that once.
+- **Point 1:** stays as built; the line is in P-12 now.
+- **Points 8 and 9: LATER**, they stand in the plan. None of them counts against CLEAN.
+- **Before READY FOR MERGE:** merge `origin/main` in; migration number and audit list over what is there then. Line B has no PR open today.
+
 **Two lines now:** files and who goes first stand in the plan. For A1: nothing in `packages/engine`, `features/kds/`, `features/pass/`, `hub/src/kds/`, `hub/src/print/`; task 10 (food cost) is one small commit.
 
 ## FOR THE LEAD
 
-–
+Nothing here stops me. From the two reviews after task 7:
+
+1. **P-12 "the order is never refused for it" has one exception today:** a delivery on cash where the customer "gives Rs 1,500" (12 DR-3). The tablet shows 1,450 with old prices, the hub reckons 1,570: `400 … pays_with_minor: below_due`, as for any bill above the note. I leave it (the note really is too small); the screen then shows that refusal, not the P-12 sentence. Say so if you want it otherwise, and a line in P-12 would help.
+2. **For the owner, only with paisa or cents in a menu price:** whole-unit rounding (P-6) can turn the direction: 1.25 with +10 % is 1.00, 1.80 with −5 % is 2.00. A menu in whole rupees never does this. Built as P-6 says.
+3. **Small additions of mine:** a category with nothing sold at the branch sleeps too, and so does an extra that no dish there offers (else a save could lose them without a word). `GET` has 7 statements (8 allowed).
+
+From tasks 8 to 11, built so unless you say otherwise:
+
+4. An upright tablet (below 1024 px) shows one type at a time, like the phone: five price columns beside the menu are wider than the page there.
+5. A deal's surcharges stand as quiet rows under the deal and count in the summary before Save. Prices of things not sold here now: one sentence, they stay.
+6. `by_type[].sales_minor` of the food cost is a text like `revenue_minor`. Five icons were added to the owner app. The Urdu nav items may take two lines.
+
+7. **QA T-3, please decide (P-17):** an owner of one branch only can change that branch's prices by order type. QA expects a closed page, because the item form is closed for that person. Built like 01c's general rule ("branch-level writes need the branch in `allowed_branch_ids`"): the server takes an item's own branch price from that person today, and in the deal form and the choice group form the branch rows are open to them; only the item form is closed. I recommend to leave it. If you want it closed: the page read only and a `403` on `PUT`, a small change.
+
+8. **QA T-6, please decide:** the cashier's search box says "Type item — e.g. 4 naan", the key hint "half karahi", also in a cafe or a shop. Old words of the takeaway screen, used by its browser tests; not of this step. I recommend LATER, as its own small change with words that fit every business.
+9. **QA T-7, the rest of its list of looks:** not done, I recommend LATER for all: the column names scroll away with a long table; the line in the item, deal and choice forms shows the saved prices, not the one being typed; the branch box cuts a long Urdu name at 1280 (shared by all owner pages); the "Prices changed" word at the desk is a short toast, and the guest's phone changes a price without a word; the menu has both "Prices by order type" and "Delivery prices" (stock), easy to mix up: if you want another name for one of them, say which. "50 % more" on 3,517.50 → 3,518 is as P-19 says (a little more than half).
+
+(Your yes to the five points of tasks 0 to 4: read, thank you.)
+
+## Build, A1 (the fixer writes)
+
+| Task | State |
+|---|---|
+| 0 to 4 | done, read by the lead |
+| 5 Snapshot | done: final prices, only those that differ; + 1 statement for the builder, always (the bounds of the config tests moved by one, the reason beside each) |
+| 6 `features=type_prices` | done: in the UPDATE of the hub's times, no more statements; odd names are left out, never a refusal |
+| 7 Hub, money | done: `configForType` in `buildSubmit` and the guest menu, `food_total_minor`; the evening of 31 deliveries kept from `main` gives the same bytes but for that one added field. Two fresh reviews: no blocker, no major; five small points repaired |
+| 8 Order screens | done: tablet, counter, delivery, parking, one source for the prices (`type-prices-source.test.ts` keeps it so); "Prices were changed" by the hub's own sum |
+| 9 Owner page | done: pictures 01 to 03b, looked at in 4 sizes and both languages (`e2e/owner-audit/type-prices.spec.ts`) |
+| 10 Food cost | done: a dish opens into one row per type; the same 5 statements; nothing set = the same answer, byte for byte |
+| 11 Browser story | done: `e2e/20-type-prices.spec.ts`, 7 tests, `20-` in the shard list; all 320 looks of the owner app green |
+| Last review | done by a fresh reader, rule by rule: no blocker, no wrong price; one major repaired ("Use mine" after a dish left the branch blocked every save) and four small ones (the marks of a copy, "Prices changed" after Resume); the tests it missed are there but one: a queued round replayed against a real hub with new prices (QA's B6) |
+| Kit | the kitchen, a cafe, a shop where nothing is cooked; a second branch with its own menu prices; two owner apps (4000, 4001); `before` and `after` switch between main's build `9b28d3d57` and this one, the same restaurant and clock |
+
+## QA, step 1 (kit, phase 20)
+
+Results so far on `a8df07a10aca`: A (nothing set, the same evening on both builds: everything the same), B1 to B7 and B9 done, all sums as on QA's paper.
+
+| Bug | Class | State |
+|---|---|---|
+| T-1 delivery read-back says "750×" for 0.75 kg (older than this step) | A minor | CLOSED by QA |
+| T-2 a wrong percentage was not shown | A major | CLOSED by QA |
+| T-3 an owner of one branch may change its prices | question | CLOSED: the lead, as built (P-17) |
+| T-4 no X in the sheets, the list opened scrolled down, no icons on the tabs | A major | CLOSED by QA |
+| T-5 a held delivery and a delivery in Open orders were called Takeaway (older) | A minor | CLOSED by QA |
+| T-6 "e.g. 4 naan" in a cafe (older) | question | LATER (the lead) |
+| T-7 twelve small looks | A minor | six repaired, to re-test: Enter takes the fixed price, steady columns, the line under the price in the deal and choice forms, the red "cannot be reached" goes when the cloud is back, a copy says under which types prices are replaced, a surcharge far off is marked; the rest: LATER (the lead) |
+
+The build in the kit is `0eeaf518cc95`; QA does its last round on it. `origin/main` was looked at on 2027-01-02: nothing there that is not in this branch.

@@ -181,7 +181,7 @@ describe('[23 §5] Late times', () => {
     search('johar');
     expect(words(q('[data-card="different"]'))).toContain(t('rules.none_found'));
     search('cola');
-    expect(line('i|COLA')).toContain('Same as category');
+    expect(line('i|COLA')).toBe('ColaDish in Drinksready 9 minSame as all branches');
     // 125 is the usual number, and here the branch's own, as all branches have 140
     setValue(box(PCT), '125');
     await save();
@@ -233,6 +233,39 @@ describe('[23 §5] Late times', () => {
     expect(q('[role="dialog"]')).not.toBeNull();
     await click(button(m.container, t('discard.keep')));
     expect(box(PCT).value).toBe('140');
+  });
+
+  it('"Discard" on the way to Rules throws away what was typed: Rules and Late times say what counts', async () => {
+    const cloud = await show(LATE);
+    setValue(box(PCT), '140');
+    await cloud.go(HOME);
+    expect(words(q('[data-rule="orange"]'))).toContain('At 125 % of its time');
+    await cloud.go(LATE);
+    expect([box(PCT).value, button(m.container, t('rules.save')).disabled]).toEqual(['125', true]);
+  });
+
+  it('[E-1] a branch names what is set for all branches: listed, counted, with the word for it; its own goes on top', async () => {
+    const cloud = await show({ name: 'rules_late', branch: 'B1' }, { rows: [row(PCT, 200, { category_id: 'C2' }), row('late.press_start_min', 'off', { item_id: 'H' }), row('late.press_start_min', 'off', { item_id: 'F' })] });
+    expect([line('c|C2'), line('i|H|F')]).toEqual(['DrinksCategoryorange 200 %Same as all branches', 'Chicken KarahiAll 2 sizes · Dish in KarahiStart offSame as all branches']);
+    search('karahi');
+    expect(line('c|C1')).toContain('usual');
+    search('');
+    await open('c|C2');
+    const d = '[role="dialog"] ';
+    expect(button(q('[role="dialog"]')!, t('rules.same_as_all')).disabled).toBe(true);
+    setValue(box('late.stands_min', d), '7');
+    await click(button(m.container, t('rules.use')));
+    expect(line('c|C2')).toBe('DrinksCategoryorange 200 % · ready 7 minOwn');
+    setValue(box(PCT), '150');
+    search('karahi');
+    expect(line('c|C1')).not.toContain('usual');
+    await cloud.go(HOME);
+    expect(words(q('[data-rule="orange"]'))).toContain('1 own');
+  });
+
+  it('[§2] an own "not before" number stands in the line too, 0 as well', async () => {
+    await show(LATE, { rows: [row('late.orange_min', 0, { item_id: 'COLA' }), row('late.orange_min', 4, { category_id: 'C1' }), row('late.alert_min', 6, { category_id: 'C1' })] });
+    expect([line('i|COLA'), line('c|C1')]).toEqual(['ColaDish in Drinksorange not before 0 min lateOwn', 'KarahiCategoryorange not before 4 min late · alert not before 6 min lateOwn']);
   });
 
   it('every text has its Urdu', async () => {

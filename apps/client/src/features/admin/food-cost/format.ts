@@ -64,6 +64,13 @@ export function uncoveredText(row: { name: string; reason: UncoveredReason; reve
   return fill(t('food_cost.why_row'), { name: row.name, reason: t(`food_cost.reason.${row.reason}` as MessageKey), amount: moneyText(row.revenue_minor) });
 }
 
+/** 20 P-16: menu cost over sales of one order type, half up as the hub's `fc_bp`; no sales or no cost → null. */
+export function shareBp(x: { sales_minor: string; cost_minor: number | null }): number | null {
+  if (x.cost_minor === null || !DECIMAL.test(x.sales_minor)) return null;
+  const sales = BigInt(x.sales_minor);
+  return sales > 0n ? Number((BigInt(x.cost_minor) * 20_000n + sales) / (2n * sales)) : null;
+}
+
 /** The owner app's "Kind" labels (row A-1, the chips editor's keys), so both pages name a category the same way. */
 export function kindLabel(category: CompCategory): string {
   return t(`branches.chips.kind.${category}` as MessageKey);

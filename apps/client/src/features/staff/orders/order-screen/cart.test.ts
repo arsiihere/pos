@@ -1,5 +1,5 @@
 import { lineTotalMinor, optionChargeMinor, orderLineTotalMinor } from '@pos/domain';
-import type { BranchConfig } from '@pos/events';
+import { configForType, type BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { describe, expect, it } from 'vitest';
 import type { EtaPreviewBody } from '../contracts';
@@ -185,6 +185,21 @@ describe('[02b §8 Ordering screen] cart', () => {
     // qty 1 × 2 deals + "less oil" Rs 40 × 1 per piece of the part (part qty 1 × deal qty 2) = 500 000 + 60 000 + 8 000
     expect(dealHub).toBe(568_000);
     expect(cartTotal(config, { lines: [karahi, mutton, pending, deal] }, units)).toBe(karahiHub + muttonHub + dealHub);
+  });
+
+  it.each([['dine_in', 10], ['takeaway', 20], ['delivery', 30], ['parking', 40]] as const)('[20 §8] %s: the sum of one cart with a plain and a linked extra, a deal with a surcharge and a weight, as the hub reckons it', (type, up) => {
+    const p = (menu: number) => (menu * (100 + up)) / 100;
+    const menu = cfg();
+    const config = configForType({ ...menu, type_prices: { [type]: { items: { I1: p(120_000), I2: p(380_000), I4: p(4_000) }, options: { OPX: p(4_000), OPN: p(4_000) }, deals: { D1: p(250_000) }, surcharges: { P1: { I3: p(30_000) } } } } }, type);
+    const lines = [
+      { key: 'L1', item_id: 'I1', quantity: 2, options: [{ option_id: 'OPX', quantity: 1 }, { option_id: 'OPN', quantity: 2, order_item_id: 'c' }] },
+      { key: 'L2', item_id: 'I2', quantity: 1_250, options: [] },
+      { key: 'L3', item_id: 'I2', quantity: null, options: [] },
+      { key: 'L4', deal_id: 'D1', quantity: 2, options: [], deal_choices: [{ deal_part_id: 'P1', item_id: 'I3', order_item_id: 'a', options: [{ option_id: 'OPX', quantity: 1 }] }, { deal_part_id: 'P2', item_id: 'I4', order_item_id: 'b' }] },
+    ];
+    // menu prices: 2 x 1,200 + 2 x 40 + 4 naan at 40; 1.25 kg at 3,800; 2 deals at 2,500 + 2 x 300 + 2 x 40
+    expect(cartTotal(config, { lines }, configUnits(config))).toBe(p(240_000 + 8_000 + 16_000 + 475_000 + 500_000 + 60_000 + 8_000));
+    expect(cartTotal(configForType({ ...menu, type_prices: {} }, type), { lines }, configUnits(menu))).toBe(1_307_000);
   });
 
   it('[02b §3.6] a "Weigh later" line: the parent waits for its weight, its linked children are billed now', () => {

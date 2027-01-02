@@ -49,6 +49,7 @@ import { afterSignIn, keptUnsentOf, type KeptUnsent } from './orders/kept-unsent
 import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
+import { sayPricesChanged } from './orders/send/prices-changed';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { DoorReturnWatch } from './orders/delivery/cash/DoorReturnWatch';
 import { riderAppOn, useRiderAppOf } from './orders/delivery/shared/rider-app';
@@ -652,6 +653,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     [api, device, liveBus, shellConfig],
   );
   const shellHooks = useMemo(() => createShellHooks(enqueue), [enqueue]);
+  // 20 P-12: every round the hub took, at once or hours later, on whatever page this is
+  useEffect(() => queueOf(enqueue)?.onSent((n) => sayPricesChanged(toasts, n.entry.cart_sum, n.result)), [enqueue, toasts]);
   // ⚠️ 12 v1.6 (QA, owner 2026-12-21, D-3): the hub answers again → the waiting orders go now
   const queuePending = useCallback(() => enqueue.pendingCount(), [enqueue]);
   const queueDrain = useCallback(() => queueOf(enqueue)?.drain() ?? Promise.resolve(), [enqueue]);

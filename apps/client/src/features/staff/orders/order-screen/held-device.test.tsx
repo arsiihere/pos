@@ -104,6 +104,15 @@ describe('[02b-TK C2-5] held drafts per device', () => {
     open.unmount();
   });
 
+  it.each([true, false])('[20 QA T-5] a held delivery with nothing of the caller yet is a Delivery, never a Takeaway (drawer: %s)', async (drawer) => {
+    const drafts = createMemoryDraftStore();
+    await drafts.put(draft({ draft_id: 'DLV', order_type: 'delivery', updated_at: T }));
+    const m = render(drafts, shellWith(), drawer);
+    await flush();
+    expect(m.container.querySelector(drawer ? '.tk-held__row b bdi' : '.ql b[dir="auto"]')!.textContent).toBe('Delivery');
+    m.unmount();
+  });
+
   it('[02b-TK C2-5] Resume of another person\'s held takeaway makes it the resumer\'s open draft and opens it', async () => {
     const drafts = await seeded();
     const m = render(drafts, shellWith());

@@ -43,9 +43,9 @@ Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at t
 Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
 
 - Own checks in `rules.ts`, not Zod: `@pos/domain` has no dependency; a value that fails its check is "not set" on the hub and 400 in the cloud.
-- Migration 0053 carries `branches.hub_features`, the same column as line A's: the second one to reach `main` takes a new number and drops that line.
+- Migration 0054 (line A's 0053 reached `main` first): `branches.hub_features` is line A's column, this one only writes `order_rule` into the audit list after `type_prices`. Counts after both lines: a snapshot 36 statements, a sync 38, with directory 48.
 - An old page that sends 125 deletes the branch's row, but when "All branches" has another percent, 125 is stored as the branch's own.
-- The snapshot is read with one statement more (35), a new size with one more (16); the counted tests say so.
+- A new size costs one statement more (16); the counted tests say so.
 - Dialog for a category or a dish: its numbers wait in the page until Save; one save, one version.
 - `hub_features` is written with every config request of the hub, in the statement that already writes `hub_last_seen_at`: no extra statement, and a hub put back to an old build is grey again at once.
 

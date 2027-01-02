@@ -20,7 +20,7 @@ import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
 import { useDirtyForm, useLeave } from '../guard';
 import { loadWholeMenu, type WholeMenu } from '../menu-pages';
 import { Page } from '../Shell';
-import { ALL, backToUsual, badRows, carryOver, changesOf, differentOnes, draftOf, exampleOf, found, hasOwn, isBad, LATE_KEYS, limitsOf, ownText, setOwn, soldAt, targetKey, valueOf, valuesOf, type Draft, type LateKey, type Sold, type Target, type View } from './model';
+import { aboveOf, ALL, backToUsual, badRows, carryOver, changesOf, differentOnes, draftOf, exampleOf, found, hasOwn, isBad, LATE_KEYS, limitsOf, ownText, setOwn, soldAt, targetKey, valueOf, valuesOf, type Draft, type LateKey, type Sold, withAbove, type Target, type View } from './model';
 import '../forms/styles';
 
 // 23 v0.2 §2 (pictures 20 and 22): #/rules says how everything works now, a tap opens one card's numbers. B1 brings the card
@@ -96,6 +96,11 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
   useDirtyForm(changed ? { name: t('rules.title'), fields: [t('rules.late.title')] } : null);
 
   const late = route.name === 'rules_late';
+  // "< Rules" keeps this page mounted: what was discarded on the way out is gone on both of its pages
+  useEffect(() => {
+    setDraft((d) => loaded?.stored ?? d);
+    setOpen(null);
+  }, [late]);
   const wide = menu?.can_edit_tenant === true;
   const picker = branchIds.length > 1 && ready && (
     <label className="pos-row pos-appbar__branch">
@@ -143,7 +148,7 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
   const old = loaded.data.old_hubs.filter((id) => scope === null || id === scope);
   const tooOld = old.length > 0 && (scope !== null || old.length >= branchIds.length);
   const hubs = old.length > 0 && <Banner tone="warn" text={tooOld ? t(scope === null ? 'rules.hub_old_all' : 'rules.hub_old') : fill(t('rules.hub_old_some'), { branches: old.map(branchName).join(', ') })} />;
-  const ownCount = (keys: readonly LateKey[]) => differentOnes(sold, draft, keys).length;
+  const ownCount = (keys: readonly LateKey[]) => differentOnes(sold, withAbove(view, draft), keys).length;
 
   if (!late) {
     const row = (name: string, question: string, answer: string, keys: readonly LateKey[], example?: string) => (
@@ -268,14 +273,15 @@ function exampleText(v: LateRuleValues, cook_ms?: number | null): string {
   const holes = { time: String(e.time), orange: String(e.orange) };
   return e.alert === null ? fill(t('rules.late.example_no_alert'), holes) : fill(t('rules.late.example'), { ...holes, alert: String(e.alert) });
 }
-/** the two or three numbers of a line in "Different for …": its own ones, or what it follows */
+/** the numbers of a line in "Different for …": all its own ones, or the four main ones of what it follows */
+const FOLLOWED = LATE_KEYS.filter((k) => k !== 'late.orange_min' && k !== 'late.alert_min');
 function shortText(v: LateRuleValues, keys: readonly LateKey[]): string {
-  const one = (key: LateKey, label: 'orange' | 'alert' | 'press' | 'ready'): string | null => {
+  const one = (key: LateKey, label: 'orange' | 'alert' | 'press' | 'ready' | 'orange_min' | 'alert_min'): string | null => {
     if (!keys.includes(key)) return null;
     const value = valueOf(v, key);
-    return value === RULE_OFF ? t(`rules.late.s_${label}_off`) : fill(t(`rules.late.s_${label}`), { n: String(value) });
+    return value === RULE_OFF && label !== 'orange_min' && label !== 'alert_min' ? t(`rules.late.s_${label}_off`) : fill(t(`rules.late.s_${label}`), { n: String(value) });
   };
-  return [one('late.orange_pct', 'orange'), one('late.alert_pct', 'alert'), one('late.press_start_min', 'press'), one('late.stands_min', 'ready')].filter((x) => x !== null).join(' · ');
+  return [one('late.orange_pct', 'orange'), one('late.orange_min', 'orange_min'), one('late.alert_pct', 'alert'), one('late.alert_min', 'alert_min'), one('late.press_start_min', 'press'), one('late.stands_min', 'ready')].filter((x) => x !== null).join(' · ');
 }
 
 // ------------------------------------------------------------------------------------------------------------- the parts
@@ -366,7 +372,9 @@ const nameOf = (target: Target): string => (target.kind === 'all' ? '' : target.
 
 function Different({ sold, view, draft, disabled, onOpen }: { sold: Sold; view: View; draft: Draft; disabled: boolean; onOpen: (target: Target) => void }) {
   const [typed, setTyped] = useState('');
-  const all = typed.trim() === '' ? differentOnes(sold, draft) : found(sold, typed);
+  // a dish or category with numbers set for all branches has them here too, until the branch gives it its own
+  const both = withAbove(view, draft);
+  const all = typed.trim() === '' ? differentOnes(sold, both) : found(sold, typed);
   const shown = all.slice(0, FOUND_MAX);
   return (
     <section className="tfo-card" data-card="different">
@@ -378,9 +386,11 @@ function Different({ sold, view, draft, disabled, onOpen }: { sold: Sold; view: 
       {shown.length === 0 && <p className="tfo-sub">{t(typed.trim() === '' ? 'rules.none_own' : 'rules.none_found')}</p>}
       <ul className="tfo-rows">
         {shown.map((target) => {
-          const keys = LATE_KEYS.filter((k) => ownText(draft, target, k) !== null);
-          const own = keys.length > 0;
-          const differs = keys.some((k) => 'differs' in ownText(draft, target, k)!);
+          const keys = LATE_KEYS.filter((k) => ownText(both, target, k) !== null);
+          const set = keys.length > 0;
+          const own = hasOwn(draft, target);
+          const differs = keys.some((k) => 'differs' in ownText(both, target, k)!);
+          const chip = own ? 'rules.own' : set ? 'rules.same_as_all' : target.kind === 'item' ? 'rules.same_as_category' : hasOwn(both, ALL) ? null : 'rules.usual';
           return (
             <li key={targetKey(target)} className="tfo-row" data-target={targetKey(target)}>
               <button type="button" className="tfo-name" disabled={disabled} onClick={() => onOpen(target)}>
@@ -388,9 +398,9 @@ function Different({ sold, view, draft, disabled, onOpen }: { sold: Sold; view: 
                   <bdi>{nameOf(target)}</bdi>
                 </strong>
                 <small>{subOf(target)}</small>
-                <small className={own ? 'rul-own' : ''}>{differs ? t('rules.differs_long') : shortText(valuesOf(view, draft, target), own ? keys : LATE_KEYS)}</small>
+                <small className={set ? 'rul-own' : ''}>{differs ? t('rules.differs_long') : shortText(valuesOf(view, draft, target), set ? keys : FOLLOWED)}</small>
               </button>
-              <span className={`rul-chip${own ? ' rul-chip--own' : ''}`}>{t(own ? 'rules.own' : target.kind === 'item' ? 'rules.same_as_category' : 'rules.usual')}</span>
+              {chip !== null && <span className={`rul-chip${own ? ' rul-chip--own' : ''}`}>{t(chip)}</span>}
             </li>
           );
         })}
@@ -410,7 +420,7 @@ function OneTarget({ view, draft, target, onClose, onUse }: { view: View; draft:
       footer={
         <>
           <button type="button" className="pos-btn" disabled={!hasOwn(mine, target)} onClick={() => setMine(backToUsual(mine, target))}>
-            {t(target.kind === 'item' ? 'rules.same_as_category' : 'rules.back_to_usual')}
+            {t(hasOwn(aboveOf(view), target) ? 'rules.same_as_all' : target.kind === 'item' ? 'rules.same_as_category' : 'rules.back_to_usual')}
           </button>
           <button type="button" className="pos-btn pos-btn--primary" disabled={wrong} onClick={() => onUse(mine)}>
             {t('rules.use')}
