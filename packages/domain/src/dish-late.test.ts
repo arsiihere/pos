@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dishDue, dishLate, dishLateAt, lateFromDishes, orderLate, type LateDish } from './dish-late.js';
+import { dishDue, dishLate, dishLateAt, lateFromDishes, orderLate, pressStartAt, standsNow, type LateDish } from './dish-late.js';
+import { LATE_RULE_DEFAULTS, type LateRuleValues } from './rules.js';
 
 const MIN = 60_000;
 const dish = (o: Partial<LateDish> & { min?: number } = {}): LateDish => ({ stage: 'cooking', fired_at: 0, started_at: 0, prep_ms: 0, cook_ms: (o.min ?? 20) * MIN, cooked: true, ...o });
-const at = (d: LateDish, min: number, pct?: number) => dishLate(d, min * MIN, pct);
+// ⚠️ 23 v0.2 E-11: the percent is one of the dish's six values now
+const rule = (o: Partial<LateRuleValues>): LateRuleValues => ({ ...LATE_RULE_DEFAULTS, ...o });
+const at = (d: LateDish, min: number, pct?: number) => dishLate(pct === undefined ? d : { ...d, rule: rule({ orange_pct: pct }) }, min * MIN);
 
 describe('03b v1.0.55 KR4-3: every dish by its own time in the menu', () => {
   it('a 20 minute karahi: orange at 25, alert at 30', () => {
@@ -73,7 +76,7 @@ describe('KR4-2: the waiter counts from the dishes the hub sends, and says the v
   const sent = (dishes: readonly LateDish[], promise_ms: number | null, pct: number) => ({
     late_dishes: dishes.flatMap((d, i) => {
       const due_ms = dishDue(d);
-      return due_ms === null ? [] : [{ due_ms, orange_ms: dishLateAt(d, pct)!.orange, name: NAMES[i]!, order_item_id: `L${i}` }];
+      return due_ms === null ? [] : [{ due_ms, orange_ms: dishLateAt({ ...d, rule: rule({ orange_pct: pct }) })!.orange, name: NAMES[i]!, order_item_id: `L${i}` }];
     }),
     late_queue_ms: dishes.some((d) => d.stage === 'added' && d.fired_at === null) ? promise_ms : null,
   });
@@ -92,7 +95,7 @@ describe('KR4-2: the waiter counts from the dishes the hub sends, and says the v
   it.each(ORDERS)('%s', (_name, dishes, promise_ms, pct) => {
     const body = sent(dishes, promise_ms, pct);
     for (let now_ms = 0; now_ms <= 60 * MIN; now_ms += 7_919) {
-      const pass = orderLate({ dishes, promise_ms, now_ms, orange_pct: pct });
+      const pass = orderLate({ dishes: dishes.map((d) => ({ ...d, rule: rule({ orange_pct: pct }) })), promise_ms, now_ms });
       expect(lateFromDishes({ ...body, now_ms }), String(now_ms)).toEqual(pass === null ? null : { minutes: pass.minutes, name: pass.index === null ? null : NAMES[pass.index] });
     }
   });
@@ -114,5 +117,48 @@ describe('[03b v1.0.55 KR4-2, KR4-4] a dish with no Start to press, and one that
   it('waiting for its weight: no due time, so no screen counts it', () => {
     expect(dishDue({ ...d, weigh: true })).toBeNull();
     expect(dishLate({ ...d, weigh: true }, 60 * M)).toBeNull();
+  });
+});
+
+describe('[23 E-10, E-11] the limits are the dish\'s own', () => {
+  const S = 1 / 60;
+  const own = (d: LateDish, o: Partial<LateRuleValues>): LateDish => ({ ...d, rule: rule(o) });
+  it('no rule = the usual one', () => {
+    for (let m = 0; m < 40; m += 0.5) expect(at(own(dish(), {}), m)).toEqual(at(dish(), m));
+  });
+  it('orange: the percent and the least minutes, each at its exact minute; the later one counts', () => {
+    expect(at(own(dish(), { orange_pct: 110 }), 22 - S)).toBeNull();
+    expect(at(own(dish(), { orange_pct: 110 }), 22)).toMatchObject({ minutes: 2 });
+    expect(at(own(dish(), { orange_pct: 110, orange_min: 4 }), 24 - S)).toBeNull();
+    expect(at(own(dish(), { orange_pct: 110, orange_min: 4 }), 24)).toMatchObject({ minutes: 4 });
+    expect(at(own(dish({ min: 1 }), { orange_pct: 110, orange_min: 0 }), 1.1)).toMatchObject({ minutes: 1 });
+  });
+  it('alert: the same, never before the orange; off = the orange alone', () => {
+    expect(at(own(dish(), { alert_pct: 200 }), 40 - S)).toMatchObject({ alert: false });
+    expect(at(own(dish(), { alert_pct: 200 }), 40)).toMatchObject({ alert: true });
+    expect(at(own(dish(), { alert_pct: 110, alert_min: 6 }), 26 - S)).toMatchObject({ alert: false });
+    expect(at(own(dish(), { alert_pct: 110, alert_min: 6 }), 26)).toMatchObject({ alert: true });
+    expect(at(own(dish(), { alert_pct: 110, alert_min: 0 }), 25)).toMatchObject({ alert: true });
+    expect(dishLateAt(own(dish(), { alert_pct: 'off', alert_min: 0 }))).toEqual({ orange: 25 * MIN, alert: null });
+    expect(at(own(dish(), { alert_pct: 'off' }), 500)).toEqual({ why: 'cooking', minutes: 480, alert: false });
+  });
+  it('"Press Start" at its own minute; off = nothing before its time is over, then "Press Start" with its minutes', () => {
+    const waiting = dish({ min: 10, stage: 'added', started_at: null });
+    expect(at(own(waiting, { press_start_min: 6 }), 6 - S)).toBeNull();
+    expect(at(own(waiting, { press_start_min: 6 }), 6)).toEqual({ why: 'press_start', minutes: null, alert: false });
+    expect(at(own(waiting, { press_start_min: 'off' }), 12.5 - S)).toBeNull();
+    expect(at(own(waiting, { press_start_min: 'off' }), 12.5)).toEqual({ why: 'press_start', minutes: 3, alert: false });
+    expect([pressStartAt(0), pressStartAt(0, rule({ press_start_min: 'off' }))]).toEqual([2 * MIN, null]);
+  });
+  it('a ready dish stands: orange from its own minute; off = the minutes, never orange', () => {
+    expect([standsNow(0, 5 * MIN - 1), standsNow(0, 5 * MIN)]).toEqual([{ minutes: 4, orange: false }, { minutes: 5, orange: true }]);
+    expect([standsNow(0, 11 * MIN, rule({ stands_min: 12 })), standsNow(0, 12 * MIN, rule({ stands_min: 12 }))]).toEqual([{ minutes: 11, orange: false }, { minutes: 12, orange: true }]);
+    expect(standsNow(0, 900 * MIN, rule({ stands_min: 'off' }))).toEqual({ minutes: 900, orange: false });
+    expect(standsNow(5_000, 0)).toEqual({ minutes: 0, orange: false });
+  });
+  it('an order counts each dish by its own limits', () => {
+    const slow = own(dish({ min: 20 }), { orange_pct: 200 });
+    expect(orderLate({ dishes: [slow, dish({ min: 22 })], promise_ms: null, now_ms: 28 * MIN })).toEqual({ minutes: 6, index: 1 });
+    expect(orderLate({ dishes: [slow], promise_ms: null, now_ms: 39 * MIN })).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ import { formatMinutes, parseMinutes } from '../minutes';
 // 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
 // ⚠️ 08c (01b row B-1): comp_reason_chip_kinds is not a number either (type only; the chips editor is 08c u1's)
 type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'comp_reason_chip_kinds' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'
-  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor' | 'inventory_count_at_close' | 'receipt_price_alert_bp' | 'order_approval_over_minor' | 'receive_prefilled' | 'pass_vibrate' | 'pass_sound'>; // [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
+  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor' | 'inventory_count_at_close' | 'receipt_price_alert_bp' | 'order_approval_over_minor' | 'receive_prefilled' | 'pass_vibrate' | 'pass_sound' | 'dish_late_pct'>; // ⚠️ 23 E-12: dish_late_pct is set on the page Rules; [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
 const storedOf = (base: BranchEngineSettings, key: NumericKey): number => base[key];
 interface Spec {
   key: NumericKey;
@@ -60,8 +60,6 @@ const ORDERING: Spec[] = [
 const KDS: Spec[] = [
   { key: 'ready_window_ms', kind: 'sec', min: 15_000, max: 300_000, label: 'branches.timing.ready_window_ms' },
   { key: 'kds_offline_ms', kind: 'sec', min: 10_000, max: 300_000, label: 'branches.timing.kds_offline_ms' },
-  // ⚠️ 03b v1.0.46 KR3-18 (01a A-4): a cooking dish is late on the Pass at this percent of its cooking time (110–400)
-  { key: 'dish_late_pct', kind: 'pct', min: 110, max: 400, label: 'branches.timing.dish_late_pct' },
 ];
 const SPECS: Spec[] = [...WEIGHTS, ...PADDINGS, ...OTHERS, ...ORDERING, ...KDS];
 // 03b §4.5 A-1: the served estimate, 1–30 min, or Off (null).
@@ -181,10 +179,12 @@ const UNIT: Record<Spec['kind'], MessageKey> = {
 };
 
 export function KitchenTiming({
+  branchId,
   state,
   onChange,
   errors,
 }: {
+  branchId: string;
   state: EngineState;
   onChange: (next: EngineState) => void;
   errors: Record<string, string>;
@@ -277,6 +277,10 @@ export function KitchenTiming({
           <h3>{t('branches.timing.kds')}</h3>
           <p>{t('branches.timing.kds_help')}</p>
         </div>
+        {/* ⚠️ 23 v0.2 E-12: when a dish is late stands in one place */}
+        <a className="pos-btn" href={`#/rules/late/${encodeURIComponent(branchId)}`} data-to-rules="">
+          {t('branches.timing.to_rules')}
+        </a>
         <div className={phone ? 'pos-stack' : 'pos-grid pos-grid--3'}>
           {KDS.map(box)}
           <div className={`pos-field${errors['served_estimate_ms'] !== undefined ? ' pos-field--error' : ''}`}>

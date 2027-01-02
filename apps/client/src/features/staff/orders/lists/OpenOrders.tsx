@@ -53,6 +53,7 @@ const ORDER_FRAMES = new Set([
   'UnpaidHandoverApproved', // 02b v1.0.25 §6.19 (OR-7, R3-M-8; D2): a manager approved one named order's unpaid hand-over
   'LineWeightSet',
   'ItemStarted',
+  'BranchConfigApplied', // ⚠️ 23 v0.2 E-13: a dish's late times
   'ItemDone',
   'ItemDoneUndone',
   'FireDispatched',

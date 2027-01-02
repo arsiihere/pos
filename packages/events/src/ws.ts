@@ -154,6 +154,17 @@ export const LineDetailSchema = z.object({
   // 02q §8.2, §3.9: a guest's round and the weight it asked for. Additive, optional
   qr: z.literal(true).optional(),
   wanted_g: z.number().int().min(1).optional(),
+  // ⚠️ 23 v0.2 E-11a: the dish's own late times, worked out by the hub; absent = all as usual. Additive, optional
+  late: z
+    .object({
+      orange_pct: z.number(),
+      orange_min: z.number(),
+      alert_pct: z.union([z.number(), z.literal('off')]),
+      alert_min: z.number(),
+      press_start_min: z.union([z.number(), z.literal('off')]),
+      stands_min: z.union([z.number(), z.literal('off')]),
+    })
+    .optional(),
 });
 
 // ⚠️ 03b v1.0.55 KR4-11: a dish made again after the guest sent it back. `since_ms` = when it was sent back (the guest

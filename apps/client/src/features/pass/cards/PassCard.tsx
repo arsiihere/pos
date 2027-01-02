@@ -80,8 +80,6 @@ export interface PassCardProps {
   motion?: 'late' | 'ready' | 'new' | null;
   /** ⚠️ 03b v1.0.46 KR3-16 (3): the columns this card spans (pass/layout.ts cardSpan); > 1 = its dishes in that many columns */
   span?: number;
-  /** ⚠️ KR3-18: the branch's `dish_late_pct` (absent = 125) */
-  latePct?: number;
   /** ⚠️ v1.0.55 KR4-4: the stations with no Start to press */
   oneTap?: ReadonlySet<string>;
   /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
@@ -187,7 +185,6 @@ export function PassCard({
   refunded = [],
   motion = null,
   span = 1,
-  latePct,
   oneTap,
   allergyChips = [],
   dueOf,
@@ -391,7 +388,6 @@ export function PassCard({
                 tags: lineTags(r.line),
                 ownDoneAt,
                 nowMs: now,
-                ...(latePct === undefined ? {} : { latePct }),
                 dueAt: due,
                 parts: r.parts,
                 oneTap: oneTap?.has(r.line.station_id) === true,

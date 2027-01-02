@@ -55,7 +55,7 @@ describe('httpConfigClient', () => {
     expect([...parsed.searchParams.entries()]).toEqual([
       ['config_version', '4'],
       ['directory_version', '9'],
-      ['features', 'type_prices'], // 20 §4
+      ['features', 'type_prices,order_rules'], // 20 §4, 23 E-7
     ]);
     const headers = new Headers(init.headers);
     expect(headers.get('authorization')).toBe('Bearer key-1');

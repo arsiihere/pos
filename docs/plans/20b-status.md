@@ -2,22 +2,22 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 BUILDING** (2027-01-02), branch `claude/20b-1-late-times`.
+**State: B1 READY FOR MERGE** (2027-01-02): QA CLEAN on the tested commit `2114154b5`, branch `claude/20b-1-late-times`; only this file changed after it. B2 is being built on `claude/20b-2-take-back`.
 
 | Step | What | Spec | State |
 |---|---|---|---|
-| B1 | Late times as settings, and the one mechanism for settings | 23 | building |
-| B2 | Take back a wrong hand-over | 24 | spec rows being written |
-| B3 | Cooked and ready | 22 | waits for "SPEC 22 READY" |
+| B1 | Late times as settings, and the one mechanism for settings | 23 | QA CLEAN `2114154b5`, waits for the lead's PR |
+| B2 | Take back a wrong hand-over | 24 v0.3 READY, pictures 23 to 28 | building, tasks 0 and 1 read by the lead |
+| B3 | Cooked and ready | 22 v0.5 READY, ours since 2027-01-02 | after B2 |
 | End | Both lines together | 20 to 24 | after B3 and A2 |
 
-## B1, rulings (they stand beside spec 23 until v0.2 has them)
+## B1, rulings (spec 23 is v0.2 READY since 2027-01-02; where a ruling and v0.2 differ, v0.2 wins)
 
 1. **Nothing set = today.** First test, before any change: the snapshot of the demo restaurant byte for byte, the golden day and the kitchen round's tests untouched through the whole step.
 2. **The old door stays safe.** An owner page still open from before the update can send `dish_late_pct`: the route takes it and writes the branch's `late.orange_pct` row (125 deletes the row), the same audit row. Never two values for one branch.
-3. **The hub resolves, the screens show.** A line's six values go out with the line (kitchen, Pass, waiter's facts) already resolved, or every screen calls the same `resolveRule` with the config it has: the builder picks the one with fewer places, and writes which. Kitchen screen, Pass, tile, sheet and alert must say the same number for a dish with its own limits.
-4. **Alert off** means no "Running late" for that dish by its own time. An order's passed promise (03a slip) still warns as today: that is the order's plan, not the dish's time.
-5. **"Press Start" off** means no orange and no words for a missing Start; the dish is late by its time as any other.
+3. **The hub resolves, the screens show** (23 §3, E-11a): `LineDetail.late`, absent = all defaults; line to item in the hub's memory; `round-late.ts` stays at 0 statements. Kitchen screen, Pass, tile, sheet and alert say the same number for a dish with its own limits.
+4. **Alert off** as 23 E-10: no `line_cooking_long` for the dish; "Running late" of an order stays as it is.
+5. **"Press Start" off** as 23 E-10: after the dish's own time it is orange with "Press Start", as today.
 6. Only the card "Late times" is built. No key and no empty card for 21 or 22: line A and B3 add theirs.
 7. Migration: the next free cloud number at the merge. No hub migration, no event, no error code.
 8. An engine change is not expected. If one is needed, stop and say so first.
@@ -31,14 +31,50 @@ One task, one commit with its spec section, failing test first.
 | 0 | the "nothing set" proof (ruling 1) | green before and after every task |
 | 1 | `packages/domain/src/rules.ts`: the six `late.*` keys with schema, default and levels; `resolveRule`; the source test that forbids other readers | all seven steps and every gap |
 | 2 | `dish-late.ts` takes the rule (E-10, E-11), `DISH_LATE` and `STANDS_ORANGE_MIN` go | every limit at its exact minute; off |
-| 3 | optional `order_rules` in the snapshot, read key by key on the hub (E-7) | broken value, unknown key, old hub |
+| 3 | optional `order_rules` in the snapshot, read key by key on the hub; `features=order_rules` (E-7); the base from the old key (E-12) | broken value, unknown key, old hub with new cloud, new hub with an old snapshot at 140 |
 | 4 | cloud: table `order_rules`, `GET` / `PUT /v1/admin/rules`, audit, builder, move of `dish_late_pct` (E-12) | 125 no row, 140 keeps 140; `CONFIG_STALE`; another tenant's ids; statements with 300 dishes |
-| 5 | kitchen screen, Pass, waiter, tile, alerts use it | one number everywhere for a dish with its own limits |
-| 6 | owner page "Rules" with the card "Late times", the link from Kitchen timing, the line on the dish's and category's form; English and Urdu | pictures at 1280, 800 and 390 |
+| 5 | kitchen screen, Pass, waiter, tile, alerts use it; `NOT_STARTED_AFTER_MS` goes (E-11); a new limit reaches the open screens and alerts (E-13) | one number everywhere for a dish with its own limits; a limit raised, lowered, switched off with open alerts |
+| 5a | a new, restored or joined size takes what its brothers share (E-4) | agree and differ |
+| 6 | owner page "Rules" with the card "Late times", the link from Kitchen timing; nothing in the dish's or category's form (23 §2); English and Urdu | pictures at 1280, 800 and 390 |
 | 7 | browser file `20b-late-times.spec.ts` | read, change, own for a dish, back to usual |
 
 Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at them, the owner has said to go on without his OK.
 
+Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
+
+- Own checks in `rules.ts`, not Zod: `@pos/domain` has no dependency; a value that fails its check is "not set" on the hub and 400 in the cloud.
+- Migration 0054 (line A's 0053 reached `main` first): `branches.hub_features` is line A's column, this one only writes `order_rule` into the audit list after `type_prices`. Counts after both lines: a snapshot 36 statements, a sync 38, with directory 48.
+- An old page that sends 125 deletes the branch's row, but when "All branches" has another percent, 125 is stored as the branch's own.
+- A new size costs one statement more (16); the counted tests say so.
+- Dialog for a category or a dish: its numbers wait in the page until Save; one save, one version.
+- `hub_features` is written with every config request of the hub, in the statement that already writes `hub_last_seen_at`: no extra statement, and a hub put back to an old build is grey again at once.
+
+## B2, tasks (spec 24 v0.3)
+
+Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test first, one task one commit.
+
+| # | Task | Proof |
+|---|---|---|
+| 0 | **R** the property test of 24 §7 on engine and hub folds, before any screen | stock, bill, food cost, replay; every dish given out once at the end |
+| 1 | **R** event `ItemsTakenBack`, engine fold, state version, removal step, `reentry` (24 §4) | in and out of the engine; restart from a checkpoint equals the hub that ran on |
+| 2 | folds of orders, Pass, tables, tickets; hub migration; audiences | 24 T-4, T-5; card closes |
+| 3 | **R** command `TakeBack`: day not closed, paid bills (T-1a, T-1b), rights, states, rows, point; `RemoveItems` (T-6a); queued serving (T-12) | every row of 24 §1 and §5; the owner's five paid-bill tests (24 §7) |
+| 4 | keys `handover.back_who`, `handover.back_ok`, `handover.back_paid`; the OK by PIN and by request (T-10) | each at restaurant and branch; a row given out again is skipped |
+| 5 | client stores; Pass "Given out", the sheet, the row's line | pictures 23 to 25, 27 |
+| 6 | the button in the table sheet and the order view; card "Giving out" on "Rules" | pictures 26, 28 |
+| 7 | log (T-11); browser file `20b-take-back.spec.ts` | English, Urdu, 1280, 1920, upright, 390 |
+
+**R** = the lead reads it at once, before the next one is built on it.
+
 ## After B, seen and left
 
-(nothing yet)
+From QA's rounds on B1 (none holds the step up):
+
+1. Late times: 2.5 minutes gets "Use 0 to 60 minutes"; it does not say whole minutes.
+2. Late times at 390: Save is at the bottom, the message "cannot reach the cloud" at the top.
+3. The dialog of one dish or category has no Cancel and no cross.
+4. Owner app, every page: a language switch draws the page anew and drops unsaved typing without asking (01a v2.18 LS-1).
+5. Not from B1: a ready delivery bag raises two alerts for the same person, one with "PARKING  SEDAN" in its data; the inbox shows only D1 / D2.
+6. Not from B1: the Pass says "Karahi screen is back" when the last Karahi dish is done though no Karahi screen was open; its offline alert stays open.
+
+Not run by hand in B1, covered by automatic tests: the move of an old percent and the save of an old open page (`order-rules-migration`, `rules` [E-12]). Not run by hand: two owners' very first save at the same moment, the log lines of a save, a dish made again, a row part cooking and part waiting.
