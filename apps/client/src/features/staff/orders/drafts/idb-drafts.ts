@@ -23,6 +23,7 @@ export function draftRecord(d: Draft): Draft {
   if (d.free_table === true) out.free_table = true;
   if (d.party_size !== undefined) out.party_size = d.party_size;
   if (d.inflight !== undefined) out.inflight = structuredClone(d.inflight);
+  if (d.food_minor !== undefined) out.food_minor = d.food_minor; // 20 P-11
   return out;
 }
 

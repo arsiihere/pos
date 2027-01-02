@@ -1,6 +1,6 @@
 import { inAvailabilityWindows, localTimeOfDayMs, PICKUP_MIN_LEAD_MS, type Unit, UNCLAIMED_HOLDER } from '@pos/domain';
 import { markBusy } from '../../../../app/new-version';
-import type { BranchConfig, ConfigItem } from '@pos/events';
+import { configForType, type BranchConfig, type ConfigItem } from '@pos/events';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { navigate } from '../../../../app/router';
 import { language, t } from '../../../../i18n';
@@ -60,6 +60,8 @@ import {
   type DraftTarget,
 } from './cart';
 import { Cart, CartList, SendBar } from './Cart';
+import { TypePrices, typePricesText } from './TypePrices';
+import { cartSumOf, sayPricesChanged } from '../send/prices-changed';
 import { hasKitchenLine } from './kitchen-line';
 import { notSentWhy, type LineView } from './CartLine';
 import { MenuPills, MenuRail, type RailCategory } from './MenuRail';
@@ -248,7 +250,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
 
   // ------------------------------------------------------------------------------------- live inputs
   const configVersion = useVersion(shell.config.subscribe);
-  const config: BranchConfig | null = shell.config.snapshot();
+  // 20 §4: the menu with this order type's prices; every tile, sheet and sum of this screen reads it
+  const menuNow = shell.config.snapshot();
+  const config: BranchConfig | null = menuNow === null ? null : configForType(menuNow, order_type);
   const mirror = useMemo(() => createStockMirror({ live: shell.live, snapshot: () => shellRef.current.config.snapshot(), hubNow: () => shellRef.current.clock.nowMs() }), [shell.live]);
   const availability = useMemo(
     () =>
@@ -533,6 +537,19 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   /** ⚠️ 05a v1.0.12 OT-1: the profile's only screen is Dine in — no takeaway or parking anywhere */
   const dineOnlyDevice = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
   const cartFrozen = () => sending.current || inflightRef.current !== null;
+  const total = config === null ? null : cartTotal(config, cart, unitOf);
+  const totalRef = useRef(total);
+  totalRef.current = total;
+  /** 20 P-11: kept with the draft, so a cart opened again knows what it said */
+  const draftSum = (): Pick<Draft, 'food_minor'> => (totalRef.current === null ? {} : { food_minor: totalRef.current });
+  /** 20 P-11: the same lines at another sum → the prices changed under this cart: said once */
+  const saidSum = useRef<{ lines: CartModel['lines']; total: number } | null>(null);
+  useEffect(() => {
+    if (total === null) return;
+    const was = saidSum.current;
+    saidSum.current = { lines: cart.lines, total };
+    if (was !== null && was.lines === cart.lines && was.total !== total && !sending.current) shellRef.current.toasts.show({ text: t('cart.prices_changed'), tone: 'warn' });
+  }, [cart.lines, total]);
   /** the draft's place: a seating's own, a free table's (no seating), or none */
   const draftKeys = (): Pick<Draft, 'seating_id' | 'table_id' | 'table_name' | 'free_table' | 'party_size'> =>
     order_type !== 'dine_in'
@@ -582,6 +599,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       const isCopy = d !== undefined && !Array.isArray((d.cart as { lines?: unknown } | null)?.lines);
       // typed before the read answered: keep it (it is saved next), no banner
       if (stored !== null && !blank(stored) && cartRef.current.lines.length === 0) {
+        if (d?.food_minor !== undefined) saidSum.current = { lines: stored.lines, total: d.food_minor };
         setCart({ ...stored, ...cartRef.current, lines: stored.lines });
         // E-7 / Q-7 "Send it as a new item": the item comes with its options sheet open (nothing ticked for it)
         const pickLine = stored.lines.find((l) => l.pick_options === true);
@@ -634,7 +652,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       if (window.location.hash.replace(/^#/, '') !== hereRef.current) return;
       if (inflightRef.current !== null) return; // DN-B53: a first Send in flight keeps its own flow
       void drafts
-        .put({ draft_id: draftId.current, device_id: deviceId, staff_id: sid, order_type, ...draftKeysRef.current(), cart: cartRef.current, updated_at: Math.floor(shellRef.current.clock.nowMs()), held: true })
+        .put({ draft_id: draftId.current, device_id: deviceId, staff_id: sid, order_type, ...draftKeysRef.current(), cart: cartRef.current, ...draftSum(), updated_at: Math.floor(shellRef.current.clock.nowMs()), held: true })
         .catch(() => undefined);
     };
   }, [staffId, drafts, deviceId, order_type, id]);
@@ -647,6 +665,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       order_type,
       ...draftKeys(),
       cart,
+      ...draftSum(),
       updated_at: Math.floor(shellRef.current.clock.nowMs()),
       // ⚠️ 02a v1.1.16 DN-26: once the table went to someone else the cart stays a held device draft
       held: lostTable.current,
@@ -654,7 +673,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     });
     // a failed write keeps the cart on screen; the next change writes again
     saved.catch(() => undefined);
-  }, [cart, restored, drafts, staffId, id, order_type, seatTable, seatName, deviceId, inflight]);
+  }, [cart, total, restored, drafts, staffId, id, order_type, seatTable, seatName, deviceId, inflight]);
   // ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR, lead ruling 2026-12-08; was 02b v1.0.47 DN-B51: re-sent by its ids at once): a
   // free table's first Send kept across a reload (the cart with its command id) is never sent without a tap. Once the
   // screen can reach the hub it is READ (no command): already on the table's seating → its stored answer by the same id
@@ -694,6 +713,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         order_type,
         ...draftKeys(),
         cart: cartRef.current,
+        ...draftSum(),
         updated_at: Math.floor(shellRef.current.clock.nowMs()),
         held: true,
         ...(inflightRef.current === null ? {} : { inflight: inflightRef.current }),
@@ -715,6 +735,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         order_type,
         ...draftKeys(),
         cart: cartRef.current,
+        ...draftSum(),
         updated_at: Math.floor(shellRef.current.clock.nowMs()),
         held: true,
       })
@@ -807,7 +828,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 05 v1.0.81 QA21-16: back from "Open my shift" on the pay panel → that token's payment again
   const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true; must_pay?: true }) | null>(() => (order_type === 'takeaway' ? takeResumePay() : null));
   const mirrorCart = order_type === 'takeaway' && shell.device.type === 'cashier_kiosk';
-  const total = config === null ? null : cartTotal(config, cart, unitOf);
   const ready = readyBy(body);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling; replaces 02b §8/O17's cart mirror): the customer display shows only the bill
   // the pay panel is taking money for (the method picked, the hub's due at it, a wallet's QR), "Thank you · Rs X" after
@@ -1466,6 +1486,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (background) setCart(EMPTY_CART);
     // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the send dialog says "New bill" as the cart header does
     else setSend({ kind: 'sending', sub: [title, order_type === 'dine_in' && seat?.paid === true ? t('cart.title_new_bill') : null, fill(t('cart.items'), { n: String(count) })].filter((x) => x !== null).join(' · ') });
+    // 20 P-12: what this cart says now, for the hub's answer
+    const place = order_type === 'parking' ? (frozen.parking?.car_number ?? t('order.parking')) : order_type === 'dine_in' ? (title ?? '') : t(order_type === 'delivery' ? 'order.delivery' : 'order.takeaway');
+    const sumOf = (of: CartModel) => cartSumOf(config, of, unitOf, place);
     let outcome: Awaited<ReturnType<typeof sendOrder>>;
     // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer yet after half the window → "Not sure it was sent · Checking…"
     const unsure = background ? undefined : setTimeout(() => setSend((v) => (v?.kind === 'sending' ? { kind: 'checking', sub: v.sub } : v)), SEND_ANSWER_MS / 2);
@@ -1490,7 +1513,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         deliveryInflight.current = null;
         payload = sentNow;
         outcome = direct;
-      } else outcome = await sendOrder(shellRef.current.enqueue, payload, label);
+        if (direct.kind === 'sent') sayPricesChanged(shellRef.current.toasts, sumOf(frozen), direct.result); // not through the queue
+      } else outcome = await sendOrder(shellRef.current.enqueue, payload, label, undefined, sumOf(frozen));
       // ⚠️ 02b v1.0.47 DN-B51: queued while the hub looked live (it did not answer): ask it again now by the same command
       // id (the queue's replay, M19 — a committed first send answers its stored 2xx), then Sent or "Not sent · Send again"
       if (!background && outcome.kind === 'queued' && outcome.logged !== true && shellRef.current.online) {
@@ -1569,7 +1593,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // ⚠️ 02b v1.0.44 DN-B34: (1) answered `queued` → (2) is linked to its entry (`depends_on`): sent only once (1) is accepted
     const chain = async (seating_id: string | null | undefined, depends_on?: string): Promise<CartModel> => {
       if (after.length === 0) return EMPTY_CART;
-      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after, depends_on);
+      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after, depends_on, sumOf({ lines: after }));
       if (held.kind !== 'not_sent') return EMPTY_CART;
       shellRef.current.toasts.show({ text: fill(t('dn.c.not_sent'), { why: notSentWhy(config, held.lines[0]!.not_sent!) }), tone: 'warn' });
       return { lines: held.lines };
@@ -1640,7 +1664,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const holdLines = async (lines: CartLineModel[], bill_order_id: string | undefined) => {
     if (sending.current || target === null || lines.length === 0) return;
     sending.current = true;
-    const held = await sendHeldLines(shellRef.current.enqueue, heldPayload(lines, target, newUlid(), bill_order_id), heldLabel(), lines);
+    const held = await sendHeldLines(shellRef.current.enqueue, heldPayload(lines, target, newUlid(), bill_order_id), heldLabel(), lines, undefined, cartSumOf(config, { lines }, unitOf, seat?.name ?? ''));
     sending.current = false;
     const keys = new Map((held.kind === 'not_sent' ? held.lines : lines).map((l) => [l.key, l]));
     setCart((c) => ({ ...c, lines: held.kind === 'not_sent' ? c.lines.map((l) => keys.get(l.key) ?? l) : c.lines.filter((l) => !keys.has(l.key)) }));
@@ -1732,7 +1756,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           inflightRef.current = x;
           setInflight(x);
           if (staffId === null) return;
-          await drafts.put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type, ...draftKeys(), cart: frozen, updated_at: Math.floor(sh.clock.nowMs()), held: false, ...(x === null ? {} : { inflight: x }) });
+          await drafts.put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type, ...draftKeys(), cart: frozen, ...draftSum(), updated_at: Math.floor(sh.clock.nowMs()), held: false, ...(x === null ? {} : { inflight: x }) });
         },
         // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): each send waits ≤ SEND_ANSWER_MS for the hub, then reads as no answer
         submit: (payload, o) => answerWithin(sh.orders.submitOrder(payload, o)),
@@ -1741,6 +1765,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       },
       kept,
       () => (first = freezeSubmit(splitAfterKarahi(frozen).now, target, newUlid())),
+      cartSumOf(config, splitAfterKarahi(frozen).now, unitOf, name),
     ).catch(() => null);
     sending.current = false;
     if (outcome !== null && outcome.kind === 'needs_hub' && outcome.tried === true) {
@@ -1757,6 +1782,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     }
     if (outcome.kind === 'sent') {
       const r = outcome.result;
+      sayPricesChanged(sh.toasts, outcome.cart_sum, r); // 20 P-12: not through the queue
       leaving.current = true;
       sending.current = true; // the sent dialog: no edit of this cart
       setSend({ kind: 'sent', result: r, cart: frozen, updated: r === undefined ? null : timeUpdated(config, frozen, before, r), zone_empty: r === undefined ? [] : zoneEmpty(config, frozen, r) });
@@ -1768,7 +1794,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           ? null
           : seating === undefined
             ? { kind: 'not_sent' as const, lines: markNotSent(after, { code: 'TABLE_SEATING_CHANGED', bill_order_id: first.order_id }) }
-            : await sendHeldLines(sh.enqueue, chainedHeldPayload(first, seating, after, newUlid()), `${t('held.round')} · ${name}`, after);
+            : await sendHeldLines(sh.enqueue, chainedHeldPayload(first, seating, after, newUlid()), `${t('held.round')} · ${name}`, after, undefined, cartSumOf(config, { lines: after }, unitOf, name));
       await drafts.remove(draftId.current).catch(() => undefined);
       // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): once the naan round is held, the Sent dialog lists it
       if (held !== null && held.kind !== 'not_sent') setSend((v) => (v !== null && v.kind === 'sent' ? { ...v, held: { lines: after, after: true } } : v));
@@ -1844,6 +1870,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         order_type,
         ...draftKeys(),
         cart,
+        ...draftSum(),
         updated_at: Math.floor(shellRef.current.clock.nowMs()),
         held: true,
         ...(inflightRef.current === null ? {} : { inflight: inflightRef.current }),
@@ -1868,7 +1895,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     const frozen = cart;
     const payload = freezeSubmit(frozen, target, newUlid(), { hold: true, ...(seat?.bill_order_id === undefined ? {} : { bill_order_id: seat.bill_order_id }) });
     const label = `${t('held.round')} · ${order_type === 'dine_in' ? (seat?.name ?? '') : (frozen.parking?.car_number ?? '')}`;
-    const outcome = await sendOrder(shellRef.current.enqueue, payload, label).catch(() => null);
+    const outcome = await sendOrder(shellRef.current.enqueue, payload, label, undefined, cartSumOf(config, frozen, unitOf, order_type === 'dine_in' ? (seat?.name ?? '') : (frozen.parking?.car_number ?? ''))).catch(() => null);
     sending.current = false;
     if (outcome === null) {
       shellRef.current.toasts.show({ text: t('send.failed'), tone: 'warn' });
@@ -2000,7 +2027,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       const other = all.find((x) => !x.held && x.order_type === 'dine_in' && x.free_table !== true && x.seating_id === seating && x.draft_id !== draftId.current);
       const into = other === undefined ? null : toCart(other.cart, newUlid);
       if (other !== undefined && into !== null) {
-        const kept = await drafts.put({ ...other, cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).then(
+        const { food_minor: _sum, ...kin } = other; // 20 P-11: a sum of fewer lines
+        void _sum;
+        const kept = await drafts.put({ ...kin, cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).then(
           () => true,
           () => false,
         );
@@ -2012,7 +2041,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         await drafts.remove(draftId.current).catch(() => undefined);
       } else
         await drafts
-          .put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type: 'dine_in', seating_id: seating, table_id: to.table_id, table_name: to.name, cart: cartRef.current, updated_at: now, held: false })
+          .put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type: 'dine_in', seating_id: seating, table_id: to.table_id, table_name: to.name, cart: cartRef.current, ...draftSum(), updated_at: now, held: false })
           .catch(() => undefined);
     }
     navigate(orderHref('dine_in', seating, floor ?? null, to.table_id));
@@ -2097,6 +2126,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     count,
     groups,
     total_minor: total,
+    typePrices: typePricesText(menuNow, order_type),
     ready_by: ready,
     // ⚠️ 02b-TK L-CLIENT-5 item 1 (frame PickupLater `.tk-readyby--later`): a pickup's Ready by is "Kitchen times it for"
     readyLater: order_type === 'takeaway' && cart.pickup !== undefined,
@@ -2790,6 +2820,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
                   <span>{`${t('cart.title_new_bill')} · ${fill(t('order.round'), { n: String(cartProps.round) })}`}</span>
                 </div>
               )}
+              <TypePrices text={cartProps.typePrices} />
               <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type !== 'parking'} phoneTakeaway={book !== null} notSent={notSent} asked={order_type === 'dine_in' && cartProps.serveChoice != null} />
               {/* ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderCart P): the dine-in cart sheet asks "Drinks first?" and shows its note (D1-18) */}
               {order_type === 'dine_in' && cart.lines.length > 0 && cartProps.serveChoice}

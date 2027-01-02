@@ -8920,6 +8920,13 @@ export const en = {
   'dl.qa.bring_change': 'bring change {amount}',
   'dl.qa.add_to': 'Add to {d}',
   'dl.qa.open_more': 'Only 3 open deliveries show here. The board has them all.',
+  // ---- 20 prices by order type (§5) ----
+  'send.prices_changed': 'Prices were changed. This round on {place} is {new}, not {old}.',
+  'cart.prices_changed': 'Prices changed',
+  'cart.type_prices.dine_in': 'Dine-in prices',
+  'cart.type_prices.takeaway': 'Takeaway prices',
+  'cart.type_prices.delivery': 'Delivery prices',
+  'cart.type_prices.parking': 'Parking prices',
 } as const;
 
 export type MessageKey = keyof typeof en;

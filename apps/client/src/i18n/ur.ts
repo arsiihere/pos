@@ -7666,4 +7666,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.csv.item': 'آئٹم',
   'audit.csv.units': 'تعداد',
   'audit.csv.method': 'طریقہ',
+  // ---- 20 prices by order type (§5) ----
+  'send.prices_changed': 'قیمتیں بدل گئی ہیں۔ {place} کا یہ راؤنڈ {new} کا ہے، {old} کا نہیں۔',
+  'cart.prices_changed': 'قیمتیں بدل گئی ہیں',
+  'cart.type_prices.dine_in': 'ڈائن اِن کی قیمتیں',
+  'cart.type_prices.takeaway': 'ٹیک اوے کی قیمتیں',
+  'cart.type_prices.delivery': 'ڈیلیوری کی قیمتیں',
+  'cart.type_prices.parking': 'پارکنگ کی قیمتیں',
 };

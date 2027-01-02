@@ -359,3 +359,10 @@ html[data-kb="up"] .pu.staff.phone .ph-band:not(:has(> .abns--phone > *, > .phon
 /* the desk is wider than a screen held upright: when the focus moved it to its pay column, a bill's form still opens on the
    screen itself */
 .pu.staff .scrim:has(> .b5-dlg) { position: fixed; }
+
+/* ---------- 20 §5 (picture 04): "Delivery prices" at the cart's head; its own line where the cart has no head */
+:where(.pu) .tprices { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--c-bg); color: var(--c-ink); font-size: 14px; font-weight: 650; white-space: nowrap; }
+.pu .cart__head .tprices { margin-inline: auto 10px; color: var(--c-ink); }
+.pu .cart__types { display: flex; justify-content: flex-end; padding: 8px 16px 0; }
+.pu .order--phone .ph-body > .tprices { align-self: flex-end; margin: 8px 16px 0; }
+:where(.pu) .tprices .ico { width: 16px; height: 16px; }
