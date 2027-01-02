@@ -1,14 +1,12 @@
-import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
-import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
+import { dropScratchDatabases, migrationsUpTo, scratchDatabaseAt } from '../helpers/scratch-db';
 
-// ⚠️ 03b v1.0.55 KR4-3: a scratch database at 0051, then the real folder (0052_dish_late_from.sql): 125 is the default,
+// ⚠️ 03b v1.0.55 KR4-3: a scratch database at 0051, then 0052_dish_late_from.sql (0054 moves the percent on: order-rules-migration): 125 is the default,
 // a branch on the old 150 moves to it, a percent the owner typed stays, and every hub receives it.
 
-const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const T = 1_761_000_000_000;
 let pool: pg.Pool;
 
@@ -32,7 +30,7 @@ describe('[03b v1.0.55 KR4-3] cloud migration 0052_dish_late_from.sql', () => {
     await settings('b2', 200);
     const before = await rows();
     expect(before.map((r) => r.pct)).toEqual([150, 200]);
-    await migrate(pool, migrationsDir, fixedClock(T));
+    await migrate(pool, migrationsUpTo(52), fixedClock(T));
     expect(await rows()).toEqual([{ branch_id: 'b1', v: before[0]!.v + 1, pct: 125 }, { branch_id: 'b2', v: before[1]!.v + 1, pct: 200 }]);
     await settings('b3', null);
     expect((await rows())[2]!.pct).toBe(125);

@@ -9,6 +9,7 @@ import type { AuthGeneration } from './engine-host/auth-generation.js';
 import { registerEngineHost } from './engine-host/index.js';
 import { registerSlipNow } from './engine-host/kinds.js';
 import { registerLineNames } from './kds/line-names.js';
+import { registerOrderRules } from './sync/order-rules.js';
 import type { EngineState } from '@pos/engine';
 import type { StateHolder } from './engine-host/state-holder.js';
 import type { Writer } from './engine-host/writer.js';
@@ -257,6 +258,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   loadDeviceProfiles(deps.db);
   deps.writer.addAfterCommit(refreshDeviceProfilesAfter(deps.db));
   registerSlipNow(deps); // ⚠️ 03b v1.0.55 KR4-5: an open "Running late" reads its dish from the live state
+  const stopOrderRules = registerOrderRules(app.log); // 23 v0.2 E-7, E-13
+  app.addHook('onClose', async () => stopOrderRules());
   registerLineNames(deps); // ⚠️ 03b v1.0.55 KR4-6: before the hooks that read a name
   registerCommandRoutes(app, deps, options.testCommands === true);
   registerApprovePairingRequest(app, deps);

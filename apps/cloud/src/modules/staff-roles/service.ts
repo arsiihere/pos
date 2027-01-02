@@ -7,6 +7,7 @@ import type { TenantContext } from '../../db/tenant-scoped-repository.js';
 import { writeConfigAudit } from '../../lib/config-audit.js';
 import { bumpConfigVersion } from '../../lib/config-version.js';
 import { assertBranchAllowed } from '../restaurant/service.js';
+import { writeBranchLatePct } from '../rules/service.js';
 import { inTransaction, type IdempotentResult } from '../../lib/idempotency.js';
 import {
   addBranches,
@@ -644,6 +645,7 @@ export async function patchBranchSettings(
     if (version === stored.version) return { branch: stored };
     await updateBranchSettings(repo, branchId, after);
     await updateBranchEngineSettings(repo, branchId, after, deps.clock.branchNow());
+    if (after.dish_late_pct !== before.dish_late_pct) await writeBranchLatePct(repo, branchId, after.dish_late_pct, deps.clock.branchNow()); // 23 E-12
     await writeConfigAudit(
       repo,
       {

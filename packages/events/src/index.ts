@@ -313,3 +313,4 @@ export * from './events/form/DayFormsTaken.v1.js'; // ⚠️ 17 v0.4 §4
 export * from './events/form/FormFieldAnswered.v1.js'; // ⚠️ 17 v0.4 §4
 export * from './events/form/FormSubmitted.v1.js'; // ⚠️ 17 v0.4 §4
 export * from './rider-relay/wire.js'; // ⚠️ 12r v0.9 §6.12
+export * from './admin/rules.js'; // 23 v0.2 §3

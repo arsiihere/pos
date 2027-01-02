@@ -20,8 +20,6 @@ export interface KdsStationConfig {
 export interface KdsConfigState {
   station: KdsStationConfig | null;
   hub_time: HubTime | null;
-  /** ⚠️ 03b v1.0.55 KR4-3: the branch's `dish_late_pct`; absent = the default */
-  dish_late_pct?: number;
   /** ⚠️ 03b v1.0.55 KR4-9: the texts (both languages) of the branch's allergy chips (02q §3.9); absent = none */
   allergy_chips?: readonly string[];
 }
@@ -34,7 +32,7 @@ export interface KdsConfig {
   dispose(): void;
 }
 
-type Reply = { snapshot?: { stations?: unknown; engine_settings?: { dish_late_pct?: unknown } | null; table_qr?: unknown }; hub_time?: { now_ms?: unknown; utc_offset_ms?: unknown } } | null;
+type Reply = { snapshot?: { stations?: unknown; table_qr?: unknown }; hub_time?: { now_ms?: unknown; utc_offset_ms?: unknown } } | null;
 
 function stationOf(reply: Reply, stationId: string): KdsStationConfig | null {
   const list = Array.isArray(reply?.snapshot?.stations) ? (reply!.snapshot!.stations as Array<Record<string, unknown>>) : [];
@@ -50,10 +48,9 @@ function stationOf(reply: Reply, stationId: string): KdsStationConfig | null {
   };
 }
 
-function branchOf(reply: Reply): Pick<KdsConfigState, 'dish_late_pct' | 'allergy_chips'> {
-  const pct = reply?.snapshot?.engine_settings?.dish_late_pct;
+function branchOf(reply: Reply): Pick<KdsConfigState, 'allergy_chips'> {
   const chips = allergyChips(reply?.snapshot);
-  return { ...(typeof pct === 'number' ? { dish_late_pct: pct } : {}), ...(chips.length === 0 ? {} : { allergy_chips: chips }) };
+  return chips.length === 0 ? {} : { allergy_chips: chips };
 }
 
 export function createKdsConfig(o: { stationId: string; load: () => Promise<HubResult<Reply>> }): KdsConfig {

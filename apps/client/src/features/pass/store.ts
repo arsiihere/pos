@@ -93,6 +93,13 @@ function metaFields(m: PointOrderMeta): Omit<PointOrderMeta, 'order_id' | 'cod'>
   };
 }
 
+/** ⚠️ 23 v0.2 E-11a: a line sent again without `late` has the usual late times again */
+function withoutLate(l: PointLine): PointLine {
+  const rest = { ...l };
+  delete rest.late;
+  return rest;
+}
+
 function serveOf(l: ServeFields): ServeFields {
   return {
     ...(l.group_id === undefined ? {} : { group_id: l.group_id }),
@@ -270,7 +277,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
             : {
                 ...o,
                 identifier: d.identifier,
-                lines: o.lines.map((l) => (l.order_item_id === d.order_item_id ? { ...l, ...d, ...serve, stage: l.stage, handed_over: l.handed_over } : l)),
+                lines: o.lines.map((l) => (l.order_item_id === d.order_item_id ? { ...withoutLate(l), ...d, ...serve, stage: l.stage, handed_over: l.handed_over } : l)),
               },
         );
         continue;

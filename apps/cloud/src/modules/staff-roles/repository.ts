@@ -1,4 +1,4 @@
-import { DomainError, type Permission } from '@pos/domain';
+import { DomainError, RULES, type Permission } from '@pos/domain';
 import type pg from 'pg';
 import type { TenantSql } from '../../lib/config-version.js';
 import { BRANCH_ENGINE_SETTING_KEYS, type BranchEngineSettings, type BranchWire, type GrantWire, type ResponsibilityWire } from '@pos/events';
@@ -770,7 +770,12 @@ function group<R extends { staff_id: string }, V>(rows: R[], value: (row: R) => 
 // 01b §5.3 BranchWire; one statement, joined to the branch's A-12 row (v1.5 B-6). CL-3: every branch has exactly
 // one A-12 row, so a missing one is an error, never a default (the left join tells it from an unknown branch).
 // BIGINTs through Number().
-const BRANCH_WIRE_COLUMNS = `b.branch_id, b.name, b.status, b.hub_last_seen_at, b.hub_synced_at, b.tax_enabled, b.day_stale_after_hours, b.day_min_gap_hours, b.business_day_end_local_ms, ${BRANCH_ENGINE_SETTING_KEYS.map((key) => `e.${key}`).join(', ')}`;
+// ⚠️ 23 v0.2 E-12: the branch's percent is its base value of `late.orange_pct`; the old column is not read any more.
+const LATE_PCT = `COALESCE((SELECT r.value::int FROM order_rules r
+                    WHERE r.tenant_id = b.tenant_id AND r.key = 'late.orange_pct' AND (r.branch_id IS NULL OR r.branch_id = b.branch_id)
+                      AND r.category_id IS NULL AND r.item_id IS NULL
+                    ORDER BY r.branch_id NULLS LAST LIMIT 1), ${RULES['late.orange_pct'].default}) AS dish_late_pct`;
+const BRANCH_WIRE_COLUMNS = `b.branch_id, b.name, b.status, b.hub_last_seen_at, b.hub_synced_at, b.tax_enabled, b.day_stale_after_hours, b.day_min_gap_hours, b.business_day_end_local_ms, ${BRANCH_ENGINE_SETTING_KEYS.map((key) => (key === 'dish_late_pct' ? LATE_PCT : `e.${key}`)).join(', ')}`;
 
 export async function selectBranchWire(db: TenantSql, branchId: string): Promise<BranchWire | undefined> {
   const rows = await db.query<BranchRow>(
@@ -821,10 +826,11 @@ export async function updateBranchSettings(
 // v1.5 B-6: the A-12 row, written in the settings PATCH's transaction. 0007's `version` column is not compared by
 // any write (B23 hashes the wire), so it is left alone, as the stations' is.
 export async function updateBranchEngineSettings(db: TenantSql, branchId: string, s: BranchEngineSettings, now: number): Promise<void> {
-  const assignments = BRANCH_ENGINE_SETTING_KEYS.map((key, i) => `${key} = $${i + 3}`).join(', ');
+  const keys = BRANCH_ENGINE_SETTING_KEYS.filter((key) => key !== 'dish_late_pct'); // ⚠️ 23 v0.2 E-12: a row of `order_rules`
+  const assignments = keys.map((key, i) => `${key} = $${i + 3}`).join(', ');
   await db.query(
-    `UPDATE branch_engine_settings SET ${assignments}, updated_at = $${BRANCH_ENGINE_SETTING_KEYS.length + 3} WHERE tenant_id = $1 AND branch_id = $2`,
-    [branchId, ...BRANCH_ENGINE_SETTING_KEYS.map((key) => s[key]), now],
+    `UPDATE branch_engine_settings SET ${assignments}, updated_at = $${keys.length + 3} WHERE tenant_id = $1 AND branch_id = $2`,
+    [branchId, ...keys.map((key) => s[key]), now],
   );
 }
 

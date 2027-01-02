@@ -7,6 +7,7 @@ import { stationHasPrinter } from '../print/api.js';
 import type { HubDeps } from '../server.js';
 import { registerCatchUp, type CatchUpPart } from './catch-up.js';
 import { wsHubFor } from './server.js';
+import { heldWithNewRule } from '../sync/order-rules.js';
 
 // 03b §6.14, §6.16 (task b18): the `kds_station` catch-up part (station sockets, own station) and the `kds_lines` frame.
 // - Body: day_open, sound_volume (default 70, §3.8), lanes (station_lanes, else all on over the labelled kds devices,
@@ -216,7 +217,7 @@ export function registerKdsCatchUp(app: FastifyInstance, deps: HubDeps): void {
       const gained = [...shown].filter((id) => !had.has(id));
       // Held and still shown (pruned above) with changed units → sent again.
       const resend = [...changed].filter((id) => had.has(id));
-      const send = [...new Set([...gained, ...resend, ...heldOfOrders(state, had, moved), ...heldOverDay(state, had, appended)])].sort();
+      const send = [...new Set([...gained, ...resend, ...heldOfOrders(state, had, moved), ...heldOverDay(state, had, appended), ...heldWithNewRule(had, appended)])].sort();
       if (send.length === 0) continue;
       missing.set(s.sessionId, send);
       for (const id of send) all.add(id);

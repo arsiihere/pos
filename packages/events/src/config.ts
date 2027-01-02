@@ -610,6 +610,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   forms: z.unknown().optional(),
   // 20 §4 (01a v2.30 TP-2): final prices per order type, only those that differ; read through `configForType` alone
   type_prices: SnapshotTypePricesSchema.optional(),
+  // ⚠️ 23 v0.2 §3: the branch's order settings, raw: a value an older or a newer hub cannot read never refuses a snapshot; the
+  // hub reads them key by key (`readRules`, E-7). Absent = everything as usual.
+  order_rules: z.unknown().optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';

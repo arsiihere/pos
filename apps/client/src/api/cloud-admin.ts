@@ -134,6 +134,8 @@ import type {
   TableQrWire,
   TypePricesData,
   PutTypePricesBody,
+  RulesData,
+  PutRulesRequest,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -768,6 +770,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     // 20 §4: one branch's prices by order type, the whole set every time
     getTypePrices: (branchId: string) => call<TypePricesData>('GET', `/v1/admin/type-prices${queryString({ branch_id: branchId })}`),
     putTypePrices: (body: PutTypePricesBody, key: string) => call<{ branch_id: string; version: string }>('PUT', '/v1/admin/type-prices', body, key),
+    // 23 §3: the order settings of all branches (null) or of one
+    getRules: (branchId: string | null) => call<RulesData>('GET', `/v1/admin/rules${branchId === null ? '' : queryString({ branch_id: branchId })}`),
+    putRules: (body: PutRulesRequest, key: string) => call<{ version: string }>('PUT', '/v1/admin/rules', body, key),
     putTableQr: (branchId: string, body: PutTableQrBody) => call<{ table_qr: TableQrWire }>('PUT', `${branch(branchId)}/table-qr`, body),
     getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
     putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
