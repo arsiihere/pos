@@ -147,7 +147,8 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
     // 0029 bumps every branch once; the whole folder runs, and 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more;
     // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more.
     // 0038 (08 v1.4.7 E4-1, 01a v2.23 A-5) bumps every branch once more. [08 v1.4.7 release bump]
-    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 4])));
+    // 0052 (03b v1.0.55 KR4-3) bumps every branch once more. [03b v1.0.55 release bump]
+    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 5])));
   });
 
   it('[08d #31] a re-run of the backfill statement changes nothing', async () => {
@@ -159,7 +160,7 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
     await q(text.slice(start, end));
     expect(await directoryVersions()).toEqual(before.d);
     expect((await q(`SELECT count(*)::int AS n FROM role_permissions`)).rows).toEqual(before.g.rows);
-    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 4]))); // 0029 + 0031 + 0032 + 0038, as above
+    expect(await configVersions()).toEqual(Object.fromEntries(Object.entries(preConfig).map(([b, v]) => [b, v + 5]))); // 0029 + 0031 + 0032 + 0038 + 0052, as above
   });
 
   it('[08d #32] delivery half: a hub on the pre-0029 version gets the new body — items carry the two fields, engine_settings the two keys', async () => {
@@ -175,7 +176,7 @@ describe('[08d #31] cloud migration 0029_inventory_receiving.sql on an 08b-era d
       engine_settings: Record<string, unknown>;
       inventory: { items: Array<Record<string, unknown>> };
     };
-    expect(snapshot.config_version).toBe(preConfig.b_full_1! + 4); // 0029 + 0031 (03b v1.0.46 release bump) + 0032 (01a v2.19 CR-1, QA28-3) + 0038 (08 v1.4.7 E4-1)
+    expect(snapshot.config_version).toBe(preConfig.b_full_1! + 5); // 0029 + 0031 (03b v1.0.46 release bump) + 0032 (01a v2.19 CR-1, QA28-3) + 0038 (08 v1.4.7 E4-1) + 0052 (03b v1.0.55 KR4-3)
     expect(snapshot.engine_settings).toMatchObject({ inventory_variance_pct_bp: 300, inventory_variance_value_minor: 50_000 });
     expect(snapshot.inventory.items).toHaveLength(4);
     for (const item of snapshot.inventory.items) expect(item).toMatchObject({ must_weigh_on_receipt: false, track_piece_count: false });

@@ -174,9 +174,12 @@ Build 21, 2026-12-31: P9-75, P9-76, P9-78, P9-79 (1), P9-80 and P9-81; the pages
 
 Kitchen round, QA's list on build 29 (`840649cf5`), 2027-01-01. From the kitchen report, not repaired in the round:
 
-- Food handed over for the wrong table cannot be taken back, neither in the app nor by the hub.
-- Engine, owner decides (causes a): Done pressed late, the next dish comes at its old time although the place is still taken.
-- Engine, owner decides (causes b): batch tandoor stands empty while a lone bread waits in a load with a timed bread.
+- The owner's own (2027-01-01): **take back after a wrong hand-over**, no time limit while the bill is open, with the name in the activity log. Today food handed over for the wrong table cannot be taken back, neither in the app nor by the hub.
+- The owner's own: a strip "Late: F2, G4" that jumps to the card.
+- The owner's own: kitchen alerts as one thin line.
+- The owner's own, if small, and it is not (2027-01-02): the words "when the place is free" on a next dish that comes while its place is still taken. It needs the places each dish takes, on two screens and in two languages, its own rule beside "Press Start", and a QA round.
+- Decided by the owner (causes a, 2027-01-02): Done pressed late, the next dish keeps coming at its time although the place is still taken. Stays.
+- Decided by the owner (causes b): the batch tandoor stays as it is; the restaurant uses "slot". (causes c): no extra button, 2 taps for 30 roti and 6 for 90.
 - Batch tandoor: 31 roti go in as 1 and then 30; different breads go in one load after another (14 min, slot 5).
 - Start never pressed: new dishes still come, 4 dishes on 2 places after 15 min (KR4-4 keeps it so).
 - 5 seekh of one order on 3 places: the first 3 stand ready 10 min until the last 2 are done.
@@ -190,6 +193,8 @@ Kitchen round, QA's list on build 29 (`840649cf5`), 2027-01-01. From the kitchen
 
 Seen in the kitchen round and left:
 
+- A takeaway token's order note is not shown in the waiter's token view.
+- Pass in Urdu: "1 of 2 done" beside a dish's Latin name stands in the wrong order.
 - Pass upright (800): the "All 16" button covers "Pass / Gulberg".
 - Store tablet at 1280: the Pass's header runs off the screen; clock, inbox and user menu are not seen.
 - One card with two dishes started apart: the ring counts the first, "Done already?" the second.
