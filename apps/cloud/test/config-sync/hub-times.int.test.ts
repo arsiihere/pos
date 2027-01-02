@@ -107,6 +107,9 @@ describe('hub check-in and up-to-date times (01b B19, D-11, 01a §6.1 step 6, §
     const [withIt, without] = [await pollWith('&features=other,type_prices', v.config - 1), await pollWith('', v.config - 1)];
     expect(withIt.json()).toEqual(without.json());
     expect(await ready(a)).toBe(false); // the last word counts: an older hub took its place
+    // the word given twice is two names, not a refusal
+    expect((await pollWith('&features=other&features=type_prices')).statusCode).toBe(304);
+    expect(await ready(a)).toBe(true);
     for (const odd of ['&features=', '&features=,,%20', '&features=type_pricesX', `&features=${'x'.repeat(5_000)}`]) {
       expect((await pollWith(odd)).statusCode, odd.slice(0, 40)).toBe(304);
       expect(await ready(a)).toBe(false);

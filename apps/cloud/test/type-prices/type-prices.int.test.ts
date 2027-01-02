@@ -40,6 +40,7 @@ describe('[20 §4] /v1/admin/type-prices', () => {
               ($1, 'OP-NOT-HERE', 'MG', 'Not offered here', 100, NULL, 5)`,
       [f.tenantId],
     );
+    await q(`INSERT INTO modifier_group_links (tenant_id, modifier_group_id, target_kind, target_id, mode) VALUES ($1, 'MG', 'category', 'CT-1', 'attach')`, [f.tenantId]);
     await q(`INSERT INTO modifier_option_branches (tenant_id, branch_id, option_id, is_offered, price_minor_override, updated_at) VALUES ($1, $2, 'OP-NOT-HERE', false, NULL, 0)`, [f.tenantId, here]);
     await q(`INSERT INTO deals (tenant_id, deal_id, category_id, name, price_minor, created_at, updated_at) VALUES ($1, 'DL', 'CT-2', 'Family', 240000, 0, 0), ($1, 'DL-NO', 'CT-2', 'Of branch B', 1000, 0, 0)`, [f.tenantId]);
     await q(`INSERT INTO deal_parts (tenant_id, deal_part_id, deal_id, quantity) VALUES ($1, 'PT', 'DL', 1), ($1, 'PT-NO', 'DL-NO', 1)`, [f.tenantId]);
@@ -140,6 +141,20 @@ describe('[20 §4] /v1/admin/type-prices', () => {
     expect((await read()).fixed).toEqual([fixedFor('deal', 'DL', 1), fixedFor('item', 'IT-0002', 2)]);
   });
 
+  it('a category with nothing sold here, and extras that no dish here offers, sleep too: a save from the page never loses them', async () => {
+    const set: Set = { percents: [delivery('CT-1', 1000), delivery('CT-2', 1500)], fixed: [fixedFor('option', 'OP-CHEESE', 4)] };
+    await save(set);
+    await q(`DELETE FROM deal_branches WHERE branch_id = $1`, [here]); // the only thing of Breakfast
+    for (const item of ['IT-0000', 'IT-0001', 'IT-0002', 'IT-0003']) await q(`INSERT INTO modifier_group_links (tenant_id, modifier_group_id, target_kind, target_id, mode) VALUES ($1, 'MG', 'item', $2, 'detach')`, [f.tenantId, item]);
+    const d = await read();
+    expect([d.categories.map((c) => c.category_id), d.sleeping, d.percents, d.fixed]).toEqual([['CT-1'], [{ kind: 'category', ref_id: 'CT-2' }, { kind: 'option', ref_id: 'OP-CHEESE' }], [delivery('CT-1', 1000)], []]);
+    expect(d.things.filter((x) => x.kind === 'option')).toEqual([]);
+    await save({});
+    await q(`DELETE FROM modifier_group_links WHERE target_kind = 'item'`);
+    await q(`INSERT INTO deal_branches (tenant_id, branch_id, deal_id, updated_at) VALUES ($1, $2, 'DL', 0)`, [f.tenantId, here]);
+    expect(await read()).toMatchObject({ percents: [delivery('CT-2', 1500)], fixed: set.fixed, sleeping: [] });
+  });
+
   it('422 for what this branch does not sell, and for ids of another tenant; nothing is written', async () => {
     const { version } = await read();
     await q(`INSERT INTO categories (tenant_id, category_id, name, sort_order, created_at, updated_at) VALUES ($1, 'CT-X', 'Theirs', 1, 0, 0)`, [f.other.tenantId]);
@@ -193,7 +208,7 @@ describe('[20 §4] /v1/admin/type-prices', () => {
     expect(await audits()).toEqual([]);
   });
 
-  it('300 more things, every type: the number of statements does not move, 6 to read and 15 to save at most', async () => {
+  it('300 more things, every type: the number of statements does not move, 7 to read and 16 to save at most', async () => {
     const counts = async () => {
       const d = await read();
       const reads = counter.count;
@@ -210,7 +225,7 @@ describe('[20 §4] /v1/admin/type-prices', () => {
     );
     await q(`INSERT INTO item_routes (tenant_id, branch_id, item_id, station_id, updated_at) SELECT $1, $2, 'MANY-' || n, 'ST-1', 0 FROM generate_series(1, 300) AS n`, [f.tenantId, here]);
     expect(await counts()).toEqual([reads, writes, 308]);
-    expect(reads).toBe(6);
-    expect(writes).toBeLessThanOrEqual(15);
+    expect(reads).toBe(7);
+    expect(writes).toBeLessThanOrEqual(16);
   });
 });

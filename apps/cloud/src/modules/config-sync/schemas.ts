@@ -8,9 +8,10 @@ export const SyncConfigQuery = z.object({
   // 20 §4 (01a v2.30 TP-3): what this hub can do, names with commas. Never a reason to refuse a hub its config: odd names
   // are left out. undefined = an older hub, which says nothing.
   features: z
-    .string()
+    .union([z.string(), z.array(z.string())])
     .optional()
-    .transform((text) => text?.split(',').filter((name) => /^[a-z][a-z0-9_]{0,39}$/.test(name)).slice(0, 50)),
+    .transform((said) => said?.toString().split(',').filter((name) => /^[a-z][a-z0-9_]{0,39}$/.test(name)).slice(0, 50)),
 });
 
-export type SyncConfigQueryInput = z.infer<typeof SyncConfigQuery>;
+type SyncConfigQueryParsed = z.infer<typeof SyncConfigQuery>;
+export type SyncConfigQueryInput = Omit<SyncConfigQueryParsed, 'features'> & Partial<Pick<SyncConfigQueryParsed, 'features'>>;

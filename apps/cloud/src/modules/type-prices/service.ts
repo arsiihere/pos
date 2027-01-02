@@ -72,7 +72,7 @@ function split(stored: TypePriceRows, menu: SoldMenu): Split {
 }
 const versionOf = (branchId: string, s: Pick<Split, 'live' | 'sleeping'>): string => sha256hex(canonicalJson([branchId, s.live, s.sleeping])).slice(0, 32);
 
-/** 6 statements, whatever the menu's size (§4 allows 8), in one snapshot of the database. */
+/** 7 statements, whatever the menu's size (§4 allows 8), in one snapshot of the database. */
 export async function readTypePrices(deps: TypePriceDeps, tenant: TenantContext, branchId: string): Promise<TypePricesData> {
   assertBranchAllowed(tenant, branchId);
   return inTransaction(
@@ -83,12 +83,11 @@ export async function readTypePrices(deps: TypePriceDeps, tenant: TenantContext,
       if (branch === undefined) throw new DomainError('BRANCH_NOT_FOUND', { branch_id: branchId });
       const menu = await selectSoldMenu(db, branchId);
       const s = split(await selectTypePrices(db, branchId), menu);
-      const used = new Set([...menu.items, ...menu.deals].map((t) => t.category_id));
       return {
         branch_id: branchId,
         version: versionOf(branchId, s),
         currency_code: branch.currency_code,
-        categories: menu.categories.filter((c) => used.has(c.category_id)),
+        categories: menu.categories,
         ...s.live,
         things: [
           ...menu.items.map((i) => ({ kind: 'item' as const, ref_id: i.item_id, category_id: i.category_id, name: i.name, size: i.size, per: i.sale_unit, menu_minor: i.menu_minor, follows_item_id: null })),

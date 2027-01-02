@@ -1,5 +1,6 @@
 import type { TypeFixedPrice, TypePercent } from '@pos/events';
 import type { TenantSql } from '../../lib/config-version.js';
+import { effectiveGroupIds, type LinkRow } from '../menu-variants/effective-set.js';
 
 // 20 §4: the SQL of prices by order type (0053). Tenant SQL (`tenant_id = $1`); the branch was checked by the caller.
 
@@ -63,14 +64,15 @@ export interface SoldMenu {
   deals: SoldDeal[];
 }
 
-// What this branch sells, with its menu prices, by the rules of the snapshot builder (01a S57; 01c §4.6, V8, V19): 4
-// statements, whatever the menu's size.
+// What this branch sells, with its menu prices, by the rules of the snapshot builder (01a S57; 01c §4.6, V8, V19): 5
+// statements, whatever the menu's size. A category with nothing sold here is not in it, nor an extra no dish here offers.
 export async function selectSoldMenu(db: TenantSql, branchId: string): Promise<SoldMenu> {
   const categories = await db.query<{ category_id: string; name: string }>(
     `SELECT category_id, name FROM categories WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY sort_order, category_id`,
   );
-  const itemRows = await db.query<Omit<SoldItem, 'menu_minor'> & { menu_minor: string; weighed: boolean }>(
+  const itemRows = await db.query<Omit<SoldItem, 'menu_minor'> & { menu_minor: string; weighed: boolean; variant_group_id: string | null }>(
     `SELECT m.item_id, m.category_id, COALESCE(g.name, m.name) AS name, m.variant_name AS size, m.sale_unit, m.requires_weighing AS weighed,
+            CASE WHEN g.archived_at IS NULL THEN g.variant_group_id END AS variant_group_id,
             COALESCE(r.price_minor_override, m.price_minor) AS menu_minor
        FROM item_routes r
        JOIN menu_items m ON m.tenant_id = r.tenant_id AND m.item_id = r.item_id
@@ -79,8 +81,8 @@ export async function selectSoldMenu(db: TenantSql, branchId: string): Promise<S
       ORDER BY m.sort_order, m.item_id`,
     [branchId],
   );
-  const optionRows = await db.query<{ option_id: string; name: string; linked_item_id: string | null; own_minor: string | null }>(
-    `SELECT o.option_id, o.name, o.linked_item_id, COALESCE(b.price_minor_override, o.price_minor) AS own_minor
+  const optionRows = await db.query<{ option_id: string; name: string; linked_item_id: string | null; own_minor: string | null; modifier_group_id: string; sort_order: number }>(
+    `SELECT o.option_id, o.name, o.linked_item_id, COALESCE(b.price_minor_override, o.price_minor) AS own_minor, g.modifier_group_id, g.sort_order
        FROM modifier_options o
        JOIN modifier_groups g ON g.tenant_id = o.tenant_id AND g.modifier_group_id = o.modifier_group_id AND g.archived_at IS NULL
        LEFT JOIN modifier_option_branches b ON b.tenant_id = o.tenant_id AND b.option_id = o.option_id AND b.branch_id = $2
@@ -88,6 +90,7 @@ export async function selectSoldMenu(db: TenantSql, branchId: string): Promise<S
       ORDER BY g.sort_order, g.modifier_group_id, o.sort_order, o.option_id`,
     [branchId],
   );
+  const links = await db.query<LinkRow>(`SELECT modifier_group_id, target_kind, target_id, mode FROM modifier_group_links WHERE tenant_id = $1`);
   const choiceRows = await db.query<{ deal_id: string; category_id: string; name: string; menu_minor: string; deal_part_id: string; item_id: string | null; extra_minor: string | null }>(
     `SELECT d.deal_id, d.category_id, d.name, COALESCE(b.price_minor_override, d.price_minor) AS menu_minor, p.deal_part_id, c.item_id, c.extra_price_minor AS extra_minor
        FROM deal_branches b
@@ -100,7 +103,11 @@ export async function selectSoldMenu(db: TenantSql, branchId: string): Promise<S
   );
 
   const byId = new Map(itemRows.map((i) => [i.item_id, i]));
+  const targets = new Set([...itemRows.flatMap((i) => [i.item_id, ...(i.variant_group_id === null ? [] : [i.variant_group_id])]), ...categories.map((c) => c.category_id)]);
+  const groups = [...new Map(optionRows.map((o) => [o.modifier_group_id, o])).values()];
+  const offered = new Set(itemRows.flatMap((i) => effectiveGroupIds(i, links, groups, targets)));
   const options = optionRows.flatMap((o): SoldOption[] => {
+    if (!offered.has(o.modifier_group_id)) return [];
     const linked = o.linked_item_id === null ? undefined : byId.get(o.linked_item_id);
     if (o.linked_item_id !== null && (linked === undefined || linked.sale_unit !== 'piece' || linked.weighed)) return [];
     return [{ option_id: o.option_id, name: o.name, menu_minor: Number(o.own_minor ?? linked!.menu_minor), follows_item_id: o.own_minor === null ? o.linked_item_id : null }];
@@ -113,12 +120,14 @@ export async function selectSoldMenu(db: TenantSql, branchId: string): Promise<S
     deal.parts.set(r.deal_part_id, (deal.parts.get(r.deal_part_id) ?? 0) + (sold ? 1 : 0));
     if (sold && Number(r.extra_minor) > 0) deal.surcharges.push({ deal_part_id: r.deal_part_id, item_id: r.item_id!, menu_minor: Number(r.extra_minor) });
   }
+  // 01c §4.6 rule 5: a deal is not sold here when a part keeps no choice
+  const soldDeals = [...deals.values()].filter((d) => [...d.parts.values()].every((n) => n > 0));
+  const used = new Set([...itemRows, ...soldDeals].map((t) => t.category_id));
   return {
-    categories,
+    categories: categories.filter((c) => used.has(c.category_id)),
     items: itemRows.map((i) => ({ item_id: i.item_id, category_id: i.category_id, name: i.name, size: i.size, sale_unit: i.sale_unit, menu_minor: Number(i.menu_minor) })),
     options,
-    // 01c §4.6 rule 5: a deal is not sold here when a part keeps no choice
-    deals: [...deals.values()].filter((d) => [...d.parts.values()].every((n) => n > 0)).map((d) => ({ deal_id: d.deal_id, category_id: d.category_id, name: d.name, menu_minor: d.menu_minor, surcharges: d.surcharges })),
+    deals: soldDeals.map((d) => ({ deal_id: d.deal_id, category_id: d.category_id, name: d.name, menu_minor: d.menu_minor, surcharges: d.surcharges })),
   };
 }
 
