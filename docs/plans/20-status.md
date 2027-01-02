@@ -2,16 +2,16 @@
 
 Way of working: `08e-loop.md`, with the order and the PRs of `20-order-changes-plan.md`. The fixer writes this file on the working branch with every push.
 
-**State: READY FOR MERGE. Step 1 (prices by order type), branch `qr/20-type-prices`, tested commit `0eeaf518cc95`** (everything after it is docs).
+**State: BUILD. Step 2 (Part 2, type change, move, pack), branch `qr/21-order-change`.**
 
-QA CLEAN on 2027-01-02 16:43 on that commit: no blocker, no major, every sum as on paper. Its last round repeated A, B1, B2, B5 and B6; the side by side with the old build, discount, tax included, return, day report and food cost were OK on the earlier builds and were not repeated (since then only screens changed: the owner page and its forms, the names in Held and Open orders, the delivery read-back). `origin/main` has nothing that is not in the branch. Local: typecheck, lint, 3 540 related tests, the browser story on the tablet 7 of 7 (on the kiosk it skips itself); the owner app's look check 328 on the same code. The full CI has not run: it runs on the PR.
+Step 1 is on `main` since 2027-01-02: PR #773, merge `79eab141c`, CI green on `4d3c0bab8`; QA CLEAN on `0eeaf518cc95`.
 
 This file is line A. Line B (late times, hand-over, cooked and ready) belongs to the inventory lead; see the plan.
 
 | Step | State |
 |---|---|
-| A1. Prices by order type (spec 20 v0.4) | FIXER 02q builds since 2027-01-02 |
-| A2. Type change, move, pack, with its kitchen screens (spec 21) | the lead changes the spec to settings |
+| A1. Prices by order type (spec 20 v0.4) | DONE, on `main` (PR #773) |
+| A2. Type change, move, pack, with its kitchen screens (spec 21) | spec 21 v0.5 READY; FIXER 02q builds: "Step A2, tasks" in the plan |
 
 ## Tasks of step 1
 
