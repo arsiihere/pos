@@ -36,6 +36,7 @@ describe('[03b §4.4] kds types', () => {
       units: number;
       // ⚠️ 05 v1.0.94 D7G-1 / 03b v1.0.46: a weighed line's sale unit and weight (additive)
       root_order_id?: string | null; // ⚠️ 03b v1.0.54 TR-1
+      taken_back?: { at: number; by_name: string | null; started_at: number | null }; // 24 §2
       sale_unit?: 'piece' | 'g' | 'ml' | null;
       quantity?: number | null;
       line_kind: 'item' | 'option_child' | 'deal_part';
