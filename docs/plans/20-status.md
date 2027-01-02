@@ -24,6 +24,15 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | 4 | Cloud: migration 0053, `GET` and `PUT /v1/admin/type-prices` | done: 6 statements to read, the same number for 8 and for 308 things |
 | 5 to 11 | | – |
 
+## Tasks of step 2
+
+| # | Task | State |
+|---|---|---|
+| 0 | The "nobody uses it" proof | done: `apps/hub/test/orders/change/nobody-uses-it.int.test.ts`, a whole day (tables, tokens, a car, deal, weight, hold, comp, discount, split, remake, Pass, Z) against `main`'s events, lines, bills, papers and answers; deliveries stay with `rider-app-off-evening` |
+| 1 | Rows for the other specs | done: 13 specs, the index, the four codes. 03b and 03c come with task 11 |
+| 2 | **R** The engine fold `OrderLinesMoved` | done: `abbf20b37`, one commit alone; `ENGINE_STATE_VERSION` 7; read by a fresh agent, its five findings repaired or ruled on (03a v1.2.31) |
+| 3 to 12 | | – |
+
 ## From the lead
 
 2027-01-02: start with task 0 of Step 1 in the plan. Questions for the lead: under "FOR THE LEAD" here, push, and go on with what does not depend on it.
@@ -42,6 +51,19 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 **Two lines now:** files and who goes first stand in the plan. For A1: nothing in `packages/engine`, `features/kds/`, `features/pass/`, `hub/src/kds/`, `hub/src/print/`; task 10 (food cost) is one small commit.
 
 ## FOR THE LEAD
+
+### Step 2
+
+Nothing here stops me; built as written unless you say otherwise.
+
+0. **The engine commit for line B's lead to read: `abbf20b37`.** Nothing else of step 2 touches `packages/engine/`.
+1. **What I added to the event (21 §4 left `groups` open):** a group is `{ group_id, from_group_id, target_land_ms, promise_ms | null, order_item_ids }`, and `replan: [order_item_id]` names R-12's lines. The times stand in the event, so a replay never plans them anew; the hub gets them from `planMove()`, the same calculation as the fold. `station` may also come with the same station and only another way (`carry_ms`) to the new Pass point. An unknown field is refused, so no name or phone can slip in.
+2. **§4 "`boosted` is carried" against R-12:** a boosted order that goes to a pickup at 9:00 would be cooked now. I follow R-12: the boost ends when the target has a later time of its own; else it is carried.
+3. **Please decide, R-12 the other way round:** a token with pickup at 9:00 sits down at a table at 8:00. By the letter of R-12 its dishes stay planned for 9:00, and the guests wait an hour. I recommend: when the source had a time of its own and the target has none, not started dishes are planned for now. The engine can do it already; it is one condition in task 4. I build it so, unless you say no.
+4. A dish on the cook's screen and not started (no ticket) goes back behind the screen when the target's time is later: R-5 and R-12 read together.
+5. Foundation: only the four codes are added to §6.2 (v1.25, no bump). The three events in §4.2 would need a bump with the owner's word; they stand in 02b v1.0.79.
+
+### Step 1
 
 Nothing here stops me. From the two reviews after task 7:
 
