@@ -40,6 +40,12 @@ One task, one commit with its spec section, failing test first.
 
 Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at them, the owner has said to go on without his OK.
 
+## B1, read by the lead (2027-01-02, `a764ce6a6`)
+
+Domain, cloud, hub, staff screens, page "Rules", pictures: no finding. The raised pins are right (one statement for `order_rules`). Left to do on B1: after #773 (line A) is on `main`, take `main` in, renumber to 0054, drop the `hub_features` line, both words in the audit list and in `features=`; then QA's last round on that build.
+
+For B2, because its settings are not numbers: `putRules` compares with `!==`, so a list of roles would always count as changed (compare the canonical JSON); `PutRulesBody` must refuse a category or a dish for a key that has only restaurant and branch (23 E-3); `RULES`, `ruleValueOk`, `branchRules` and `readRules` know numbers and "off" only.
+
 ## B2, tasks (spec 24 v0.3)
 
 Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test first, one task one commit.
