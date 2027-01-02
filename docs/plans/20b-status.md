@@ -47,7 +47,7 @@ Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
 - An old page that sends 125 deletes the branch's row, but when "All branches" has another percent, 125 is stored as the branch's own.
 - The snapshot is read with one statement more (35), a new size with one more (16); the counted tests say so.
 - Dialog for a category or a dish: its numbers wait in the page until Save; one save, one version.
-- `hub_features` is written only when it changed, with the hub's config request.
+- `hub_features` is written with every config request of the hub, in the statement that already writes `hub_last_seen_at`: no extra statement, and a hub put back to an old build is grey again at once.
 
 ## B2, tasks (spec 24 v0.3)
 
