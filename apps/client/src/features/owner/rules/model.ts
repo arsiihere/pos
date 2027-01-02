@@ -70,6 +70,9 @@ export interface View {
   above: readonly RuleRow[];
   items: Sold['items'];
 }
+/** on a branch's page: the rows set for all branches, and the same with the branch's own on top (all branches: nothing above) */
+export const aboveOf = (view: View): Draft => (view.scope === null ? {} : draftOf(view.above, null));
+export const withAbove = (view: View, draft: Draft): Draft => ({ ...aboveOf(view), ...draft });
 /** The six values a target gets; `without` = as if it had none of its own (what it follows). A size group = its first size. */
 export function valuesOf(view: View, draft: Draft, t: Target, without = false): LateRuleValues {
   const skip = new Set(without ? LATE_KEYS.flatMap((k) => rowsOf(t, k)) : []);
