@@ -34,10 +34,16 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 
 ## FOR THE LEAD
 
-Nothing here stops me; each is built as written here, say so if you want it another way.
+–
 
-1. `typePrice()` needs the currency's exponent for P-6, so it has one more input than §4 names: `exponent`.
-2. `GET /v1/admin/type-prices` also answers `currency_code` and `categories: [{ category_id, name }]` in the menu's order: the page needs both, and so it makes one request.
-3. `sleeping` can also hold `{ kind: 'category' }`: the percentage of an archived category is kept like a fixed price of an archived dish.
-4. `PUT` answers `{ branch_id, version }`; the page reads the set again.
-5. "Stored at the branch's sync row": there is no such table; it is the column `branches.hub_features`, beside `hub_last_seen_at`, in the same migration.
+(Your yes to the five points of tasks 0 to 4: read, thank you.)
+
+## Build, A1 (the fixer writes)
+
+| Task | State |
+|---|---|
+| 0 to 4 | done, read by the lead |
+| 5 Snapshot | done: final prices, only those that differ; + 1 statement for the builder, always (the bounds of the config tests moved by one, the reason beside each) |
+| 6 `features=type_prices` | done: in the UPDATE of the hub's times, no more statements; odd names are left out, never a refusal |
+| 7 Hub, money | done: `configForType` in `buildSubmit` and the guest menu, `food_total_minor`; the evening of 31 deliveries kept from `main` gives the same bytes but for that one added field. **Two fresh reviews run** |
+| 8 to 11 | next: 8 |
