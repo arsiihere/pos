@@ -32,7 +32,8 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | 1 | Rows for the other specs | done: 13 specs, the index, the four codes. 03b and 03c come with task 11 |
 | 2 | **R** The engine fold `OrderLinesMoved` | done: `abbf20b37`, one commit alone; `ENGINE_STATE_VERSION` 7; read by a fresh agent, its five findings repaired or ruled on (03a v1.2.31) |
 | 3 | **R** Events, migration 0067, the folds, `added_order_id` in every reader | done: random days with pieces, money, comps, voids, prices and rebuild (`orders/change/random-moves`); every reader after two moves (`moved-everywhere`); a source test forbids the old form; read by a fresh agent: 0 blockers, 5 major, 4 minor, all repaired with a test each. `inventory/` is its own small commit |
-| 4 to 12 | | – |
+| 4 | **R** One function for the preview and `ChangeOrder`, the right `change-order`, R-20 | done: `apps/hub/src/orders/change/`; 16 pairs of types in 3 states, every reason not to, random evenings through the real commands (shown total = bill, rebuild = live); read by a fresh agent: 0 blockers, 6 major, 9 minor; repaired with tests but points 20 to 22 below |
+| 5 to 12 | | – |
 
 ## From the lead
 
@@ -73,6 +74,22 @@ After task 3:
 8. **"Removed after check bill" and "Old amount, print again" follow a dish** to its new table: what was on table 1's paper still counts when it is removed at table 2, and a paper made before the dish came never counts. Else a change would have hidden exactly what the owner looks for.
 9. For task 11, line B's file: `print/fallback.ts:73` reads the ticket's old order.
 10. For task 5, in no list of §4's: `audit_orders` is filled only by `OrderPlaced`, so a moved round has no table in the audit. I do it there.
+
+After task 4 (the money part is for you to read: `change.ts`, `carry.ts`, `price.ts`, `facts.ts`):
+
+11. **The preview with a blocker has no new totals** (`null`): nothing is worked out that cannot happen.
+12. **"Staff chooses" (R-6):** each price answer has its own `seen`, totals, reasons and lines. One of the two can be `null`: the customer's cash covers only the other.
+13. More in the preview than §5 lists: `lines[].units`, and `table { table_id, served }` for R-21's tick. `reasons` are codes: `prices`, `service_charge`, `delivery_charge` (with its side), `cooking_now`, `other_station`, `check_printed`.
+14. **R-21:** served there → "To clean", unless the staff says the guests stay. Nothing served → free only when ticked, else the guests wait there. **A table that paid a round before always goes back to "To clean"**, whatever is ticked: it was so before the last round, and paid food may still be on its way.
+15. A table without a bill yet, where food was served, gets a bill that is opened and closed empty: only so does it reach "To clean".
+16. A new table needs `take-order` beside `change-order`, as opening one does today. An occupied table that somebody else has open refuses (`TABLE_ALREADY_LOCKED`), as for a new round; the change takes no lock itself. The table the dishes leave is not checked for a lock, only for its holder.
+17. Name and phone go along only when everything goes; an open token or delivery keeps its own.
+18. A car whose bill of today is paid starts a new bill, as a new order does. A delivery whose bill was reopened after it was handed over counts as gone with the rider (R-4).
+19. A bill open only for corrections refuses its own dishes; the newer bill of the same table goes on.
+20. **Please decide: the minimum order of a delivery.** R-19 names it among the checks, but the hub has never checked it, the tablet only shows it. I leave it so and show it in task 10. Say so if the hub shall refuse.
+21. **`from.order_ids` names the bill, not the rounds:** `lines: 'all'` takes every unpaid round of it. A single round goes by its dishes. A line in §5 would help.
+22. The number of statements grows with the rounds of a bill, not with its dishes. Left so; no test holds it.
+23. `needs_ok` is always `null` until task 9; the settings answer with their defaults from one place until task 8.
 
 ### Step 1
 
