@@ -29,3 +29,22 @@ There was no third round: the answers to round 2 are the reviewers' own smallest
 | 22.9, E: two dishes share one count | the switch only for a dish without a prepared item (K-2) |
 
 Not followed: dropping "2 of 5" for a row that is one line (zone counter). The owner asked for it.
+
+## Spec 23 v0.1, one hostile review (2027-01-02): 2 BLOCKER, 10 MAJOR, 3 MINOR, all taken in v0.2
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | A dish's own value equal to the default was left out and lost to its category | E-5, §3 snapshot |
+| 2 B | A new hub with an old snapshot fell from 140 to 125; no `config_version` in the migration | E-12 |
+| 3 | The counters do not know the dish | E-11a |
+| 4 | A second copy of "2 minutes" in `not-started-tick.ts` | E-11 |
+| 5 | Two kinds of late alert; "off" not said for the pair | E-10 |
+| 6 | A changed limit closed alerts as "done" | E-13 |
+| 7 | The waiter's tile did not follow a new limit | E-13 |
+| 8 | `dish_late_pct` still writable through the branch `PATCH` | E-12 |
+| 9 | `hub_ready` does not exist yet | E-7 |
+| 10 | Rights, version and lock of the save | E-9, §3 |
+| 11 | Who writes the row for a new size | E-4 |
+| 12 | `ready.*` in two places; 21 said the late times come with it | §3, 21 §5 |
+| 13 – 15 | no cascade, one audit insert; "Press Start" off; less in B1 | §3, E-10, §2 |
+

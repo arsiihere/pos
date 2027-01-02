@@ -5,7 +5,7 @@
 | Module | 22: Part 3 of "Order changes" |
 | Version | **v0.4, in review** (2027-01-02): the owner's decisions are settings now (§0, spec 23). v0.3: two hostile reviews (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
-| Extends | 01a v2.29 (S14, S32, S41 to S46), 01c v1.8 (V5, V12, V20), 02b v1.0.77, 02q v1.2, 03a v1.2.30 (§3.7), 03b v1.0.55, 04 v1.0.19 (`moved`), 08 v1.4.12 (C13, C16), 21 v0.4, 23 v0.1 |
+| Extends | 01a v2.29 (S14, S32, S41 to S46), 01c v1.8 (V5, V12, V20), 02b v1.0.77, 02q v1.2, 03a v1.2.30 (§3.7), 03b v1.0.55, 04 v1.0.19 (`moved`), 08 v1.4.12 (C13, C16), 21 v0.4, 23 v0.2 |
 | Examples | invented |
 | **Build** | last, after Part 2 with its kitchen screens |
 

@@ -5,7 +5,7 @@
 | Module | 21: Part 2 of "Order changes" |
 | Version | **v0.4, in review** (2027-01-02): the owner's decisions are settings now (§0, spec 23). v0.3: two hostile reviews (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
-| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.55, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4, 23 v0.1 |
+| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.55, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4, 23 v0.2 |
 | Examples | invented |
 
 ## 0. The principle (owner, 2027-01-02; the same words in 20, 21 and 22)
@@ -202,7 +202,7 @@ Staff only; nothing on guests' pages. Pictures 05 to 12.
 | {name} changed this order to {b}. | {name} نے یہ آرڈر {b} کر دیا ہے۔ |
 | Send to {b} | {b} میں بھیجیں |
 
-**Kitchen screens and the Pass:** what they must show is R-13 to R-15, in the look of 03b v1.0.55 (on `main` since 2027-01-02). Built as the second half of this part, together with the late times of 23 §5; both halves go into `main` in one PR.
+**Kitchen screens and the Pass:** what they must show is R-13 to R-15, in the look of 03b v1.0.55 (on `main` since 2027-01-02). Built as the second half of this part, after line B's B1 and B2 are on `main`; both halves go into `main` in one PR.
 
 **Only what the branch uses:** an order type that is off at the branch is not offered (a cloud kitchen has no tables, a bar no delivery). With one type only, "Change type" is not shown.
 
