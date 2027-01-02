@@ -25,6 +25,7 @@ export * from './billing-rules.js'; // 05 §4.5 A-1 (5), 12 DR-3
 // ⚠️ 12 v1.3 row A-1: the delivery config wires and the snapshot key
 export * from './config-delivery.js';
 export * from './config-table-qr.js'; // 02q §5.3
+export * from './config-type-prices.js'; // 20 §4
 export * from './events/hub/BranchConfigApplied.v1.js';
 export * from './events/hub/BusinessDayOpened.v1.js';
 export * from './events/hub/BusinessDayOpened.v2.js';
