@@ -21,6 +21,7 @@ describe('AUDIT_ACTIONS', () => {
       [
         'void_requested', 'void_answered', 'comp_answered', 'request_answered', 'request_withdrawn', 'request_pin_failed',
         'item_voided', 'item_moved_to_stock', 'item_removed', 'comp_requested', 'line_comped', 'item_returned',
+        'item_taken_back', // 24 v0.3 T-11
         'line_weight_set', 'order_boosted', 'order_cancelled', 'day_opened', 'day_closed', 'table_lock_force_released',
         'table_holder_changed', 'guest_orders_paused', 'guest_orders_allowed', 'table_qr_code_set', 'pin_locked_out', 'device_pin_locked_out', 'pin_lockout_cleared', 'device_paired',
         'device_revoked', 'pairing_token_generated', 'station_paused', 'station_capacity_set', 'item_availability_set',
@@ -235,7 +236,7 @@ describe('toAuditEntry', () => {
   });
 
   it('[04 #50] every other action: actor = envelope actor, approver null', () => {
-    const special = new Set(['void_requested', 'comp_requested', 'void_answered', 'comp_answered', 'request_answered', 'request_withdrawn', 'request_pin_failed', 'item_voided', 'line_comped', 'item_moved_to_stock', 'request_closed']);
+    const special = new Set(['void_requested', 'comp_requested', 'void_answered', 'comp_answered', 'request_answered', 'request_withdrawn', 'request_pin_failed', 'item_voided', 'line_comped', 'item_moved_to_stock', 'request_closed', 'item_taken_back']);
     for (const { action, event } of fixtures()) {
       if (special.has(action)) continue;
       const e = toAuditEntry(event, L)!;
@@ -243,6 +244,14 @@ describe('toAuditEntry', () => {
       expect(e.approver_staff_id, action).toBeNull();
       expect(e.method, action).toBeNull();
     }
+  });
+
+  it('[24 T-11] a take-back: who took back, who said OK, the rows with when and to whom they were given out', () => {
+    const e = toAuditEntry(fixtures().find((f) => f.action === 'item_taken_back')!.event, L);
+    expect(e).toMatchObject({
+      actor_staff_id: ENV_ACTOR, approver_staff_id: 'st-imran', order_id: 'O7', table_id: 'tbl-12', reason: null, outcome: null, amount_minor: null,
+      detail: { alert_id: 'C1', lines: [{ order_item_id: 'K1', was: 'served', to: 'done', given_at: 900, given_by: 'st-imran', given_to: 'st-hamza' }] },
+    });
   });
 
   it('[04 §3.6] order rows get table_id from tableOf (placed-at table); others get null', () => {

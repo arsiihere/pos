@@ -130,6 +130,7 @@ export function fixtures(): Array<{ action: string; event: AuditEvent }> {
     { action: 'line_comped', event: ev('LineComped', { order_item_id: 'K1', units: 1, value_minor: 50000, reason_code: 'guest', note: 'regular', requester_staff_id: 'st-hamza', alert_id: 'C1', approver_staff_id: 'st-imran' }) },
     { action: 'item_returned', event: ev('ItemReturned', { order_item_id: 'K1', mode: 'remake', replacement_order_item_id: 'K9' }) },
     { action: 'item_returned', event: ev('OrderLinesAdded', { order_id: 'O7', order_item_ids: ['K8'], groups: [], lines: [{ order_item_id: 'K8', station_id: 'S1', alternates: [], point_id: null, carry_ms: 0, from_stock: false, weight_pct: 100, max_early_ms: 0, max_late_ms: null, max_carry_ms: null, return_of: { order_item_id: 'K1', mode: 'fix' }, cook_ms_override: null }] }) },
+    { action: 'item_taken_back', event: ev('ItemsTakenBack', { order_id: 'O7', lines: [{ order_item_id: 'K1', was: 'served', to: 'done', done_at: 800, handover_id: 'H1', given_at: 900, given_by: 'st-imran', given_to: 'st-hamza', point_id: 'P1', carry_ms: 0 }], food_served_left: false, ok_alert_id: 'C1', ok_by_staff_id: 'st-imran', reentry: null }) },
     { action: 'line_weight_set', event: ev('LineWeightSet', { order_item_id: 'F1', quantity: 750, line_total_minor: 337500 }) },
     { action: 'order_boosted', event: ev('OrderBoosted', { order_id: 'O7' }) },
     { action: 'order_cancelled', event: ev('OrderCancelled', { order_id: 'O7' }) },

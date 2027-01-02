@@ -207,3 +207,51 @@ describe('[24 T-10] the OK', () => {
     });
   });
 });
+
+describe('[24 T-11] the activity log', () => {
+  type Entry = { action: string; actor_name: string | null; approver_name: string | null; table_name: string | null; device_id: string; taken_back: unknown };
+  const log = async (): Promise<Entry[]> => {
+    const now = hub.clock.branchNow();
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${now - 86_400_000}&to=${now + 86_400_000}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    return (res.json() as { data: { entries: Entry[] } }).data.entries;
+  };
+  const backs = async () => (await log()).filter((e) => e.action === 'item_taken_back');
+
+  it('the dishes, when and to whom they were given out, who took them back, and who said OK; the device that asked', async () => {
+    table();
+    cook('A', 'B');
+    await giveOut('O1', ['A', 'B']);
+    set({ back_ok: 'yes' });
+    ok(await answer(hub, manager, await ask(waiter, ['A', 'B']), 'approve'));
+    const [e, ...more] = await backs();
+    expect(more).toEqual([]);
+    const given = (taken()[0]!.lines[0] as unknown as { given_at: number }).given_at;
+    const name = (id: string) => k.one('SELECT display_name FROM staff_names WHERE staff_id = ?', id)!['display_name'];
+    const dish = { name: k.line('A')['name'], units: 1, sale_unit: 'piece', quantity: 1, given_at: given, given_to: name(STAFF.orderTaker) };
+    expect(e).toMatchObject({ actor_name: name(STAFF.orderTaker), approver_name: name(STAFF.manager), table_name: 'T7', taken_back: [dish, dish] });
+    const asked = k.one(`SELECT device_id FROM events WHERE event_type = 'AlertRaised' AND json_extract(payload, '$.kind') = 'take_back_request'`)!['device_id'];
+    expect(e!.device_id).toBe(asked);
+    expect((await log()).filter((x) => x.action !== 'item_taken_back').every((x) => x.taken_back === null)).toBe(true);
+  });
+
+  it('with no OK needed nobody is named for it', async () => {
+    table();
+    cook('A');
+    await giveOut('O1', ['A']);
+    ok(await takeBack(hub, pass, 'O1', ['A']));
+    expect(await backs()).toMatchObject([{ actor_name: PASS, approver_name: null, taken_back: [{ units: 1 }] }]);
+  });
+
+  it('the count is what was left of the row then: a later void does not rewrite it', async () => {
+    openSeating(hub, { table_id: VX.tables.T7, seating_id: 'SE_O1' });
+    appendOrder(hub, { order_id: 'O1', order_type: 'dine_in', seating_id: 'SE_O1', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'A', item_id: FX.naan, quantity: 3 }] });
+    cook('A');
+    await giveOut('O1', ['A']);
+    const cut = () => append(hub, [{ stream_type: 'order', stream_id: 'O1', event_type: 'ItemVoided', payload: { order_item_id: 'A', units: 1 } }], { actor: STAFF.manager });
+    cut();
+    ok(await takeBack(hub, pass, 'O1', ['A']));
+    cut();
+    expect(await backs()).toMatchObject([{ taken_back: [{ units: 2 }] }]);
+  });
+});

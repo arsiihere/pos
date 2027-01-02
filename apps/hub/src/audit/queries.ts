@@ -142,7 +142,7 @@ const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.c
   FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 // ⚠️ 05 v1.0.94 D7G-2: + a removal (the token of a Removed after check bill row)
-const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed']);
+const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved', 'item_removed', 'item_taken_back']);
 // ⚠️ 12r (04 v1.0.18, row U-2): the rider app's own rows always name their order and their rider, a settle its rider; the
 // older delivery rows do so only with the rider app on (12r v0.12 SW-3): off, the log is `main`'s
 const DOOR_ORDER_ACTIONS: ReadonlySet<string> = new Set([
@@ -154,6 +154,22 @@ const DOOR_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_settled', 'door_
 const APP_RIDER_ACTIONS: ReadonlySet<string> = new Set(['rider_marked_in', 'rider_marked_out', 'rider_short_repaid', 'rider_short_written_off']);
 const namesOrder = (action: string): boolean => ORDER_ID_ACTIONS.has(action) || DOOR_ORDER_ACTIONS.has(action) || (APP_ORDER_ACTIONS.has(action) && riderAppOn());
 const namesRider = (action: string): boolean => DOOR_RIDER_ACTIONS.has(action) || (APP_RIDER_ACTIONS.has(action) && riderAppOn());
+// 24 v0.3 T-11: the dishes of the page's take-backs, one statement when the page has one. Units: what was left of the row
+// at that moment (the voids and removals before it), so a later one does not rewrite the log; a leaver keeps the last name.
+const TAKEN_BACK = `SELECT json_extract(j.value, '$.s') AS seq, ol.name, ol.sale_unit, ol.quantity, json_extract(j.value, '$.at') AS given_at,
+         (SELECT n.display_name FROM staff_names n WHERE n.staff_id = json_extract(j.value, '$.to')) AS given_to,
+         ol.units - COALESCE((SELECT SUM(COALESCE(json_extract(ev.payload, '$.units'), ol.units)) FROM events ev
+            WHERE ev.stream_type = 'order' AND ev.stream_id = json_extract(j.value, '$.o') AND ev.seq < json_extract(j.value, '$.s')
+              AND ev.event_type IN ('ItemVoided', 'ItemRemoved') AND json_extract(ev.payload, '$.order_item_id') = ol.order_item_id), 0) AS units
+    FROM json_each(@rows) j JOIN order_lines ol ON ol.order_item_id = json_extract(j.value, '$.id') ORDER BY j.key`;
+interface TakenBackDish {
+  name: string;
+  units: number;
+  sale_unit: string | null;
+  quantity: number | null;
+  given_at: number;
+  given_to: string | null;
+}
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 // ⚠️ 05 v1.0.88 QA23-8: the asked rows' alerts (kind and values: which note belongs to the ask)
 const ASKED_VALUES = `SELECT a.alert_id, a.kind, a.values_json FROM json_each(@ids) j JOIN alerts a ON a.alert_id = j.value`;
@@ -241,7 +257,7 @@ const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
  */
 // ⚠️ 05 v1.0.79 QA18-10: + a comp removal (05's RemoveComp, approved on the manager's phone) — the row names Counter 1
 // where it was asked, never "Imran phone"
-const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock', 'comp_removed']);
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock', 'comp_removed', 'item_taken_back']);
 
 function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
   if (row.approver_staff_id === null) return false;
@@ -430,6 +446,16 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     if (l === undefined || typeof units !== 'number' || l.units <= 0) return null;
     return units === l.removed_units ? l.removed_minor : Math.round((l.refundable_minor * units) / l.units);
   };
+  // 24 v0.3 T-11: what was taken back, by row
+  const takenRows = page.flatMap((row) => {
+    if (row.action !== 'item_taken_back') return [];
+    const ls = (JSON.parse(row.detail_json) as { lines: Array<{ order_item_id: string; given_at: number; given_to: string | null }> }).lines;
+    return ls.map((l) => ({ s: row.seq, o: row.subject_id, id: l.order_item_id, at: l.given_at, to: l.given_to }));
+  });
+  const takenBack = new Map<number, TakenBackDish[]>();
+  if (takenRows.length > 0) {
+    for (const { seq, ...dish } of ctx.db.prepare(TAKEN_BACK).all({ rows: JSON.stringify(takenRows) }) as Array<TakenBackDish & { seq: number }>) takenBack.set(seq, [...(takenBack.get(seq) ?? []), dish]);
+  }
   const today = ctx.state.business_day?.business_date ?? null;
   // ⚠️ 05 v1.0.84 QA22-11: the page's unpaid hand-over orders — their identifier (1 statement when the page has one)
   const orderIdOf = (row: Row): string | null => (namesOrder(row.action) && row.subject_type === 'order' ? row.subject_id : null);
@@ -477,6 +503,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       row.action === 'bill_items_returned'
         ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, share: plans.get(returnInvoiceOf(row) ?? '') ?? null, sale_unit: lines.get(l.order_item_id)?.sale_unit ?? null, quantity: lines.get(l.order_item_id)?.quantity ?? null }))
         : null,
+    taken_back: row.action === 'item_taken_back' ? (takenBack.get(row.seq) ?? []) : null, // 24 v0.3 T-11: additive; null on every other row
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

@@ -7630,6 +7630,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.comp_requested': 'مفت مانگا',
   'audit.action.line_comped': 'آئٹم مفت کیا',
   'audit.action.item_returned': 'آئٹم واپس لیا',
+  'audit.action.item_taken_back': 'دیا ہوا واپس لیا', // 24 v0.3 T-11
+  'audit.given_out': '{time} پر دیا',
+  'audit.given_out.to': '{time} پر {name} کو دیا',
   'audit.action.line_weight_set': 'وزن لکھا',
   'audit.action.order_boosted': 'آرڈر آگے کیا',
   'audit.action.order_cancelled': 'آرڈر منسوخ کیا',

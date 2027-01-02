@@ -97,6 +97,7 @@ export const AUDIT_ACTIONS = [
   'comp_requested',
   'line_comped',
   'item_returned',
+  'item_taken_back', // 24 v0.3 T-11
   'line_weight_set',
   'order_boosted',
   'order_cancelled',
@@ -490,6 +491,24 @@ const BUILT_IN: Record<string, AuditMap> = {
     detail: {
       order_item_id: str(e.payload, 'order_item_id'),
       replacement_order_item_id: str(e.payload, 'replacement_order_item_id'),
+    },
+  }),
+
+  // 24 v0.3 T-11: the actor took it back (after a yes: who asked), the approver said OK (none needed = null).
+  ItemsTakenBack: (e) => ({
+    action: 'item_taken_back',
+    ...order(e),
+    approver_staff_id: str(e.payload, 'ok_by_staff_id'),
+    detail: {
+      alert_id: str(e.payload, 'ok_alert_id'),
+      lines: (Array.isArray(e.payload['lines']) ? (e.payload['lines'] as Array<Record<string, unknown>>) : []).map((l) => ({
+        order_item_id: str(l, 'order_item_id'),
+        was: str(l, 'was'),
+        to: str(l, 'to'),
+        given_at: num(l, 'given_at'),
+        given_by: str(l, 'given_by'),
+        given_to: str(l, 'given_to'),
+      })),
     },
   }),
 

@@ -107,7 +107,7 @@ const rows = (db: Database.Database, action: string) =>
 /** §3.6's "From event" column, written out (not derived from the map), plus §6.6's lookup source OrderPlaced. */
 const MAPPED_EVENT_TYPES = [
   'AlertRaised', 'RequestAnswered', 'RequestWithdrawn', 'RequestPinFailed', 'ItemVoided', 'ItemMovedToStock', 'ItemRemoved',
-  'LineComped', 'ItemReturned', 'OrderLinesAdded', 'LineWeightSet', 'OrderBoosted', 'OrderCancelled', 'BusinessDayOpened',
+  'LineComped', 'ItemReturned', 'ItemsTakenBack', 'OrderLinesAdded', 'LineWeightSet', 'OrderBoosted', 'OrderCancelled', 'BusinessDayOpened',
   'BusinessDayClosed', 'TableLockReleased', 'TableHolderChanged', 'GuestOrdersPaused', 'TableQrCodeSet', 'StaffPinLockedOut', 'DevicePinLockedOut', 'PinLockoutCleared',
   'DevicePaired', 'DeviceRevoked', 'DevicePairingTokenGenerated', 'DeviceProfileSet' /* 05a row A-1 */, 'StationPauseSet', 'StationCapacitySet', 'ItemMadeAvailable',
   'ItemMadeUnavailable', 'AlertClosed', 'StockSet', 'StockAdded', 'ZoneStockSet', 'ZoneStockAdded', 'StockTransferredOut',

@@ -30,7 +30,7 @@ function database(): Map<string, string> {
   return new Map(names.map((n) => [n, JSON.stringify(rows(`SELECT * FROM "${n}"`).map((r) => JSON.stringify(r)).sort())]));
 }
 const MARKS = ['order_lines', 'pass_ready_lines', 'handover_lines', 'handovers', 'seating_orders', 'seatings', 'ticket_lines'];
-const LOG = ['events', 'projection_checkpoints', 'audit_log', 'engine_snapshots'];
+const LOG = ['audit_entries', 'events', 'projection_checkpoints', 'audit_log', 'engine_snapshots'];
 
 const facts = new Map<string, { order_id: string; done_at: number | null }>();
 function place(order_id: string, o: { seating_id?: string; lines: Array<{ order_item_id: string; item_id: string; quantity?: number }> }): void {

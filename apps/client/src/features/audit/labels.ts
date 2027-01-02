@@ -1,3 +1,4 @@
+import { hubTimeText } from '../../app/hub-clock';
 import { piece } from '../../i18n';
 import { seedName } from '../../i18n/seed-names';
 import { AUDIT_ACTIONS, GUEST_ACTOR_ID, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
@@ -45,6 +46,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   // Orders and tables
   item_removed: { group: 'orders_tables', tone: 'mute', icon: 'trash' },
   item_returned: { group: 'orders_tables', tone: 'warn', icon: 'undo' },
+  item_taken_back: { group: 'orders_tables', tone: 'warn', icon: 'undo' }, // 24 v0.3 T-11
   line_weight_set: { group: 'orders_tables', tone: 'info', icon: 'check' },
   order_boosted: { group: 'orders_tables', tone: 'brand', icon: 'clock' },
   order_cancelled: { group: 'orders_tables', tone: 'danger', icon: 'x' },
@@ -236,8 +238,24 @@ export function differenceText(d: NonNullable<AuditEntryView['difference']>): st
   return [side, reasonText('shift_difference_explained', d.reason_code), d.note_text === '' ? null : d.note_text].filter((x): x is string => x !== null).join(' · ');
 }
 
+/** 24 v0.3 T-11: "1 × Karahi, 4 × Naan": the dishes of a take-back; null on every other row */
+export function takenBackItems(e: Pick<AuditEntryView, 'taken_back'>): string | null {
+  const dishes = e.taken_back ?? [];
+  return dishes.length === 0 ? null : dishes.map((d) => itemText(d.name, { units: d.units, sale_unit: d.sale_unit as QtyLine['sale_unit'], quantity: d.quantity })).join(', ');
+}
+
+/** 24 v0.3 T-11: "Given out 20:02 to Bilal"; dishes given out at different times or to others name each once */
+function givenOutText(e: Pick<AuditEntryView, 'taken_back'>, utcOffsetMs: number): string | null {
+  const given = (e.taken_back ?? []).map((d) => {
+    const time = hubTimeText(d.given_at, utcOffsetMs);
+    return d.given_to === null ? fill(t('audit.given_out'), { time }) : fill(t('audit.given_out.to'), { time, name: d.given_to });
+  });
+  return given.length === 0 ? null : [...new Set(given)].join(', ');
+}
+
 /** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
-export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor'>): string | null {
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor' | 'taken_back'>, utcOffsetMs = 0): string | null {
+  if (e.taken_back != null) return givenOutText(e, utcOffsetMs);
   if (e.owed_back_minor != null) return owedBackText(e);
   // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
   if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
@@ -441,6 +459,7 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name == null ? null : seedName(e.payment_mode_name)) : (e.advance_staff_name ?? null);
   // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
   const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
+  if (e.taken_back != null) return { table, text: takenBackItems(e) };
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
   // ⚠️ 05 v1.0.94 D7G-1: a weighed line's row reads its weight ("1.25 kg Fried Fish"), never "Fried Fish ×1"
   if (item !== null && units !== null && e.item_qty != null && isWeighed({ sale_unit: e.item_qty.sale_unit as QtyLine['sale_unit'] })) {

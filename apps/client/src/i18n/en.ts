@@ -4840,6 +4840,9 @@ export const en = {
   'audit.action.comp_requested': 'Comp asked',
   'audit.action.line_comped': 'Item comped',
   'audit.action.item_returned': 'Item returned',
+  'audit.action.item_taken_back': 'Taken back', // 24 v0.3 T-11
+  'audit.given_out': 'Given out {time}',
+  'audit.given_out.to': 'Given out {time} to {name}',
   'audit.action.line_weight_set': 'Weight entered',
   'audit.action.order_boosted': 'Order boosted',
   'audit.action.order_cancelled': 'Order cancelled',

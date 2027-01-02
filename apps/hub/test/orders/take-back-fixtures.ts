@@ -34,7 +34,7 @@ export const typesOf = (r: Reply): string[] => r.events.map((e) => e.event_type)
 /** who holds the food may change with a take-back, and the log; nothing else in the whole database */
 const MAY_CHANGE = new Set([
   ...['order_lines', 'pass_orders', 'pass_ready_lines', 'handover_lines', 'handovers', 'seating_orders', 'seatings', 'ticket_lines', 'pass_bag_ready'],
-  ...['events', 'projection_checkpoints', 'audit_log', 'audit_requests', 'engine_snapshots', 'processed_commands', 'staff_sessions', 'alerts', 'alert_targets', 'alert_seen', 'alert_recipients', 'push_outbox', 'alert_inbox'],
+  ...['events', 'projection_checkpoints', 'audit_entries', 'audit_requests', 'engine_snapshots', 'processed_commands', 'staff_sessions', 'alerts', 'alert_targets', 'alert_seen', 'alert_recipients', 'push_outbox', 'alert_inbox'],
 ]);
 
 export function kitchen(hub: TestHub) {

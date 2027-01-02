@@ -632,7 +632,7 @@ function Time({ e, detail, off }: { e: AuditEntryView; detail: Record<string, un
 
 function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = entryReasonText(e);
+  const reason = entryReasonText(e, off);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   return (
@@ -667,7 +667,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
 
 function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = entryReasonText(e);
+  const reason = entryReasonText(e, off);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   const target = targetOf(e, detail);
