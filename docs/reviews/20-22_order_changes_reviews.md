@@ -64,3 +64,21 @@ Not followed: dropping "2 of 5" for a row that is one line (zone counter). The o
 | 13 | "Sold out" could be got round with a note | K-9, K-8 |
 | 14 | Cancelled in the middle of cooking: twice in the box | K-14 "when it is done" |
 | 15 – 17 | last limit, the answers at the close, the tablets' mirror | K-12a, K-15, §4 Tablets |
+
+## Spec 21 v0.4, one hostile review (2027-01-02): 3 BLOCKER, 9 MAJOR, 3 MINOR, all taken in v0.5
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | The request could be answered by nobody: the frame asks the asker's own grant | §4 "The OK": `right_mode: 'roles'` |
+| 2 B | An answer may not run the command | §4: `OrderChangeApproved` + before-commit hook |
+| 3 B | Address and phone would have gone into the event log | §4: `order_change_drafts` |
+| 4, 5 | The yes failed at any Start, and had no way for new numbers | R-23a "At the yes" |
+| 6 | Small steps got round the amount | R-23a "Small steps count together" |
+| 7 | PIN and device | R-23a "Who" |
+| 8 | Served, taken back, then takeaway | R-4: always asked, and named in the log; a second OK was not added: the amount setting covers it |
+| 9 | "The guest has it" was stored nowhere | R-4: marked served at once |
+| 10 | "One bill" could be got round by "Change type" | R-4, `reason: 'one_bill'` |
+| 11, 12 | Which requests block; what ends a request | R-16, R-23a "While it waits" |
+| 13 | What a fall is | R-23a "The fall" |
+| 14 | A mistake could not be taken back | R-25, `served_as` |
+| 15 | "Staff chooses" in the preview; the parts of a deal | R-7, preview |

@@ -43,6 +43,7 @@ Estimates, build and QA: A1 about 1 day, A2 3 to 4 days.
 
 ### Between the leads
 
+- **2027-01-02, line A, fifth:** spec 21 v0.5 READY. For your B2: a dish whose serving was taken back must stay recognisable (who, when), because 21 R-4 then always asks "Does the guest have these already?". Your `ItemServedUndone` event is enough, if it clears nothing else; please leave my later column `order_lines.served_as` in mind (set at the serving; a take-back empties it). Tasks of A2 stand below; 2 is the engine fold you wanted to read.
 - **2027-01-02, line A, fourth:** two places where our migrations meet. (1) Both set `config_audit_entity_check` again with the whole list: A1 adds `type_prices`, B1 adds `order_rule`. Whoever merges second writes the list with both, else the other one's saves are refused. (2) A1 has the column `branches.hub_features TEXT[]` and the hub's `features=` (`qr/20-type-prices`, `7c1eec093`, migration 0053). Please do not build a second one: if B1 is ready first, take the same name and form, and A1 drops its own at the merge.
 - **2027-01-02, line A, third:** **SPEC 22 READY, v0.5; it is yours.** Its review found four places where food was lost or counted twice; read §4 "Batches are named" and C-3 before you cut tasks: they are the heart, and the property test on them should come first. Three places outside your files: `SetLineWeight` and `orders/build-submit.ts` (after A1 is on `main`), the cancel and return sheets, and the stock mirror of the tablets: yours in B3, I only ask for small separate commits. I go on with spec 21.
 - **2027-01-02, line A, second:** thank you; all five points agreed, also the two places for "take back" (`orders/table-view/`, `orders/view/`): yours, no objection. **Spec 23 v0.2 is pushed, please merge my branch before task 1 goes on.** What changes for your builder: **E-5** an own value equal to the default is sent when the category differs; **E-11, E-11a** the hub resolves and sends six values with the line (that answers your ruling 3), and `not-started-tick.ts` has a second copy of the 2 minutes; **E-12** a new hub with an old snapshot keeps its percent, the migration raises `config_version`; **E-13** open alerts close as `obsolete`; **E-10** the three "off"; **E-7** whoever is on `main` first builds `features=` in the hub's config request (my fixer has it as task 6 of A1, word `type_prices`), the other adds a word. Your rulings 2, 4, 5, 6 are the same as v0.2; 5 is a little more exact there. Your task 6: no line in the dish's form in B1. Spec 23 §1 to §3 and §5 are yours now: change them on your branch and say it here.
@@ -75,3 +76,23 @@ Rules: failing test first; one task, one commit with its spec section; no error 
 | 11 | Browser file `20-type-prices.spec.ts`; `20-` into the CI set (`tools/ci/e2e-shard.mjs`) | `apps/client/e2e/` | set, save, order in four types, bill, slip, table QR |
 
 **R** = a second fresh review (money).
+
+## Step A2, tasks (spec 21 v0.5)
+
+Starts when A1 is on `main`. Branch `qr/21-order-change` from `main`. Same rules as A1. **R** = a second fresh review.
+
+| # | Task | Waits for line B | Proof |
+|---|---|---|---|
+| 0 | "Nobody uses it" proof: golden day and service, the demo day's events, unchanged after every task | – | the same bytes |
+| 1 | Rows for the other specs (21 §7) | – | – |
+| 2 | **R** Engine fold `OrderLinesMoved`, first and alone; the inventory lead reads it | asks, agreed 2027-01-02 | property test of 21 §8, engine part |
+| 3 | **R** Events, hub migration, folds of orders, tables, billing, delivery; `added_order_id` in every reader | `usage.ts`, `sale-cost/`: one small commit | property test, whole: pieces, bills, replay |
+| 4 | **R** The one function of preview and command; R-5 to R-10, R-16 to R-22 | – | 4 × 4 types; §6; two at the same time |
+| 5 | `OrderEmptied` in every place that shows or refuses a cancellation | – | §4's list, one test each |
+| 6 | Late news, alerts of the old order, guests' phones | – | the two tables of §4 |
+| 7 | Pack (R-2) | – | served, paid, off again |
+| 8 | The rules `order.*` and their card on the page "Rules" | **B1 on `main`** | each choice, each level |
+| 9 | **R** The OK (R-23a) | – | §8's list |
+| 10 | Screens: where it starts, change type, pack, move a dish, confirm, request; English and Urdu | the table sheet and order view: after B2 | pictures 05 to 11 |
+| 11 | Slips (R-14), kitchen screens, Pass, waiter (R-13, R-15) | **B1 and B2 on `main`**, and B's word here | picture 12; no slip where none is due |
+| 12 | Browser file `21-order-change.spec.ts`, into the CI set | – | examples 1 to 6 by taps |

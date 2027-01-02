@@ -5,7 +5,7 @@
 | Module | 23: the shared settings of "Order changes" (20 to 22) and the kitchen's late times (03b) |
 | Version | **v0.2 READY** (2027-01-02); one hostile review, 15 findings, all taken (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
-| Extends | 01a v2.29 (S26 audit, `config_version`, snapshot), 03b v1.0.55 (KR4-3, KR4-4, KR4-10), 20 v0.4, 21 v0.4, 22 v0.5 |
+| Extends | 01a v2.29 (S26 audit, `config_version`, snapshot), 03b v1.0.55 (KR4-3, KR4-4, KR4-10), 20 v0.4, 21 v0.5, 22 v0.5 |
 | Examples | invented |
 
 ## 0. The principle (owner, 2027-01-02; the same words in 20 to 23)
