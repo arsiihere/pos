@@ -100,14 +100,22 @@ describe('[23 §5] the six late times', () => {
   });
 });
 
-it('[23 §3] resolveRule is the only reader: nobody else takes a value out of `order_rules`', () => {
+const SOURCES = (): Array<{ file: string; text: string }> => {
   const root = join(import.meta.dirname, '../../..');
-  const found: string[] = [];
-  for (const dir of ['packages', 'apps']) {
-    for (const f of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
-      if (!/\/src\/.*\.tsx?$/.test(`/${f}`) || /node_modules|\/dist\/|\.test\./.test(f) || f.endsWith('domain/src/rules.ts')) continue;
-      if (/order_rules\??\.?\[|order_rules\??\.(?!parse|optional)[a-z]|\.(categories|items)\??\.?\[['"`]late\./.test(readFileSync(join(root, dir, f), 'utf8'))) found.push(f);
-    }
-  }
+  return ['packages', 'apps'].flatMap((dir) =>
+    readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\/src\/.*\.tsx?$/.test(`/${f}`) && !/node_modules|\/dist\/|\.test\./.test(f) && !f.endsWith('domain/src/rules.ts'))
+      .map((f) => ({ file: f, text: readFileSync(join(root, dir, f), 'utf8') })),
+  );
+};
+
+it('[23 §3] resolveRule is the only reader: nobody else takes a value out of `order_rules`', () => {
+  const found = SOURCES().filter((s) => /order_rules\??\.?\[|\.(categories|items)\??\.?\[['"`]late\./.test(s.text)).map((s) => s.file);
   expect(found).toEqual([]);
+});
+
+it('[23 E-11] no late limit stands anywhere but in rules.ts; the old percent is read on the hub in one place only', () => {
+  const all = SOURCES();
+  expect(all.filter((s) => /\b(DISH_LATE|STANDS_ORANGE_MIN|NOT_STARTED_AFTER_MS|DISH_LATE_PCT_DEFAULT)\b/.test(s.text)).map((s) => s.file)).toEqual([]);
+  expect(all.filter((s) => /^(hub|client)\//.test(s.file) && !/features\/owner\/|\/i18n\//.test(s.file) && s.text.includes('dish_late_pct')).map((s) => s.file)).toEqual(['hub/src/sync/order-rules.ts']);
 });

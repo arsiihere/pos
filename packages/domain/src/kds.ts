@@ -1,5 +1,7 @@
 // 03b §4.4: shared KDS / Pass types (browser-safe; no node imports).
 
+import type { LateRuleValues } from './rules.js';
+
 export const UNDO_DONE_MS = 30_000; // D16; Undo Done and Undo ready
 
 export type Identifier =
@@ -49,6 +51,8 @@ export interface LineDetail {
   qr?: true;
   /** 02q §3.9: the weight the guest asked for ("ABOUT 1 KG"), while the line waits for the real one */
   wanted_g?: number;
+  /** ⚠️ 23 v0.2 E-11a: the dish's own late times, worked out by the hub; absent = all as usual */
+  late?: LateRuleValues;
 }
 
 // 03b v1.0.11 §3.3, §3.4, 03c v1.0.15 §3.3 (STAB-5): a slot-station line of quantity n is sent as n one-unit parts

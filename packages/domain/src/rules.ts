@@ -177,3 +177,8 @@ export function lateRuleOf(rules: OrderRules | undefined, of: RuleSubject): Late
     stands_min: resolveRule(rules, 'late.stands_min', of),
   };
 }
+
+/** What goes out with a line (23 E-11a): the six values, or nothing when all are the usual ones. */
+export function ownLateRule(rule: LateRuleValues): LateRuleValues | undefined {
+  return (Object.keys(LATE_RULE_DEFAULTS) as Array<keyof LateRuleValues>).every((k) => rule[k] === LATE_RULE_DEFAULTS[k]) ? undefined : rule;
+}

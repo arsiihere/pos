@@ -1,4 +1,4 @@
-import { DISH_LATE, dishLate as lateNow, orderLate, UNDO_DONE_MS, type DishLateNow, type LateDish } from '@pos/domain';
+import { dishLate as lateNow, orderLate, standsNow, UNDO_DONE_MS, type DishLateNow, type LateDish } from '@pos/domain';
 import type { LineTag } from '../../kds/slots';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { orderTypeOf } from '../order-filter';
@@ -21,7 +21,7 @@ export type RowEnd =
   | { kind: 'undo'; left_ms: number; warn?: string }
   | { kind: 'not_printed'; title: string }
   | { kind: 'next_round'; at: number | null; due?: boolean }
-  /** ⚠️ 03b v1.0.55 KR4-10: done, not handed over — the minutes it stands, orange from `STANDS_ORANGE_MIN` */
+  /** ⚠️ 03b v1.0.55 KR4-10: done, not handed over — the minutes it stands, orange from the dish's own `stands_min` (23 §5) */
   | { kind: 'stands'; minutes: number; orange: boolean }
   | { kind: 'priority' }
   | { kind: 'none' };
@@ -53,8 +53,6 @@ export interface RowCtx {
   /** hub ms of this tablet's latest own Done among the row's parts (for its Undo), or null */
   ownDoneAt: number | null;
   nowMs: number;
-  /** ⚠️ 03b v1.0.46 KR3-18: the branch's `dish_late_pct` (default 125); absent = the default */
-  latePct?: number;
   /** ⚠️ KR4-2: the parts of a merged row (the row says its latest part); absent = the line alone */
   parts?: readonly PointLine[];
   /** ⚠️ KR4-4: the line's station has no Start to press (one tap) */
@@ -73,16 +71,11 @@ export function passStarts(station: RowCtx['station']): boolean {
 
 // ------------------------------------------------------------------------------------------------ the dish late state
 
-/** ⚠️ 03b v1.0.55 KR4-3: the default of `dish_late_pct` (a dish turns orange at 1.25 × its own time) */
-export const DISH_LATE_PCT_DEFAULT: number = DISH_LATE.orange_pct;
-/** ⚠️ KR4-10: a ready dish not sent is orange from this many minutes */
-export const STANDS_ORANGE_MIN = 5;
-
-type LateLine = Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'> & Partial<Pick<PointLine, 'from_stock' | 'weight_pending'>>;
+type LateLine = Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'> & Partial<Pick<PointLine, 'from_stock' | 'weight_pending' | 'late'>>;
 
 /** ⚠️ KR4-2: the line as `@pos/domain` counts it (the one place of a dish's minutes). */
 export function lateDishOf(line: LateLine, counter = false, oneTap = false): LateDish {
-  return { stage: line.handed_over ? 'served' : line.stage, fired_at: line.fired_at ?? null, started_at: line.started_at ?? null, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked: !counter, start: !oneTap && line.from_stock !== true, weigh: line.weight_pending === true };
+  return { stage: line.handed_over ? 'served' : line.stage, fired_at: line.fired_at ?? null, started_at: line.started_at ?? null, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked: !counter, start: !oneTap && line.from_stock !== true, weigh: line.weight_pending === true, rule: line.late };
 }
 
 /**
@@ -94,10 +87,10 @@ export type DishLate = { kind: 'dish'; now: DishLateNow } | { kind: 'due_now'; a
 /** ⚠️ KR3-18: THE late state of a row — read by the row (`rowView`) and the motion / buzz, nothing else. */
 export function dishLate(
   line: LateLine,
-  ctx: { nowMs: number; latePct?: number | undefined; dueAt?: number | null | undefined; counter?: boolean; /** KR4-4: its station has no Start (one tap) */ oneTap?: boolean | undefined },
+  ctx: { nowMs: number; dueAt?: number | null | undefined; counter?: boolean; /** KR4-4: its station has no Start (one tap) */ oneTap?: boolean | undefined },
 ): DishLate {
   if (line.handed_over) return null;
-  const now = lateNow(lateDishOf(line, ctx.counter, ctx.oneTap), ctx.nowMs, ctx.latePct);
+  const now = lateNow(lateDishOf(line, ctx.counter, ctx.oneTap), ctx.nowMs);
   if (now !== null) return { kind: 'dish', now };
   if (line.stage === 'added' && line.fired_at === null && ctx.dueAt != null) {
     return ctx.nowMs >= ctx.dueAt ? { kind: 'due_now', at: ctx.dueAt } : { kind: 'next', at: ctx.dueAt };
@@ -113,7 +106,7 @@ export function rowView(line: PointLine, ctx: RowCtx): RowView {
   const icon: RowIcon = done ? 'tick' : cooks ? 'flame' : 'ring';
   const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : cooks ? 'amber' : 'mute';
   const late = (ctx.parts ?? [line])
-    .map((p) => dishLate(p, { nowMs: ctx.nowMs, latePct: ctx.latePct, dueAt: ctx.dueAt, counter: ctx.station?.ready_at_once === true, oneTap: ctx.oneTap }))
+    .map((p) => dishLate(p, { nowMs: ctx.nowMs, dueAt: ctx.dueAt, counter: ctx.station?.ready_at_once === true, oneTap: ctx.oneTap }))
     .reduce((a, b) => (b?.kind === 'dish' && (a?.kind !== 'dish' || (b.now.minutes ?? -1) > (a.now.minutes ?? -1)) ? b : (a ?? b)), null as DishLate);
   return { icon, tone, muted: done, struck: false, late, say: late?.kind === 'dish' ? late.now : null, end: rowEnd(line, ctx, late) };
 }
@@ -160,8 +153,7 @@ function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   if (notFired) return next.due === true ? { kind: 'next_round', at: next.at, due: true } : { kind: 'next_round', at: next.at };
   if (prio) return { kind: 'priority' };
   if (line.stage === 'done' && !line.handed_over && line.done_at != null) {
-    const minutes = Math.floor((ctx.nowMs - line.done_at) / 60_000);
-    return { kind: 'stands', minutes: Math.max(0, minutes), orange: minutes >= STANDS_ORANGE_MIN };
+    return { kind: 'stands', ...standsNow(line.done_at, ctx.nowMs, line.late) };
   }
   return { kind: 'none' };
 }
@@ -179,8 +171,6 @@ export interface LateCtx {
   promiseMs: number | null;
   /** the branch's ready window (engine_settings.ready_window_ms, hub default) — dine-in c */
   readyWindowMs: number;
-  /** ⚠️ v1.0.55 KR4-3: the branch's `dish_late_pct`; absent = the default */
-  latePct?: number;
   /** ⚠️ KR4-3: the "Ready at once" stations (their dishes are not cooked) */
   counterStations?: ReadonlySet<string>;
 }
@@ -211,7 +201,7 @@ export function cardLate(orders: readonly PointOrder[], ctx: LateCtx): CardLate 
   const lines = open.flatMap((o) => o.lines);
   const pickup = open.reduce<number | null>((n, o) => (o.pickup_at_ms == null ? n : Math.max(n ?? o.pickup_at_ms, o.pickup_at_ms)), null);
   const promise_ms = ctx.promiseMs === null && pickup === null ? null : Math.max(ctx.promiseMs ?? 0, pickup ?? 0);
-  const late = orderLate({ dishes: lines.map((l) => lateDishOf(l, ctx.counterStations?.has(l.station_id))), promise_ms, now_ms: ctx.nowMs, ...(ctx.latePct === undefined ? {} : { orange_pct: ctx.latePct }) });
+  const late = orderLate({ dishes: lines.map((l) => lateDishOf(l, ctx.counterStations?.has(l.station_id))), promise_ms, now_ms: ctx.nowMs });
   return late === null ? null : { kind: 'order', minutes: late.minutes, name: late.index === null ? null : dishName(lines[late.index]!.item_name) };
 }
 

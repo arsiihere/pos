@@ -1,7 +1,8 @@
-import { childQuantity, type Identifier, type LineDetail } from '@pos/domain';
+import { childQuantity, ownLateRule, type Identifier, type LineDetail } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { lineLateRule } from '../sync/order-rules.js';
 import { rootOrderIdOf } from '../orders/root-order.js';
 import { currentTableOf } from '../tables/reads.js';
 import { rootPlacedAtSql, tokenDate } from './token-date.js';
@@ -176,6 +177,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
 
   for (const r of rows) {
     const line = state.lines[r.order_item_id]!;
+    const late = ownLateRule(lineLateRule(r.order_item_id)); // ⚠️ 23 v0.2 E-11a (memory)
     const point_id = pointOfLine(state, r.order_item_id);
     if (point_id === null) continue;
     const children = JSON.parse(r.children) as Array<{ id: string; name: string; live: number }>;
@@ -234,6 +236,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       paid: line.mark === 'paid',
       ...(r.qr === 1 ? { qr: true as const } : {}),
       ...(r.wanted_g !== null && r.weight_pending === 1 ? { wanted_g: r.wanted_g } : {}),
+      ...(late === undefined ? {} : { late }),
     });
   }
   return out;

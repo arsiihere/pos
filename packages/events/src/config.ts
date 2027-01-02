@@ -607,6 +607,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   // ⚠️ Changed by 17 v0.4 (01a, §3 Snapshot): the branch's forms, raw: a broken form never refuses a snapshot; the hub reads
   // each by itself (C-10). They go no further than the hub: `branch-config` leaves them out.
   forms: z.unknown().optional(),
+  // ⚠️ 23 v0.2 §3: the branch's order settings, raw: a value an older or a newer hub cannot read never refuses a snapshot; the
+  // hub reads them key by key (`readRules`, E-7). Absent = everything as usual.
+  order_rules: z.unknown().optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';
