@@ -35,6 +35,8 @@ for (const lang of ['en', 'ur'] as const)
       await page.locator('.dk-row').first().click();
       const looks = async (what: string) => {
         await expect(page.locator('.dk-pay .dk-how--3 .dk-method')).toHaveCount(3, { timeout: 15_000 });
+        // each method's amount is the hub's answer; until it is there the tile reads "—": measure the amounts, not the wait
+        await expect(page.locator('.dk-pay .dk-how--3 .dk-method .money', { hasText: /\d\d,\d{3}/ })).toHaveCount(3, { timeout: 15_000 });
         const out = await page.locator('.dk-pay .dk-how--3 .dk-method').evaluateAll((els) =>
           els.map((el) => {
             const col = el.closest('.dk-pay')!.getBoundingClientRect();
