@@ -188,6 +188,7 @@ describe('02a tables projection', () => {
         'OrderCancelled',
         'OrderFoodServed',
         'OrderFoodCleared',
+        'ItemsTakenBack', // 24 T-5
         'LineWeightSet',
         'LinePriceSet', // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (f)): mirrored as LineWeightSet
         'LineComped',

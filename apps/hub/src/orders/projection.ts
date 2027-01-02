@@ -5,6 +5,7 @@ import type {
   ItemRemovedPayload,
   ItemReturnedPayload,
   ItemServedPayload,
+  ItemsTakenBackPayload,
   ItemVoidedPayload,
   LineCompedPayload,
   LineCompRemovedPayload,
@@ -39,6 +40,7 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   'ItemVoided',
   'ItemReturned',
   'ItemServed',
+  'ItemsTakenBack', // 24 v0.3 §3
   'LineWeightSet',
   'LinePriceSet', // ⚠️ 12 v1.4 (02b v1.0.69 row Q-1 (f)): a delivery charge line re-priced
   'LineComped',
@@ -136,6 +138,15 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
         `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?, served_refunded = ?
          WHERE served_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
       ).run(servedAt, p.source, servedBy, p.reason === 'refunded' ? 1 : 0, JSON.stringify(p.order_item_ids));
+      return;
+    }
+    case 'ItemsTakenBack': {
+      // 24 v0.3 §3: given to nobody again; who took it back stays after the next serving (T-6a). No amount moves (T-1a).
+      const p = event.payload as ItemsTakenBackPayload;
+      tx.prepare(
+        `UPDATE order_lines SET served_at = NULL, served_source = NULL, served_by = NULL, taken_back_at = ?, taken_back_by = ?
+         WHERE order_item_id IN (SELECT json_extract(value, '$.order_item_id') FROM json_each(?))`,
+      ).run(at, event.actor_id, JSON.stringify(p.lines));
       return;
     }
     case 'LineWeightSet': {

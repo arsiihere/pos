@@ -84,9 +84,16 @@ function undoSuppliers0053(db: Database.Database): void {
   for (const c of ['supplier_id', 'reverses_entry_id']) if (cols.includes(c)) db.exec(`ALTER TABLE petty_cash DROP COLUMN ${c}`);
 }
 
+/** Undoes 24 §3's 0067_order_lines_taken_back: order_lines' two columns. */
+export function undoTakenBack0067(db: Database.Database): void {
+  const cols = (db.pragma('table_info(order_lines)') as Array<{ name: string }>).map((c) => c.name);
+  for (const c of ['taken_back_at', 'taken_back_by']) if (cols.includes(c)) db.exec(`ALTER TABLE order_lines DROP COLUMN ${c}`);
+}
+
 /** Undoes 08 v1.4.6's 0051_inventory_reach: the opened days, the new columns and index of the 0043 tables. */
 function undoInventoryReach0051(db: Database.Database): void {
-  undoTableQr0057(db); // ⚠️ 02q §5.1: 0057 first
+  undoTakenBack0067(db); // 24 §3: 0067 first
+  undoTableQr0057(db); // ⚠️ 02q §5.1: then 0057
   undoSuppliers0053(db); // ⚠️ 14 v0.3 §5: then 0053
   // ⚠️ 08 v1.4.8 §5.2: then 0052
   db.exec('DROP TABLE IF EXISTS inventory_receipts');

@@ -1,6 +1,7 @@
 import type {
   BillClosedPayload,
   BillRequestedPayload,
+  ItemsTakenBackPayload,
   OrderFoodClearedPayload,
   OrderPlacedPayload,
   PosEvent,
@@ -48,6 +49,7 @@ const FOLDED_EVENTS = [
   'OrderCancelled',
   'OrderFoodServed',
   'OrderFoodCleared',
+  'ItemsTakenBack', // 24 v0.3 §3
   'LineWeightSet',
   'LinePriceSet', // ⚠️ 12 v1.4 (02b row Q-1 (f))
   'LineComped',
@@ -234,6 +236,7 @@ function applyState(tx: Database.Database, event: PosEvent, log: (line: UnknownS
     case 'OrderCancelled':
     case 'OrderFoodServed':
     case 'OrderFoodCleared':
+    case 'ItemsTakenBack':
       return applyOrderFold(tx, event);
     default:
       return;
@@ -265,6 +268,13 @@ function applyOrderFold(tx: Database.Database, event: PosEvent): void {
     }
     case 'OrderFoodServed': {
       tx.prepare('UPDATE seating_orders SET served_any = 1, has_food = 1 WHERE order_id = ?').run(orderId);
+      refold(tx, seatingId);
+      return;
+    }
+    case 'ItemsTakenBack': {
+      // 24 v0.3 T-5: food on the table only while a dish of the order is still given out; the bill request stays
+      const p = event.payload as ItemsTakenBackPayload;
+      tx.prepare('UPDATE seating_orders SET served_any = ? WHERE order_id = ?').run(p.food_served_left ? 1 : 0, orderId);
       refold(tx, seatingId);
       return;
     }

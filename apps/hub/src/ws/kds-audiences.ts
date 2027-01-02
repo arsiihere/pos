@@ -1,5 +1,5 @@
 import type { EngineState } from '@pos/engine';
-import type { PosEvent } from '@pos/events';
+import type { ItemsTakenBackPayload, PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { deviceProfile } from '../auth/device-profile.js';
 import { devicePoint, pointOfLine } from '../kds/contracts.js';
@@ -32,6 +32,7 @@ export const KDS_LINE_EVENT_TYPES = [
   'ItemRemoved',
   'ItemVoided',
   'ItemServed',
+  'ItemsTakenBack', // 24 v0.3 §3
   'OrderBoosted',
   'ItemsReleased',
   'FireDispatched',
@@ -98,6 +99,7 @@ export function registerKdsAudiences(app: FastifyInstance, deps: Pick<HubDeps, '
       const list = p[key];
       if (Array.isArray(list)) for (const id of list) if (typeof id === 'string') ids.push(id);
     }
+    if (event.event_type === 'ItemsTakenBack') ids.push(...(event.payload as ItemsTakenBackPayload).lines.map((l) => l.order_item_id));
     if (event.event_type === 'OrderBoosted' && typeof p.order_id === 'string') {
       for (const [id, f] of lines) if (f.order_id === p.order_id) ids.push(id);
     }

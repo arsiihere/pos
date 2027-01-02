@@ -6,7 +6,7 @@ import { ItemsTakenBackPayload, type ItemAddedPayload, type OrderLinePayload, ty
 import { anItemStarted, anOrderBatch, aStockSet } from '@pos/events/testing';
 import { describe, expect, it } from 'vitest';
 import { applyEvents, buildEngineState, fromCheckpoint, getTickIntents, isOrderInEngine, noOrderInEngine, planOrder, stockEffects, toCheckpoint, type EngineState } from '../src/index';
-import { at, deepFreeze, fold, kitchen, M, proposed, stamp, type Item } from './priority-kit';
+import { at, batchStation, deepFreeze, fold, kitchen, M, proposed, stamp, type Item } from './priority-kit';
 
 function prng(seed: number): () => number {
   let a = seed >>> 0;
@@ -37,9 +37,14 @@ class Hub {
   reentries = 0;
   checkpoints = 0;
 
-  constructor(auto: boolean) {
+  constructor(
+    auto: boolean,
+    /** S2 cooks in loads: its dishes carry a program, from stock another one */
+    readonly batch: boolean,
+  ) {
+    const completion_mode = auto ? 'auto_done' as const : 'two_tap' as const;
     this.state = kitchen(
-      [{ station_id: 'S1', capacity: 3 }, { station_id: 'S2', capacity: 2, completion_mode: auto ? 'auto_done' : 'two_tap' }],
+      [{ station_id: 'S1', capacity: 3 }, batch ? batchStation('S2', { capacity: 4, completion_mode }) : { station_id: 'S2', capacity: 2, completion_mode }],
       { order_abandon_ms: 86_400_000 }, // nothing is given up here
       this.log,
     );
@@ -57,16 +62,18 @@ class Hub {
   order(event_type: string, order_id: string, payload: Record<string, unknown>): Draft {
     return { stream_type: 'order', stream_id: order_id, event_type, schema_version: 1, payload };
   }
-  submit(order_id: string, items: Array<Item & { draws: number }>): void {
+  submit(order_id: string, wanted: Array<Item & { draws: number }>): void {
+    const items = wanted.map((i) => ({ ...i, batch: this.batch && i.station === 'S2' }));
+    const program = (i: Item) => (i.batch === true ? { program_id: 'P1', program_cook_time_ms: i.cook, stock_program_id: 'P1', stock_program_cook_time_ms: i.cook } : {});
     const o = proposed(order_id, items);
-    const plan = planOrder(this.state, { ...o, lines: o.lines.map((l) => ({ ...l, stock_time_ms: l.cook_time_ms })) }, this.t, Object.fromEntries(items.map((i) => [i.id, i.draws > 0])));
+    const plan = planOrder(this.state, { ...o, lines: o.lines.map((l, n) => ({ ...l, stock_time_ms: l.cook_time_ms, ...program(items[n]!) })) }, this.t, Object.fromEntries(items.map((i) => [i.id, i.draws > 0])));
     const batch = anOrderBatch({
       order_id,
       recorded_at: this.t,
       seq: 0,
       lines: items.map((i) => ({
         order_item_id: i.id,
-        item: { station_id: i.station!, cook_time_ms: i.cook, stock_time_ms: i.cook, prep_buffer_ms: 0, serve_mode: i.mode ?? 'sync', quantity: 1, stock_draws: i.draws === 0 ? [] : [{ stock_item_id: i.station === 'S1' ? 'K1' : 'K2', quantity: i.draws }] },
+        item: { station_id: i.station!, cook_time_ms: i.cook, stock_time_ms: i.cook, prep_buffer_ms: 0, serve_mode: i.mode ?? 'sync', quantity: 1, ...program(i), stock_draws: i.draws === 0 ? [] : [{ stock_item_id: i.station === 'S1' ? 'K1' : 'K2', quantity: i.draws }] },
         line: { station_id: plan.lines.find((l) => l.order_item_id === i.id)!.station_id, carry_ms: 30_000, from_stock: i.draws > 0 },
       })),
       order: { groups: plan.groups, order_type: 'dine_in', table_id: 'T1', table_key: `t:${order_id}`, follow_up: false, pickup_at_ms: null },
@@ -136,7 +143,7 @@ class Hub {
 function run(seed: number): Hub {
   const rnd = prng(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
-  const hub = new Hub(seed % 2 === 0);
+  const hub = new Hub(seed % 2 === 0, seed % 3 === 0);
   let orders = 0;
   for (let step = 0; step < 90; step += 1) {
     hub.t += Math.floor(rnd() * 2 * M) + (rnd() < 0.08 ? 45 * M : 0) + 1; // now and then the orders leave the kitchen's memory

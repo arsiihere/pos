@@ -18,6 +18,7 @@ export const ORDER_EVENT_TYPES = [
   'ItemRemoved',
   'ItemVoided',
   'ItemServed',
+  'ItemsTakenBack', // 24 v0.3 §3
   'ItemReturned',
   'ItemsReleased',
   'OrderBoosted',

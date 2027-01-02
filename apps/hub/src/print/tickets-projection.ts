@@ -4,6 +4,7 @@ import type {
   ItemDoneUndonePayload,
   ItemRemovedPayload,
   ItemServedPayload,
+  ItemsTakenBackPayload,
   ItemsReleasedPayload,
   ItemVoidedPayload,
   LineWeightSetPayload,
@@ -68,6 +69,7 @@ export const TICKETS_EVENT_TYPES = [
   'ItemDone',
   'ItemServed',
   'ItemDoneUndone',
+  'ItemsTakenBack', // 24 v0.3 §3
   'ItemRemoved',
   'ItemVoided',
   'OrderBoosted',
@@ -135,6 +137,12 @@ function applyEvent(tx: Database.Database, event: PosEvent, mode: 'live' | 'catc
     case 'ItemDoneUndone': {
       const p = event.payload as ItemDoneUndonePayload;
       tx.prepare('UPDATE ticket_lines SET done_at = NULL WHERE order_item_id = ?').run(p.order_item_id);
+      return;
+    }
+    case 'ItemsTakenBack': {
+      // 24 v0.3 §3: a serving had marked it done; back to cooking it is not
+      const cooking = (event.payload as ItemsTakenBackPayload).lines.filter((l) => l.to === 'cooking').map((l) => l.order_item_id);
+      if (cooking.length > 0) tx.prepare('UPDATE ticket_lines SET done_at = NULL WHERE order_item_id IN (SELECT value FROM json_each(?))').run(JSON.stringify(cooking));
       return;
     }
     // c8: slip and reprint jobs are jobs, so live only (D1)

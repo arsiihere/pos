@@ -4,6 +4,7 @@ import type {
   ItemRemovedPayload,
   ItemReturnedPayload,
   ItemServedPayload,
+  ItemsTakenBackPayload,
   ItemVoidedPayload,
   OrderCancelledPayload,
   PassBagReadyChangedPayload,
@@ -31,6 +32,7 @@ export const PASS_EVENT_TYPES: readonly string[] = [
   'ReadyRetargeted',
   'AlertClosed',
   'ItemServed',
+  'ItemsTakenBack', // 24 v0.3 §3
   'ItemReturned',
   'ItemRemoved',
   'ItemVoided',
@@ -133,6 +135,8 @@ function applyPass(tx: Database.Database, event: PosEvent, emit: Emit): void {
     }
     case 'ItemServed':
       return settleLines(tx, at, (event.payload as ItemServedPayload).order_item_ids, emit);
+    case 'ItemsTakenBack':
+      return takeBack(tx, (event.payload as ItemsTakenBackPayload).lines.map((l) => l.order_item_id), emit);
     case 'ItemReturned':
       return settleLines(tx, at, [(event.payload as ItemReturnedPayload).order_item_id], emit);
     case 'ItemRemoved': {
@@ -236,6 +240,17 @@ function settleAtZero(tx: Database.Database, at: number, order_item_id: string, 
   settle(tx, at, emit, where, where);
 }
 
+// 24 v0.3 §3: a dish taken back is in no hand-over and in no old Ready; it can be handed over again. A settled row has
+// already left `open_lines`.
+function takeBack(tx: Database.Database, order_item_ids: readonly string[], emit: Emit): void {
+  const ids = JSON.stringify(order_item_ids);
+  tx.prepare('DELETE FROM pass_ready_lines WHERE order_item_id IN (SELECT value FROM json_each(?))').run(ids);
+  const gone = tx
+    .prepare('DELETE FROM handover_lines WHERE order_item_id IN (SELECT value FROM json_each(?)) RETURNING handover_id, settled_at')
+    .all(ids) as Array<{ handover_id: string; settled_at: number | null }>;
+  lessOpen(tx, gone.filter((r) => r.settled_at === null), emit);
+}
+
 // OrderCancelled: every line of the order. Hand-overs of the order with open lines through handovers_unsettled.
 function settleOrder(tx: Database.Database, at: number, order_id: string, emit: Emit): void {
   settle(
@@ -261,6 +276,10 @@ function settle(tx: Database.Database, at: number, emit: Emit, ready: Where, han
   const changed = tx
     .prepare(`UPDATE handover_lines SET settled_at = ? WHERE settled_at IS NULL AND ${handed.sql} RETURNING handover_id`)
     .all(at, ...handed.args) as Array<{ handover_id: string }>;
+  lessOpen(tx, changed, emit);
+}
+
+function lessOpen(tx: Database.Database, changed: ReadonlyArray<{ handover_id: string }>, emit: Emit): void {
   const counts = new Map<string, number>();
   for (const { handover_id } of changed) counts.set(handover_id, (counts.get(handover_id) ?? 0) + 1);
   const applied = tx

@@ -155,6 +155,7 @@ describe('[03b §6.17] event audiences (b22)', () => {
       ev('ItemRemoved', 'order', o, { order_item_id: 'G1' }),
       ev('ItemVoided', 'order', o, { order_item_id: 'G1', units: 1 }),
       ev('ItemServed', 'order', o, { order_item_ids: ['G1'], source: 'tap' }),
+      ev('ItemsTakenBack', 'order', o, { order_id: o, lines: [{ order_item_id: 'G1' }] }), // 24 v0.3 §3
       ev('OrderBoosted', 'order', o, { order_id: o }),
       ev('ItemsReleased', 'order', o, { order_id: o, alert_id: null, released: ['G1'], expedite: [] }),
       ev('StationCapacitySet', 'station', 'S3', { station_id: 'S3', capacity_override: null, previous: null, reason: 'manager' }),
