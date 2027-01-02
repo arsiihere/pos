@@ -40,6 +40,15 @@ One task, one commit with its spec section, failing test first.
 
 Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at them, the owner has said to go on without his OK.
 
+Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
+
+- Own checks in `rules.ts`, not Zod: `@pos/domain` has no dependency; a value that fails its check is "not set" on the hub and 400 in the cloud.
+- Migration 0053 carries `branches.hub_features`, the same column as line A's: the second one to reach `main` takes a new number and drops that line.
+- An old page that sends 125 deletes the branch's row, but when "All branches" has another percent, 125 is stored as the branch's own.
+- The snapshot is read with one statement more (35), a new size with one more (16); the counted tests say so.
+- Dialog for a category or a dish: its numbers wait in the page until Save; one save, one version.
+- `hub_features` is written only when it changed, with the hub's config request.
+
 ## B2, tasks (spec 24 v0.3)
 
 Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test first, one task one commit.
