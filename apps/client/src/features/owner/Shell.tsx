@@ -63,6 +63,7 @@ export function Shell({
     { href: '#/size-groups', icon: 'layers', label: t('owner.nav.size_groups'), current: route.startsWith('/size-groups'), group: menu },
     { href: '#/choice-groups', icon: 'sliders', label: t('owner.nav.choice_groups'), current: route.startsWith('/choice-groups'), group: menu },
     { href: '#/deals', icon: 'tag', label: t('owner.nav.deals'), current: route.startsWith('/deals'), group: menu },
+    { href: '#/type-prices', icon: 'swap', label: t('tp.title'), current: route === '/type-prices', group: menu }, // 20 §5
     { href: '#/stock-items', icon: 'pot', label: t('owner.nav.stock_items'), current: route.startsWith('/stock-items'), group: menu },
     // ⚠️ 08 v1.4.9 E6-15: no number here (it would need a read on every page)
     { href: '#/delivery-prices', icon: 'pot', label: t('dp.title'), current: route === '/delivery-prices', group: menu },

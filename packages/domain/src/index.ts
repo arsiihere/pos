@@ -38,4 +38,5 @@ export * from './owner-view/index.js'; // 07 v0.9.1 §5.3
 export * from './device-form.js'; // 05a v1.0.14 QA28
 export * from './slip-svg.js'; // ⚠️ 03c v1.0.42 IM-5
 export * from './forms/index.js'; // ⚠️ 17 v0.4 §3
+export * from './type-price.js'; // 20 §4
 export * from './rules.js'; // 23 v0.2 §3

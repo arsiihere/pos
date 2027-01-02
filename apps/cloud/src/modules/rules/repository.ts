@@ -1,7 +1,7 @@
 import type { RuleRow } from '@pos/domain';
 import type { TenantSql } from '../../lib/config-version.js';
 
-// 23 v0.2 §3: the SQL of `order_rules` (0053). Tenant SQL (`tenant_id = $1`); the branch was checked by the caller.
+// 23 v0.2 §3: the SQL of `order_rules` (0054). Tenant SQL (`tenant_id = $1`); the branch was checked by the caller.
 
 /** The rows for all branches and, with a branch, its own too: one statement, always in the same order. */
 export function selectRules(db: TenantSql, branchId: string | null): Promise<RuleRow[]> {

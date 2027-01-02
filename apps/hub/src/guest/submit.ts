@@ -61,12 +61,12 @@ export function sentBefore(db: Database.Database, send_id: string, payload_hash:
 }
 export const sendIdUsed = (): DomainError => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'send_id', message: 'send_id already used' }] });
 
-/** §6.3 (5): the price of each line (of a weighed one: per kilo) and the total per payment mode. */
+/** §6.3 (5): the price of each line (of a weighed one: per kilo, with its extras) and the total per payment mode. */
 export interface Agreed {
   prices: string;
   totals: ReadonlyMap<string, number | null>;
 }
-const pricesOf = (items: readonly ItemAddedPayload[]): string => JSON.stringify(items.map((a) => [a.order_item_id, a.price_minor, a.line_total_minor]));
+const pricesOf = (items: readonly ItemAddedPayload[]): string => JSON.stringify(items.map((a) => [a.order_item_id, a.price_minor, a.line_total_minor, a.options.map((o) => o.price_minor)]));
 export const agreedOf = (q: Pick<Quote, 'items' | 'totals'>): Agreed => ({ prices: pricesOf(q.items), totals: new Map(q.totals.map((t) => [t.mode_id, t.total_minor])) });
 
 /** Another line price, or a total that went up (a charge or a tax switched on in the five seconds). Less is no surprise. */

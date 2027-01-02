@@ -24,11 +24,7 @@ SELECT tenant_id, 'late.orange_pct', branch_id, to_jsonb(dish_late_pct), updated
 UPDATE branches b SET config_version = config_version + 1
   FROM order_rules r WHERE r.tenant_id = b.tenant_id AND r.branch_id = b.branch_id;
 
--- E-7: what the branch's hub can do, as it said with its last config request; NULL = it has never said (an older hub).
--- The same column, name and form as 20 §4's migration: whoever reaches `main` second drops this line.
-ALTER TABLE branches ADD COLUMN hub_features TEXT[];
-
--- the list of 0047_forms (0048 to 0052 do not set it) + order_rule
+-- the list of 0053_type_prices + order_rule
 ALTER TABLE config_audit DROP CONSTRAINT config_audit_entity_check;
 ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity IN (
   'floor','table','station','batch_program','tax_class','category','menu_item','item_route','branch_settings',
@@ -45,4 +41,5 @@ ALTER TABLE config_audit ADD CONSTRAINT config_audit_entity_check CHECK (entity 
   'table_qr',
   'menu_photo',
   'branch_forms',
+  'type_prices',
   'order_rule'));

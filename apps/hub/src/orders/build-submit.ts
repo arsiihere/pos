@@ -20,7 +20,7 @@ import {
   type Position,
 } from '@pos/domain';
 import type { ProposedLine, ProposedOrder } from '@pos/engine';
-import { itemMaxDelay, maxDelayDefaultMs, type BranchConfig, type ConfigCategory, type ConfigDeal, type ConfigItem, type ConfigModifierGroup, type ConfigStation, type ItemAddedPayload } from '@pos/events';
+import { configForType, itemMaxDelay, maxDelayDefaultMs, type BranchConfig, type ConfigCategory, type ConfigDeal, type ConfigItem, type ConfigModifierGroup, type ConfigStation, type ItemAddedPayload } from '@pos/events';
 import type { BuildSubmit, BuildSubmitCtx, OrderType, SubmitInput, SubmitOption } from './contracts.js';
 
 type Line = SubmitInput['lines'][number];
@@ -98,8 +98,10 @@ export function carryTo(stations: ReadonlyMap<string, Pick<ConfigStation, 'carry
   return stations.get(station_id)?.carry_times.find((c) => c.point_id === point_id)?.carry_ms ?? 0;
 }
 
-export const buildSubmit: BuildSubmit = (config, input, ctx) => {
+export const buildSubmit: BuildSubmit = (branch, input, ctx) => {
   if (!ORDER_TYPES.includes(input.order_type)) invalid('order_type', 'order type not taken (dine_in, takeaway, parking)');
+  // 20 §4 (TP-1): every price below is the one of the order's type
+  const config = configForType(branch, input.order_type);
   checkIds(input);
   const order = orderOf(input, ctx);
   const zone = zoneOf(config, input, ctx.primary_table_id);

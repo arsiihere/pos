@@ -6,7 +6,7 @@ import { errorKey, fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { TABLE_ERROR_CODES, tableErrorKey } from '../../tables/errors';
 import type { Enqueue } from '../../tables/contracts';
-import { storedReadyOf, type CarType, type Draft, type DraftStore, type EtaPreviewBody, type LineOption, type SubmitOrderPayload, type SubmitResult } from '../contracts';
+import { storedReadyOf, type CarType, type CartSum, type Draft, type DraftStore, type EtaPreviewBody, type LineOption, type SubmitOrderPayload, type SubmitResult } from '../contracts';
 import { markNotSent, plainOf, toSubmitLines, type Cart, type CartLine, type DraftTarget, type NotSent } from '../order-screen/cart';
 import { takeawayContact } from '../order-screen/contact';
 import { deliverySubmitOf } from '../delivery/shared/intake-model';
@@ -86,13 +86,15 @@ export type SendOutcome =
   | { kind: 'needs_hub' };
 
 /** Enqueue first (stored before the first send), then the queue submits; the outcome by its answer. `depends_on`
- *  (⚠️ 02b v1.0.44 DN-B34): the queued entry this one is sent after (the chained held round). */
-export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, depends_on?: string): Promise<SendOutcome> {
+ *  (⚠️ 02b v1.0.44 DN-B34): the queued entry this one is sent after (the chained held round). `cart_sum` (20 P-12): what
+ *  the cart said; the shell compares it with each answer, also one that comes later. */
+export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, depends_on?: string, cart_sum?: CartSum): Promise<SendOutcome> {
   const meta = {
     label,
     ...(payload.table_id === undefined ? {} : { table_id: payload.table_id }),
     ...(payload.seating_id === undefined ? {} : { seating_id: payload.seating_id }),
     ...(depends_on === undefined ? {} : { depends_on }),
+    ...(cart_sum === undefined ? {} : { cart_sum }),
   };
   const answer = await enqueue<SubmitResult | undefined>('SubmitOrder', payload, meta);
   switch (answer.status) {
@@ -137,8 +139,8 @@ export function notSentOf(outcome: SendOutcome | null): NotSent {
 }
 
 /** Sends a held round of `lines`: `sent` / `queued`, or those lines marked "not sent" (with the bill it was for). */
-export async function sendHeldLines(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, lines: readonly CartLine[], depends_on?: string): Promise<{ kind: 'sent' | 'queued' } | { kind: 'not_sent'; lines: CartLine[] }> {
-  const outcome = await sendOrder(enqueue, payload, label, depends_on).catch(() => null);
+export async function sendHeldLines(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, lines: readonly CartLine[], depends_on?: string, cart_sum?: CartSum): Promise<{ kind: 'sent' | 'queued' } | { kind: 'not_sent'; lines: CartLine[] }> {
+  const outcome = await sendOrder(enqueue, payload, label, depends_on, cart_sum).catch(() => null);
   if (outcome !== null && (outcome.kind === 'sent' || outcome.kind === 'queued')) return { kind: outcome.kind };
   return { kind: 'not_sent', lines: markNotSent(lines, { ...notSentOf(outcome), ...(payload.bill_order_id === undefined ? {} : { bill_order_id: payload.bill_order_id }) }) };
 }

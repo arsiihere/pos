@@ -5,12 +5,12 @@ import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
 import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
 
-// 23 v0.2 §3, E-12: a scratch database at 0052, then the real folder (0053_order_rules.sql).
+// 23 v0.2 §3, E-12: a scratch database at 0053, then the real folder (0054_order_rules.sql).
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 const T = 1_761_000_000_000;
 let pool: pg.Pool;
 beforeAll(async () => {
-  ({ pool } = await scratchDatabaseAt(52));
+  ({ pool } = await scratchDatabaseAt(53));
 }, 40_000);
 afterAll(dropScratchDatabases, 40_000);
 

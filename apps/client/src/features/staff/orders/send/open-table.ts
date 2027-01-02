@@ -1,5 +1,5 @@
 import type { HubError, HubResult } from '../../../../api/hub-admin';
-import type { SubmitOrderPayload, SubmitResult } from '../contracts';
+import type { CartSum, SubmitOrderPayload, SubmitResult } from '../contracts';
 
 // ⚠️ 02b v1.0.42 §3.12, §8 DN-2 (02a v1.1.14 §3.2 DN-G2; hostile [H-1]): the first Send of a FREE table. It carries
 // `open_table`, so it is never queued (the hub refuses it with X-Queued-At, D1-42) but it is kept in flight: the
@@ -10,6 +10,8 @@ import type { SubmitOrderPayload, SubmitResult } from '../contracts';
 export interface OpenTableInflight {
   command_id: string;
   payload: SubmitOrderPayload;
+  /** 20 P-12: what the cart said at that Send */
+  cart_sum?: CartSum;
 }
 
 /** 02q H-5: a guest's order is on the table: whose table it is, the guest's name and the items */
@@ -20,7 +22,7 @@ export interface GuestThere {
 }
 
 export type OpenTableOutcome =
-  | { kind: 'sent'; result: SubmitResult | undefined; seating_id: string | null }
+  | { kind: 'sent'; result: SubmitResult | undefined; seating_id: string | null; cart_sum?: CartSum | undefined }
   /** `tried`: ⚠️ 02b v1.0.47 DN-B51 (QA13-2) — it was sent and re-checked with no answer ("Not sent · Send again");
    *  absent: offline, nothing was sent */
   | { kind: 'needs_hub'; inflight: OpenTableInflight; tried?: true }
@@ -43,8 +45,8 @@ export interface OpenTableDeps {
   onUnsure?(): void;
 }
 
-export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | null, build: () => SubmitOrderPayload): Promise<OpenTableOutcome> {
-  const inflight = kept ?? { command_id: d.newCommandId(), payload: build() };
+export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | null, build: () => SubmitOrderPayload, cart_sum?: CartSum): Promise<OpenTableOutcome> {
+  const inflight = kept ?? { command_id: d.newCommandId(), payload: build(), ...(cart_sum === undefined ? {} : { cart_sum }) };
   await d.persist(inflight).catch(() => undefined);
   if (!d.online()) return { kind: 'needs_hub', inflight };
   let answer = await d.submit(inflight.payload, { commandId: inflight.command_id });
@@ -57,7 +59,7 @@ export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | 
   }
   if (answer.ok) {
     await d.persist(null).catch(() => undefined);
-    return { kind: 'sent', result: answer.data, seating_id: answer.data.seating_id ?? null };
+    return { kind: 'sent', result: answer.data, seating_id: answer.data.seating_id ?? null, ...(inflight.cart_sum === undefined ? {} : { cart_sum: inflight.cart_sum }) };
   }
   if (answer.error.kind !== 'api') return { kind: 'needs_hub', inflight, tried: true };
   const error = answer.error;

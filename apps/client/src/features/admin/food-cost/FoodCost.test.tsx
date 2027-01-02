@@ -234,6 +234,25 @@ describe('hub admin Food cost (08 C§6.5, §6.6, §8 item 4; test #35 UI half)',
     expect(returned.textContent).toContain('Too salty');
   });
 
+  it('[20 P-16] a dish sold at prices by order type opens into its types; a dish without them stays a plain row', async () => {
+    signIn();
+    const items_by_type = [
+      { ...DAY.items[0]!, by_type: [{ order_type: 'dine_in' as const, sold: 10, sales_minor: '2940000', cost_minor: 900_000 }, { order_type: 'delivery' as const, sold: 2, sales_minor: '660000', cost_minor: 180_000 }] },
+      DAY.items[1]!,
+    ];
+    setup({ [dayPath('BD-2')]: ok({ ...DAY, items: items_by_type }) });
+    await flush();
+    await openDay('BD-2');
+    const items = section('items');
+    expect(items.querySelectorAll('[data-by-type]')).toHaveLength(0);
+    expect(items.querySelector('[data-item="D-FAM"]')!.tagName).toBe('DIV');
+    m.click(items.querySelector<HTMLButtonElement>('button[data-item="I-KAR"]')!);
+    await flush();
+    const types = [...items.querySelectorAll<HTMLElement>('[data-by-type]')];
+    expect(types.map((x) => x.dataset['byType'])).toEqual(['dine_in', 'delivery']);
+    expect(types[1]!.textContent).toBe('Delivery2Rs 6,600Rs 1,80027.3 %');
+  });
+
   it('[08c #35] a comp cost without a comps[] row (a remake → remake_quality, AD-39) still makes its Kind group, never "None"; a returned reason code reads by its billing label', async () => {
     signIn();
     const remake: FoodCostDay = {

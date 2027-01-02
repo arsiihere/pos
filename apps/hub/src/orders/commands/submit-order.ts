@@ -207,6 +207,11 @@ interface SubmitResult {
   ready_at_ms: number | null;
   /** ⚠️ 02b v1.0.42 DN-2 §3.2 step 11 (DN-G2): dine-in → the seating joined or opened; else null */
   seating_id: string | null;
+  /**
+   * 20 P-12 (TP-2; additive): Σ line_total_minor of this round's dishes, before discount, service charge and tax, without
+   * the delivery charge; a dish that waits for its weight adds nothing. The sender compares it with its cart.
+   */
+  food_total_minor: number;
 }
 
 interface SubmitDeliveryResult {
@@ -517,6 +522,7 @@ export function submitRound(ctx: CommandCtx, round: RoundInput, seat: RoundSeat,
       slip,
       // ⚠️ 02b v1.0.42 DN-2 step 11: the seating the order joined or opened (dine-in), else null (additive)
       seating_id,
+      food_total_minor: itemAdded.reduce((sum, a) => sum + (a.order_item_id === charge?.order_item_id ? 0 : (a.line_total_minor ?? 0)), 0),
       ...(delivered === null || charge === undefined || promised_at === null
         ? {}
         : { delivery: { token_label: `D${token!}`, charge_minor: charge.line_total_minor ?? 0, promised_at, address_saved: delivered.address_saved } }),

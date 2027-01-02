@@ -38,6 +38,18 @@ export function fakeApi(handler: (call: Call) => Response | Promise<Response>) {
         body: init?.body === undefined ? undefined : init.body instanceof Blob ? init.body : JSON.parse(String(init.body)),
       };
       calls.push(call);
+      // 20 §5: the forms of an item, a deal and a choice group also read the branch's prices by order type; a test that is
+      // not about them (its handler does not know the address) answers as a branch without that page
+      if (call.method === 'GET' && call.url.startsWith('/v1/admin/type-prices')) {
+        try {
+          const answer = await handler(call);
+          const body = (await answer.clone().json()) as { data?: { things?: unknown } };
+          if (!answer.ok || body.data?.things !== undefined) return answer;
+        } catch {
+          // not known to this test
+        }
+        return fail(404, 'NOT_FOUND');
+      }
       return handler(call);
     },
   });

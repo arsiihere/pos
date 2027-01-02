@@ -338,8 +338,17 @@ export interface SubmitResult {
   ready_at_ms?: number | null;
   /** ⚠️ 02b v1.0.42 DN-2 step 11: dine-in → the seating joined or opened (absent on an older hub) */
   seating_id?: string | null;
+  /** 20 P-12 (02b v1.0.78 TP-2): the hub's sum of this round's dishes (absent on an older hub); see send/prices-changed.ts */
+  food_total_minor?: number;
   /** ⚠️ 12 v1.4 §6.1 #1: a delivery root's result part; absent for other types */
   delivery?: DeliverySubmitResult;
+}
+
+/** 20 P-12: the cart's sum of a round's dishes as the person saw it at Send, and where the round goes; kept on the device */
+export interface CartSum {
+  food_minor: number;
+  /** "G3", "Takeaway", a car's plate */
+  place: string;
 }
 
 /** ⚠️ 05 v1.0.56 L1: the ready time the hub stored at accept (else, from an older hub, the latest group promise). */
@@ -489,6 +498,8 @@ export interface QueueEntry {
    * only once that one is accepted (then cleared); that one gone with no accept → this one leaves unsent
    */
   depends_on?: string;
+  /** 20 P-12: compared with the hub's answer, whenever it comes */
+  cart_sum?: CartSum;
 }
 
 /** Q-1: the queue store (IndexedDB `pos-queue` now; SQLite with 01d 9b). No Capacitor import. */
@@ -526,7 +537,9 @@ export interface Draft {
    * ⚠️ 02b v1.0.42 §3.12 DN-2 ([H-1]): an `open_table` Send in flight — stored before the first send; resent with the same
    * command_id and payload until the hub answers (never queued, never a second round)
    */
-  inflight?: { command_id: string; payload: SubmitOrderPayload };
+  inflight?: { command_id: string; payload: SubmitOrderPayload; cart_sum?: CartSum };
+  /** 20 P-11: the cart's sum when the draft was kept (absent = a price was unknown): opened again, it says when it changed */
+  food_minor?: number;
 }
 
 export interface DraftStore {

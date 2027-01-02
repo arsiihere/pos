@@ -4,7 +4,7 @@ import { openDayStartMs, type EngineState } from '@pos/engine';
 import { BillPdfs } from './bill-pdf.js';
 import { itemMinutes } from './item-time.js';
 import { mostOrdered, specialsNow, unitsToday } from './today.js';
-import { tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
+import { hasTypePrices, tableQrOf, type BranchConfig, type GuestsNow, type GuestBillAskedPayload, type PosEvent, type SnapshotTableQr } from '@pos/events';
 import { hubBilling } from '../billing/defaults.js';
 import type { CommandCtx } from '../commands/registry.js';
 import { payloadHash } from '../lib/hash.js';
@@ -558,7 +558,9 @@ export class GuestService {
     // tax rules go by the business day; without one, by today
     const date = this.state.business_day?.business_date ?? localDate(this.deps.clock);
     if (this.menuCache === null || this.menuCache.config !== config || this.menuCache.date !== date) {
-      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}"`, menu: guestMenu(config, date, { photo: (id) => this.photos.of(id), video: (id) => this.photos.video(id) }) };
+      // 20 §4 "An old hub": a hub that did not know the prices by type kept them under the same hash
+      const typed = hasTypePrices(config, 'dine_in') ? '-t' : '';
+      this.menuCache = { config, date, etag: `"${currentConfigEntry()?.snapshotHash.slice(0, 32) ?? 'none'}-${date}-${this.photos.version}${typed}"`, menu: guestMenu(config, date, { photo: (id) => this.photos.of(id), video: (id) => this.photos.video(id) }) };
     }
     return { etag: this.menuCache.etag, menu: this.menuCache.menu };
   }

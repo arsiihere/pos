@@ -1,3 +1,4 @@
+import { deliveryLabel } from '../../../../i18n/token-label';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -90,7 +91,7 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
     ? t(left ? 'orders.dine_in' : 'billing.type.dine_in')
     : parking
       ? `${t('order.parking')}${o.car_type === null ? '' : ` · ${t(CAR_TYPE[o.car_type] ?? 'order.parking.sedan')}`}`
-      : t('order.takeaway');
+      : t(o.order_type === 'delivery' ? 'order.delivery' : 'order.takeaway');
   return (
     <button type="button" className={`oo${ready ? ' ready' : ''}`} data-order={o.order_id} onClick={onOpen}>
       <span className={idClass}>
@@ -101,7 +102,7 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
         ) : dineIn ? (
           <bdi>{table}</bdi>
         ) : (
-          (o.token ?? '')
+          o.token === null ? '' : o.order_type === 'delivery' ? deliveryLabel(o.token) : o.token
         )}
       </span>
       <span className="oo__m">

@@ -41,6 +41,15 @@ describe('[02b DN-2] sendOpenTable', () => {
     expect(x.stored.at(-1)).toBeNull();
   });
 
+  it('[20 P-12] what the cart said at the first send is kept with the ids and comes back with the answer, also after a resend', async () => {
+    const sum = { food_minor: 120_000, place: 'G3' };
+    const x = deps({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, { ok: true, data: result('SEAT9') }] });
+    const first = await sendOpenTable(x.d, null, () => payload(), sum);
+    const kept = (first as { inflight: OpenTableInflight }).inflight;
+    expect(kept.cart_sum).toEqual(sum);
+    expect(await sendOpenTable(x.d, kept, () => payload('O2'))).toMatchObject({ kind: 'sent', cart_sum: sum });
+  });
+
   it('offline: nothing sent, the ids are kept ("Needs the hub to seat G3")', async () => {
     const x = deps({ online: false });
     const out = await sendOpenTable(x.d, null, () => payload());
