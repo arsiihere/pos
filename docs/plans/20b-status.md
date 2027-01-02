@@ -2,11 +2,11 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 READY FOR MERGE** (2027-01-02): QA CLEAN on the tested commit `2114154b5`, branch `claude/20b-1-late-times`; only this file changed after it. B2 is being built on `claude/20b-2-take-back`.
+**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 2 read by the lead, no finding.
 
 | Step | What | Spec | State |
 |---|---|---|---|
-| B1 | Late times as settings, and the one mechanism for settings | 23 | QA CLEAN `2114154b5`, waits for the lead's PR |
+| B1 | Late times as settings, and the one mechanism for settings | 23 | **DONE**, PR #774 |
 | B2 | Take back a wrong hand-over | 24 v0.3 READY, pictures 23 to 28 | building, tasks 0 and 1 read by the lead |
 | B3 | Cooked and ready | 22 v0.5 READY, ours since 2027-01-02 | after B2 |
 | End | Both lines together | 20 to 24 | after B3 and A2 |
