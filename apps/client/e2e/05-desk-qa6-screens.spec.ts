@@ -1,3 +1,4 @@
+import { scan } from './helpers/scan';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { withLiveClock } from './03b-support';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
@@ -501,7 +502,7 @@ test('[05 v1.0.58 QA6-24 R6-24, v1.0.61 QA8-7 R8-12] a refused key keeps what wa
     await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
     // a scan with junk in its middle: refused — ⚠️ 05 v1.0.61 QA8-7 (R8-12; supersedes R6-24's empty box): what was typed
     // stays ("XY"), the rest of the burst is dropped — no "AB12CD" tail
-    await page.keyboard.type('XY<AB12CD');
+    await scan(page, 'XY<AB12CD');
     await expect(page.locator('.dk-pay [role=alert]')).toContainText('Only letters and digits');
     await expect(page.locator('[data-code]')).toHaveText('XY');
     await page.waitForTimeout(300);

@@ -29,3 +29,56 @@ There was no third round: the answers to round 2 are the reviewers' own smallest
 | 22.9, E: two dishes share one count | the switch only for a dish without a prepared item (K-2) |
 
 Not followed: dropping "2 of 5" for a row that is one line (zone counter). The owner asked for it.
+
+## Spec 23 v0.1, one hostile review (2027-01-02): 2 BLOCKER, 10 MAJOR, 3 MINOR, all taken in v0.2
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | A dish's own value equal to the default was left out and lost to its category | E-5, §3 snapshot |
+| 2 B | A new hub with an old snapshot fell from 140 to 125; no `config_version` in the migration | E-12 |
+| 3 | The counters do not know the dish | E-11a |
+| 4 | A second copy of "2 minutes" in `not-started-tick.ts` | E-11 |
+| 5 | Two kinds of late alert; "off" not said for the pair | E-10 |
+| 6 | A changed limit closed alerts as "done" | E-13 |
+| 7 | The waiter's tile did not follow a new limit | E-13 |
+| 8 | `dish_late_pct` still writable through the branch `PATCH` | E-12 |
+| 9 | `hub_ready` does not exist yet | E-7 |
+| 10 | Rights, version and lock of the save | E-9, §3 |
+| 11 | Who writes the row for a new size | E-4 |
+| 12 | `ready.*` in two places; 21 said the late times come with it | §3, 21 §5 |
+| 13 – 15 | no cascade, one audit insert; "Press Start" off; less in B1 | §3, E-10, §2 |
+
+## Spec 22 v0.4, one hostile review (2027-01-02): 4 BLOCKER, 10 MAJOR, 3 MINOR, all taken in v0.5
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | `StockSet` as the first add of a new day wiped what was kept overnight | §4 Events: `StockSet` only for a box never counted |
+| 2 B | "From the table" had no way into the box, and counted the food twice | §4 `source: 'returned'`, C-4 |
+| 3 B | Another unit or switching off made food in the box vanish | K-2a "a box never changes under its food" |
+| 4 B | The flour sum needed past states that nobody keeps | C-3: from the stock events |
+| 5, 6, 11 | Batches were guessed: stopped, still good, food too old at the pickup | §4 "Batches are named", K-8 |
+| 7 | "From the next day on" was not what the code does | K-2, `BusinessDayOpened.ready` |
+| 8, 9 | Weighed dishes: three closed doors, and a count between order and weight | §4 Weighed dishes, C-3 |
+| 10 | Sizes and changed recipes made flour out of nothing | C-1, C-3a: recipe of the batch |
+| 12 | The close took Wednesday's cake away on Monday; "waste" missed given back pieces | K-15, §4 Close |
+| 13 | "Sold out" could be got round with a note | K-9, K-8 |
+| 14 | Cancelled in the middle of cooking: twice in the box | K-14 "when it is done" |
+| 15 – 17 | last limit, the answers at the close, the tablets' mirror | K-12a, K-15, §4 Tablets |
+
+## Spec 21 v0.4, one hostile review (2027-01-02): 3 BLOCKER, 9 MAJOR, 3 MINOR, all taken in v0.5
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | The request could be answered by nobody: the frame asks the asker's own grant | §4 "The OK": `right_mode: 'roles'` |
+| 2 B | An answer may not run the command | §4: `OrderChangeApproved` + before-commit hook |
+| 3 B | Address and phone would have gone into the event log | §4: `order_change_drafts` |
+| 4, 5 | The yes failed at any Start, and had no way for new numbers | R-23a "At the yes" |
+| 6 | Small steps got round the amount | R-23a "Small steps count together" |
+| 7 | PIN and device | R-23a "Who" |
+| 8 | Served, taken back, then takeaway | R-4: always asked, and named in the log; a second OK was not added: the amount setting covers it |
+| 9 | "The guest has it" was stored nowhere | R-4: marked served at once |
+| 10 | "One bill" could be got round by "Change type" | R-4, `reason: 'one_bill'` |
+| 11, 12 | Which requests block; what ends a request | R-16, R-23a "While it waits" |
+| 13 | What a fall is | R-23a "The fall" |
+| 14 | A mistake could not be taken back | R-25, `served_as` |
+| 15 | "Staff chooses" in the preview; the parts of a deal | R-7, preview |
