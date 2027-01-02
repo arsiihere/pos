@@ -90,7 +90,9 @@ export type OwnerRoute =
   | { name: 'form_day'; id: string }
   // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (per branch)
   | { name: 'delivery' }
-  | { name: 'table_qr' }; // 02q §6.6
+  | { name: 'table_qr' } // 02q §6.6
+  | { name: 'rules' } // 23 §2
+  | { name: 'rules_late'; branch: string | null };
 
 const FIXED: Record<string, OwnerRoute> = {
   '/staff': { name: 'staff' },
@@ -117,6 +119,8 @@ const FIXED: Record<string, OwnerRoute> = {
   '/forms/new': { name: 'form_new' },
   '/forms/days': { name: 'form_days' },
   '/table-qr': { name: 'table_qr' },
+  '/rules': { name: 'rules' },
+  '/rules/late': { name: 'rules_late', branch: null },
 };
 
 // 01b §8, B05: while the owner must change the password every view redirects to #/account/password.
@@ -150,6 +154,8 @@ export function matchOwnerRoute(path: string): OwnerRoute | null {
   if (formDay !== null) return { name: 'form_day', id: decodeURIComponent(formDay[1]!) };
   const form = /^\/forms\/([^/]+)$/.exec(path);
   if (form !== null) return { name: 'form_edit', id: decodeURIComponent(form[1]!) };
+  const late = /^\/rules\/late\/([^/]+)$/.exec(path);
+  if (late !== null) return { name: 'rules_late', branch: decodeURIComponent(late[1]!) };
   const settings = /^\/branches\/([^/]+)\/settings$/.exec(path);
   if (settings !== null) return { name: 'branch_settings', id: decodeURIComponent(settings[1]!) };
   return null;

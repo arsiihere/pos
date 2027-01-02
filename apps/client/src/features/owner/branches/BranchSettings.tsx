@@ -278,7 +278,7 @@ function SettingsForm({
           )}
         </label>
       </section>
-      <KitchenTiming state={engine} onChange={setEngine} errors={engineErrors} />
+      <KitchenTiming branchId={stored.branch_id} state={engine} onChange={setEngine} errors={engineErrors} />
       <section className="pos-section pos-settings" data-group="inventory-variance">
         <div className="pos-section__head">
           <h2>{t('branches.variance')}</h2>
