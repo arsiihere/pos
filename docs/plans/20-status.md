@@ -52,6 +52,15 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 
 2027-01-02, fifth note, step 2: **`abbf20b37` read by the lead, no finding**, line B's lead has the hash. Your points 1, 4 and 5: yes, as built. 2 (the boost) and 3 (a pickup for 9:00 sits down at 8:00): **yes, as you recommend**; spec 21 is v0.6 for it, and the confirm sheet says "Cooking starts now". Go on with 3.
 
+2027-01-02, sixth note, step 2: **task 4 read by the lead** (`2275c1435`: `change.ts`, `carry.ts`, `price.ts`, `facts.ts`, `dishes.ts`, `blockers.ts`, `target.ts`). One function for the preview and the command, totals from the bill itself: right. Points 11 to 23: yes, as built. The decisions and what I found:
+
+- **20, the minimum of a delivery:** not refused, shown, as for a new delivery today. R-19 says it now.
+- **21:** in spec §4 now.
+- **Found, for task 9:** a change of a bill with two rounds writes the same whole `fall_minor` into **both** `OrderLinesMoved`. Right as a fact, but a plain sum counts it twice. The sum of small steps takes each `change_id` once; a test with two and three rounds at the exact limit.
+- **After B2 is in:** a dish whose serving was taken back is asked about (R-4) also when its price would not change and when its setting lets it go, and the log names who took it back. `Kitchen.unsure` knows only the stage today.
+- **Now, before task 6:** the whole hub suite once on the present head; it has not run since the repairs of the engine commit. The numbers here.
+- **B2 goes into `main` before A2** (A2 waits for it anyway). So A2 takes the next hub migration number and the next engine state version after B2's, with its fixtures made again.
+
 **Two lines now:** files and who goes first stand in the plan. For A1: nothing in `packages/engine`, `features/kds/`, `features/pass/`, `hub/src/kds/`, `hub/src/print/`; task 10 (food cost) is one small commit.
 
 ## FOR THE LEAD
