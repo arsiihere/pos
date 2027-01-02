@@ -46,6 +46,8 @@ From tasks 8 to 11, built so unless you say otherwise:
 5. A deal's surcharges stand as quiet rows under the deal and count in the summary before Save. Prices of things not sold here now: one sentence, they stay.
 6. `by_type[].sales_minor` of the food cost is a text like `revenue_minor`. Five icons were added to the owner app. The Urdu nav items may take two lines.
 
+7. **QA T-3, please decide (P-17):** an owner of one branch only can change that branch's prices by order type. QA expects a closed page, because the item form is closed for that person. Built like 01c's general rule ("branch-level writes need the branch in `allowed_branch_ids`"): the server takes an item's own branch price from that person today, and in the deal form and the choice group form the branch rows are open to them; only the item form is closed. I recommend to leave it. If you want it closed: the page read only and a `403` on `PUT`, a small change.
+
 (Your yes to the five points of tasks 0 to 4: read, thank you.)
 
 ## Build, A1 (the fixer writes)
@@ -62,3 +64,14 @@ From tasks 8 to 11, built so unless you say otherwise:
 | 11 Browser story | done: `e2e/20-type-prices.spec.ts`, 7 tests, `20-` in the shard list; all 320 looks of the owner app green |
 | Last review | done by a fresh reader, rule by rule: no blocker, no wrong price; one major repaired ("Use mine" after a dish left the branch blocked every save) and four small ones (the marks of a copy, "Prices changed" after Resume); the tests it missed are there but one: a queued round replayed against a real hub with new prices (QA's B6) |
 | Kit | the kitchen, a cafe, a shop where nothing is cooked; a second branch with its own menu prices; two owner apps (4000, 4001); `before` and `after` switch between main's build `9b28d3d57` and this one, the same restaurant and clock |
+
+## QA, step 1 (kit, phase 20)
+
+Results so far on `a8df07a10aca`: A (nothing set, the same evening on both builds: everything the same), B1 to B7 and B9 done, all sums as on QA's paper.
+
+| Bug | Class | State |
+|---|---|---|
+| T-1 delivery read-back says "750×" for 0.75 kg (older than this step) | A minor | repaired, to re-test |
+| T-2 a wrong percentage was not shown | A major | repaired, to re-test |
+| T-3 an owner of one branch may change its prices | question | for the lead, point 7 |
+| T-4 no X in the sheets, the list opened scrolled down, no icons on the tabs | A major | repaired, to re-test |
