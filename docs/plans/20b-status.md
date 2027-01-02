@@ -2,7 +2,7 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 5 read by the lead (last `112e6977d`), no finding. Answers to the fixer: (a) the request holds up neither the day close nor a rider; (b) only the own PIN gives the OK, the button says "Type your PIN" / "اپنا PIN لکھیں"; (c) the five choices of task 5 stand.
+**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 7 read by the lead (last `d991e1be3`); one small finding: pieces of one dish stand one by one in the log (T-11). Kit and QA next. Answers to the fixer: (a) the request holds up neither the day close nor a rider; (b) only the own PIN gives the OK, the button says "Type your PIN" / "اپنا PIN لکھیں"; (c) the five choices of task 5 stand.
 
 | Step | What | Spec | State |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 
 **R** = the lead reads it at once, before the next one is built on it.
 
-**Together with A2 (21), when both are in one branch:** a moved dish has its `ItemAdded`, `ItemDone` and line facts on the order it came from. The reader of `done_at` and `reentry` (24 §3) follows `OrderLinesMoved.from_order_id`, as often as it was moved. Test: served, moved, 40 minutes later taken back, also after a restart. State version: the second one takes 8.
+**Together with A2 (21), when both are in one branch:** the log's count of a taken-back row reads the voids on one order's stream only (`audit/queries.ts`, `TAKEN_BACK`), it follows the move too. And a moved dish has its `ItemAdded`, `ItemDone` and line facts on the order it came from. The reader of `done_at` and `reentry` (24 §3) follows `OrderLinesMoved.from_order_id`, as often as it was moved. Test: served, moved, 40 minutes later taken back, also after a restart. State version: the second one takes 8.
 
 ## After B, seen and left
 
