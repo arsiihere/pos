@@ -66,3 +66,25 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 ## After B, seen and left
 
 (nothing yet)
+
+## B3, tasks (spec 22 v0.5; branch `claude/20b-3-ready`, cut from B2's commit under test)
+
+Failing test first; **R** = the lead reads it at once, before the next task builds on it. Tasks 1 to 4 are the heart: no screen before they are read.
+
+| # | Task | Spec | Needs |
+|---|---|---|---|
+| 0 | Rows in the other specs (22 §7), next free versions at the merge | §7 | - |
+| 1 **R** | Property test, red: a small model by hand (batches with amount, made at, recipe; orders; clock) against the engine and `ready_food`: made + back − given − taken out = there; sums by batch = `on_hand`, `reserved`, `stopped`; never below 0; the same after replay with another clock | §4 "Batches are named", §8 | - |
+| 2 **R** | Events and folds: `ready` on `StockAdded` / `StockSet`, `batches` on `StockReserved`, `ReadyTakenOut`, `ReadyStopped`, `ReadyStillGood`, `stopped` in the stock entry; state version + 1, old events and snapshots fold as before | §4 Events | 1 |
+| 3 **R** | Engine: a kept-ready line books no slot and joins no load; "not for later" in one test for `reserveStock` and `isCandidate`; `take_ready`; a promise given back plans the stations again; held round and weighed dish | §4 Engine, K-5, K-8, K-9, K-13 | 2 |
+| 4 **R** | Hub: projection `ready_food` (statement pins + 1, can be built again), the five commands with `seen`, the look before Send, at the tick and at the open | §4 Hub, Commands, K-11 to K-12a | 3 |
+| 5 **R** | Sheet and cost: C-1 to C-6, each batch by its own recipe, the order list of 15 and its day cache | §3 | 4 |
+| 6 | Cloud: `ready.*` in spec 23's rules (text and list values from B2), the hidden stock item by one helper, snapshot `ready`, frozen at the day's start | K-1 to K-2a, §4 Cloud, Day start | B2, 2 |
+| 7 | Cancel and return sheets, the OK, "when it is done" | K-14, C-4 | 4 |
+| 8 | Close and open of the day | K-15, §4 Close | 4, 5 |
+| 9 | Screens: kitchen and Pass ("+ Extra made", one row, old food, throw away, still good, wrong number), slip | K-3, K-5, K-10 to K-13 | 4 |
+| 10 | Screens: green sign on the order tablets, counter and delivery call; stock mirror with `stopped`; guest page shows nothing | K-6, K-7, §4 Tablets | 4, A1 on `main` |
+| 11 | Owner app: the card in "Rules", waste list, log | K-1, K-18, C-6 | 6 |
+| 12 | Every row of §6, races, golden day unchanged when off, browser files, pictures in English and Urdu, kit | §6, §8 | all |
+
+Small separate commits in line A's files: `SetLineWeight`, `orders/build-submit.ts`, `guest/`, the cancel and return sheets, the stock mirror. 6 can be built beside 3 to 5.
