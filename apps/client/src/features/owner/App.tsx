@@ -17,6 +17,7 @@ import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
 import { MealPeopleView } from './meal-people/MealPeopleView';
+import { RulesPage } from './rules/RulesPage';
 import { TableQrView } from './table-qr/TableQrView';
 import { TypePricesView } from './type-prices/TypePricesView';
 import { DeliveryView } from './delivery/DeliveryView';
@@ -205,6 +206,7 @@ function Routes({
         {owner.name === 'delivery' && branchId !== null && (
           <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
+        {(owner.name === 'rules' || owner.name === 'rules_late') && <RulesPage api={api} route={owner} branchIds={allowed} />}
         {owner.name === 'table_qr' && branchId !== null && <TableQrView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'type_prices' && branchId !== null && <TypePricesView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 08 v1.4.9 §8.8: the deliveries' rates against the owner's prices, of the picked branch */}

@@ -39,6 +39,7 @@ export const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'LineCompRemoved',
   'OrderContactSet',
   'ItemStarted',
+  'BranchConfigApplied', // ⚠️ 23 v0.2 E-13: a dish's late times
   'ItemDone',
   'ItemDoneUndone',
   'FireDispatched',

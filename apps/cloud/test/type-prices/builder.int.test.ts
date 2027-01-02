@@ -138,7 +138,7 @@ describe('[20 §4] type_prices in the snapshot', () => {
       fixed: [...EXAMPLE.fixed, ...fixed, { order_type: 'parking', kind: 'option', ref_id: 'x-naan', price_minor: 1_234 }],
     });
     const [page, { config, statements }] = [await read(), await snapshot()];
-    expect(statements).toBe(35);
+    expect(statements).toBe(36);
     const pricer = typePricer(page, 2);
     const things = (kind: string) => page.things.filter((t) => t.kind === kind);
     const itemOf = new Map(things('item').map((t) => [t.ref_id, { item_id: t.ref_id, category_id: t.category_id!, menu_minor: t.menu_minor }]));

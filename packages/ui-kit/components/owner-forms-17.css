@@ -111,3 +111,36 @@ span.tfo-name::after { content: none; }
 }
 /* 08e QA P9-21, P9-24: for a moment after a Save that brought another page its buttons take no tap; the page still scrolls */
 body[data-held] :is(button, a, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="checkbox"], [role="radio"]) { pointer-events: none; }
+
+/* 23 v0.2 §2: the page "Rules", to pictures 20 and 22 in docs/design/20-order-changes/ */
+.rul-head { display: flex; align-items: center; gap: 12px; }
+.rul-head .pos-icon { flex: none; inline-size: 24px; block-size: 24px; }
+.rul-chip { position: relative; flex: none; display: inline-flex; align-items: center; min-block-size: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--ink-muted); font: 700 15px/23px var(--font-sans); pointer-events: none; }
+.rul-chip--own, .rul-example { background: var(--info-tint); color: var(--info); }
+.tfo p.rul-example { padding: 14px 18px; border-radius: 16px; font-weight: 500; }
+.tfo small.rul-own { color: var(--ink); font-weight: 700; }
+.rul-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-block-start: 1px solid var(--line); }
+.rul-label { flex: 1 1 40%; min-inline-size: 0; font: 700 17px/26px var(--font-sans); overflow-wrap: anywhere; }
+.rul-box { flex: none; display: flex; align-items: center; gap: 12px; }
+.rul-box .pos-input { inline-size: 88px; }
+.rul-box .pos-input::placeholder { color: var(--ink-muted); opacity: 1; }
+.rul-unit { inline-size: 36px; color: var(--ink-muted); font: 500 16px/24px var(--font-sans); }
+.rul-row .tfo-wrong { flex: 1 0 100%; text-align: end; }
+.rul .tfo-type:disabled { opacity: 0.55; cursor: default; }
+.rul-search { position: relative; display: block; }
+.rul-search .pos-icon { position: absolute; inset-block-start: 50%; inset-inline-start: 14px; translate: 0 -50%; inline-size: 20px; block-size: 20px; pointer-events: none; }
+.rul-search .pos-input { inline-size: 100%; padding-inline-start: 46px; }
+.rul-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.rul-one { max-block-size: min(60dvh, 560px); overflow-y: auto; }
+[lang="ur"] :is(.rul-label, .rul-example, .rul-chip) { line-height: 36px; }
+@media (max-width: 760px) {
+  .rul > p.tfo-sub, .rul-foot { margin-inline: 16px; }
+  .rul-foot > .pos-btn { flex: 1 1 100%; }
+  .rul-box .pos-input { inline-size: 76px; }
+  .rul-row { column-gap: 8px; }
+  .rul-label { flex-basis: 84px; }
+  .rul-box { gap: 8px; }
+  .rul .rul-row .tfo-type { padding-inline: 12px; }
+  .pos-content > .rul.tfo > .pos-banner { margin-inline: 16px; }
+  .rul-one { margin-inline: 0; }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as domain from './index';
+import type { LateRuleValues } from './rules';
 import { POINT_ORDER_TYPES, ROUTING_WARN_ORDER_TYPES, UNDO_DONE_MS, groupByPartOf, routePoint, sumOptionTexts, type Identifier, type LineDetail, type RoutablePoint } from './kds';
 
 // 03b §4.4: shared, browser-safe types.
@@ -55,6 +56,7 @@ describe('[03b §4.4] kds types', () => {
       paid?: boolean; // ⚠️ 03b v1.0.23 KQ1-3
       qr?: true; // 02q §8.2
       wanted_g?: number; // 02q §3.9
+      late?: LateRuleValues; // ⚠️ 23 v0.2 E-11a
     }>();
     const line: LineDetail = {
       order_item_id: 'L1',

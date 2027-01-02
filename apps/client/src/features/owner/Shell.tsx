@@ -102,6 +102,7 @@ export function Shell({
     // ⚠️ 12 v1.4 §11 task 2b: Restaurant → Delivery (settings, areas, charge rules)
     { href: '#/delivery', icon: 'box', label: t('owner.nav.delivery'), current: route === '/delivery', group: restaurant },
     { href: '#/table-qr', icon: 'grid', label: t('owner.nav.table_qr'), current: route === '/table-qr', group: restaurant }, // 02q §6.6
+    { href: '#/rules', icon: 'sliders', label: t('rules.title'), current: route.startsWith('/rules'), group: restaurant }, // 23 §2
     // ⚠️ 14 v0.3 P-33: whom the branch owes
     { href: '#/suppliers', icon: 'user', label: t('kh.title'), current: route.startsWith('/suppliers'), group: restaurant },
     // 17 v0.4 C-30: what the staff fill, made and read here

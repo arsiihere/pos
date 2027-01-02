@@ -13,8 +13,6 @@ import { partsOf } from './parts';
 
 /** what the screen knows beside the row */
 export interface LateRule {
-  /** the branch's `dish_late_pct`; absent = the default */
-  orange_pct?: number;
   /** false = a "Ready at once" station: "not served yet", never "cooking" */
   cooked?: boolean;
   /** ⚠️ KR4-4: false = the station's cards have no Start (one tap): never "Press Start" */
@@ -50,8 +48,8 @@ function lateOf(row: KdsRow, d: LineDetail, now: number, rule: LateRule): DishLa
   let out: DishLateNow | null = null;
   for (const p of partsOf(row)) {
     if (p.stage !== 'added' && p.stage !== 'cooking') continue;
-    const { prep_ms, cook_ms, from_stock, weight_pending } = p === row ? d : (p.detail ?? d);
-    const l = dishLate({ stage: p.stage, fired_at: p.fired_at, started_at: p.started_at, prep_ms, cook_ms, cooked: rule.cooked !== false, start: rule.start !== false && !from_stock, weigh: weight_pending === true }, now, rule.orange_pct);
+    const { prep_ms, cook_ms, from_stock, weight_pending, late } = p === row ? d : (p.detail ?? d);
+    const l = dishLate({ stage: p.stage, fired_at: p.fired_at, started_at: p.started_at, prep_ms, cook_ms, cooked: rule.cooked !== false, start: rule.start !== false && !from_stock, weigh: weight_pending === true, rule: late }, now); // ⚠️ 23 v0.2 E-11a: its own limits come with the line
     if (l !== null && (out === null || (l.minutes ?? -1) > (out.minutes ?? -1))) out = l;
   }
   return out;

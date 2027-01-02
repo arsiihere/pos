@@ -68,7 +68,8 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
 // ItemDoneUndone re-reads the map now.
 // ⚠️ 03b v1.0.55 KR4-2 (changes Q-35): a dish's due time comes from its fire and its Start, so these two do as well; a dish
 // of many pieces sends one frame per piece, so they never drop a reply on its way (`lastTrigger`): a read follows it
-const TIMES: ReadonlySet<string> = new Set(['FireDispatched', 'ItemStarted']);
+// ⚠️ 23 v0.2 E-13: and the branch's new settings (a dish's late times)
+const TIMES: ReadonlySet<string> = new Set(['FireDispatched', 'ItemStarted', 'BranchConfigApplied']);
 const counterDone = (e: { event_type: string; payload: unknown }): boolean => e.event_type === 'ItemDone' || e.event_type === 'ItemDoneUndone';
 
 export const MAP_REFRESH_DEBOUNCE_MS = 250;

@@ -1,4 +1,4 @@
-import type { LineDetail } from '@pos/domain';
+import { LATE_RULE_DEFAULTS, type LineDetail } from '@pos/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHubClock } from '../../../app/hub-clock';
 import type { KdsRow } from '../store';
@@ -46,13 +46,16 @@ describe('[03b #71] line timer', () => {
     expect(timerOf(cooking, D, Date.now()).kind).toBe('cooking');
   });
 
-  it('[03b v1.0.55 KR4-3] Karahi 20 min: red at 25 (+5), not at the order\'s planned ready time; the branch\'s dish_late_pct moves it', () => {
+  it('[03b v1.0.55 KR4-3] Karahi 20 min: red at 25 (+5), not at the order\'s planned ready time; its own percent moves it', () => {
     const K = { cook_ms: 20 * MIN, prep_ms: 0 } as LineDetail;
     const r = row({ stage: 'cooking', fired_at: 0, started_at: 0, detail: K, planned_ready_ms: 10 * MIN });
     expect(timerOf(r, K, 25 * MIN - 1).kind).toBe('cooking');
     expect(timerOf(r, K, 25 * MIN)).toEqual({ kind: 'late', why: 'cooking', minutes: 5 });
-    expect(timerOf(r, K, 25 * MIN, { orange_pct: 150 }).kind).toBe('cooking');
-    expect(timerOf(r, K, 30 * MIN, { orange_pct: 150 })).toEqual({ kind: 'late', why: 'cooking', minutes: 10 });
+    // ⚠️ 23 v0.2 E-11a: the percent is the dish's own and comes with its line
+    const late = { ...LATE_RULE_DEFAULTS, orange_pct: 150 };
+    const own = { ...K, late };
+    expect(timerOf({ ...r, detail: own }, own, 25 * MIN).kind).toBe('cooking');
+    expect(timerOf({ ...r, detail: own }, own, 30 * MIN)).toEqual({ kind: 'late', why: 'cooking', minutes: 10 });
     // a planned ready time far ahead does not hide it
     expect(timerOf({ ...r, planned_ready_ms: 60 * MIN }, K, 25 * MIN).kind).toBe('late');
     // no time of its own → never late (was: late by the plan, BUG-25)

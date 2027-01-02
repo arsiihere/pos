@@ -1,30 +1,28 @@
-import { DISH_LATE, dishLateAt, dishDue, type LateDish, type LateDishAt, type LateFacts } from '@pos/domain';
+import { dishLateAt, dishDue, type LateDish, type LateDishAt, type LateFacts } from '@pos/domain';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import { lineName } from '../kds/line-names.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { lineLateRule } from '../sync/order-rules.js';
 import { inFlight, linesReady, roundPromise } from './round-promise.js';
 
 // ⚠️ 03b v1.0.55 KR4-2, KR4-3, KR4-11: what the hub knows of a late dish, in ONE place, over the engine's memory (0
 // statements). The counting itself is `@pos/domain` dish-late.ts; the tile, the sheet, the token, the day close and the
 // kitchen's alerts all start here, so they say the Pass's number.
 
-/** The branch's "late from" percent (`dish_late_pct`). */
-export const dishLatePct = (): number => branchConfig()?.engine_settings?.dish_late_pct ?? DISH_LATE.orange_pct;
-
-/** The engine's line as `dish-late.ts` reads it; `cooked` false at a "Ready at once" station. */
+/** The engine's line as `dish-late.ts` reads it; `cooked` false at a "Ready at once" station; its own limits (23 E-11a). */
 export function lateDish(line: EngineLine): LateDish {
   const station = branchConfig()?.stations?.find((s) => s.station_id === line.station_id);
   const cooked = station?.is_counter !== true;
   const start = station?.completion_mode !== 'single_tap' && station?.completion_mode !== 'auto_done' && !line.from_stock;
   const stage = line.stage === 'added' || line.stage === 'cooking' || line.stage === 'done' ? line.stage : 'served';
-  return { stage, fired_at: line.fired_at, started_at: line.started_at, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked, start, weigh: line.weight_pending === true };
+  return { stage, fired_at: line.fired_at, started_at: line.started_at, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked, start, weigh: line.weight_pending === true, rule: lineLateRule(line.order_item_id) };
 }
 
 /** The line's due and orange instants while it is on the fire (fired, not done, not waiting for its weight); else null. */
-export function lateDishAt(line: EngineLine, pct: number = dishLatePct()): LateDishAt | null {
+export function lateDishAt(line: EngineLine): LateDishAt | null {
   const dish = lateDish(line);
   const due_ms = inFlight(line) ? dishDue(dish) : null;
-  return due_ms === null ? null : { order_item_id: line.order_item_id, name: lineName(line.order_item_id), due_ms, orange_ms: dishLateAt(dish, pct)!.orange };
+  return due_ms === null ? null : { order_item_id: line.order_item_id, name: lineName(line.order_item_id), due_ms, orange_ms: dishLateAt(dish)!.orange };
 }
 
 export const NOT_LATE: LateFacts = { late_dishes: [], late_queue_ms: null };
@@ -36,13 +34,12 @@ export const NOT_LATE: LateFacts = { late_dishes: [], late_queue_ms: null };
 export function roundLate(state: Readonly<EngineState>, o: { order_id: string; held: boolean; ready_at_ms: number | null }, now: number): LateFacts {
   const order = state.orders[o.order_id];
   if (o.held || order === undefined || !isOrderInEngine(state as EngineState, o.order_id, now)) return NOT_LATE;
-  const pct = dishLatePct();
   const late_dishes: LateDishAt[] = [];
   let waits = false;
   for (const id of order.line_ids) {
     const line = state.lines[id];
     if (line === undefined || line.order_id !== o.order_id) continue;
-    const at = lateDishAt(line, pct);
+    const at = lateDishAt(line);
     if (at !== null) late_dishes.push(at);
     waits ||= line.stage === 'added' && line.fired_at === null && line.weight_pending !== true;
   }

@@ -7,7 +7,7 @@ import type { Timers } from './store';
 
 /** slower than the floor map: in a rush such an alert is often open, and the inbox is the larger read */
 export const LATE_READ_MS = 1_000;
-const DISH_FRAMES: ReadonlySet<string> = new Set(['FireDispatched', 'ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemServed', 'ItemRemoved', 'ItemVoided']);
+const DISH_FRAMES: ReadonlySet<string> = new Set(['FireDispatched', 'ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemServed', 'ItemRemoved', 'ItemVoided', 'BranchConfigApplied']);
 
 export function followLateDishes(o: { live: Pick<LiveBus, 'subscribe'>; rows: () => ReadonlyArray<{ kind: string; state: string; card?: unknown }>; read: () => void; timers?: Pick<Timers, 'setTimeout' | 'clearTimeout'> }): () => void {
   const timers = o.timers ?? { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>) };

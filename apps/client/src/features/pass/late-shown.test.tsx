@@ -1,4 +1,4 @@
-import type { LineDetail } from '@pos/domain';
+import { LATE_RULE_DEFAULTS, type LineDetail } from '@pos/domain';
 import type { WsServerMessage } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
@@ -49,6 +49,10 @@ const orders: PointOrder[] = [
 let m: Mounted;
 afterEach(() => m?.unmount());
 
+// ⚠️ 23 v0.2 E-11a: the percent is the dish's own and comes with its line
+const withPct = (pct: number | undefined): PointOrder[] =>
+  pct === undefined ? orders : orders.map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l, late: { ...LATE_RULE_DEFAULTS, orange_pct: pct } })) }));
+
 function render(o: { plans?: Array<{ id: string; fire_ms: number }>; latePct?: number } = {}): Shell {
   const live = createLiveBus();
   const shell = {
@@ -62,9 +66,8 @@ function render(o: { plans?: Array<{ id: string; fire_ms: number }>; latePct?: n
     me: { staff_id: 'S1', name: 'Kashif' },
     device: { token: 'DEV', id: 'D-P1', type: 'tablet' },
   } as unknown as Shell;
-  if (o.latePct !== undefined) (shell as unknown as { config: unknown }).config = { snapshot: () => ({ stations: [], engine_settings: { dish_late_pct: o.latePct } }), subscribe: () => () => undefined };
   const pass = passLiveOf(shell);
-  const view: PointViewBody = { point_id: 'PT', stations: STATIONS, takeovers: [], orders };
+  const view: PointViewBody = { point_id: 'PT', stations: STATIONS, takeovers: [], orders: withPct(o.latePct) };
   // ⚠️ KR3-18: the stations' plans (every staff socket gets them): a line's fire time
   const station_plan = o.plans === undefined ? [] : [{ station_id: 'H', as_of_seq: 1, lines: o.plans.map((x) => ({ order_item_id: x.id, order_id: 'T-NEXT', fire_ms: x.fire_ms, deadline_ms: x.fire_ms + 10 * MIN, mark: null, frozen: false })) }];
   const f = { type: 'catch_up', as_of_seq: 1, state: { point_view: view, station_plan } } as WsServerMessage;
@@ -137,10 +140,10 @@ describe('[03b v1.0.45 KR3-5] the Pass shows exactly what cardLate says', () => 
       await flush();
       const fire = new Map(plans.map((x) => [x.id, x.fire_ms]));
       const seen = new Set<string>();
-      for (const o of orders)
+      for (const o of withPct(latePct))
         for (const l of o.lines) {
           const el = m.container.querySelector<HTMLElement>(`.pl[data-id="${l.order_item_id}"]`)!;
-          const rule = dishLate(l, { nowMs: BASE, latePct, dueAt: fire.get(l.order_item_id) ?? null });
+          const rule = dishLate(l, { nowMs: BASE, dueAt: fire.get(l.order_item_id) ?? null });
           seen.add(rule?.kind ?? 'none');
           expect(el.getAttribute('data-dish-late') ?? 'none', `${latePct} ${l.order_item_id}`).toBe(rule?.kind ?? 'none');
           const soft = rule?.kind === 'dish' || rule?.kind === 'due_now';

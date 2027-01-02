@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startTickLoop, TICK_MS, unregisterTick } from '../../src/alerts/tick';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { resetHostFlags } from '../../src/engine-host/host-flags';
-import { LINE_COOKING_LONG_KIND, LINE_NOT_STARTED_KIND, NOT_STARTED_AFTER_MS, STATION_NOT_STARTED_KIND } from '../../src/engine-host/not-started-tick';
+import { LINE_COOKING_LONG_KIND, LINE_NOT_STARTED_KIND, STATION_NOT_STARTED_KIND } from '../../src/engine-host/not-started-tick';
 import { registerSlipReaders, resetSlipReaders } from '../../src/engine-host/slip-readers';
 import { loadDeviceMaps } from '../../src/kds/device-roles';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
@@ -26,6 +26,8 @@ registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
 
 const MIN = 60_000;
+// ⚠️ 23 v0.2 E-11: the two minutes are the default of `late.press_start_min` now
+const NOT_STARTED_AFTER_MS = 2 * MIN;
 
 function config(): EngineConfig {
   const base = anEngineConfigApplied().payload as unknown as EngineConfig;
