@@ -3,10 +3,22 @@
 | | |
 |---|---|
 | Module | 21: Part 2 of "Order changes" |
-| Version | **v0.3 DRAFT, waits for the owner** (2027-01-01); two hostile reviews, every finding answered (`docs/reviews/20-22_order_changes_reviews.md`) |
+| Version | **v0.4, in review** (2027-01-02): the owner's decisions are settings now (§0, spec 23). v0.3: two hostile reviews (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
-| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.54, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4 |
+| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.55, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4, 23 v0.1 |
 | Examples | invented |
+
+## 0. The principle (owner, 2027-01-02; the same words in 20, 21 and 22)
+
+**Every business decision is a setting with a sensible default.** Levels: restaurant, branch, category, item; **the nearest one wins**. Nobody has to open a setting: the defaults work. **Fixed in code is only the safety of money and data:** nothing lost, nothing doubled, everything in the log, a paid bill never changed silently. Dishes, numbers and examples in this spec are examples, never rules. How settings are stored, found and shown: **spec 23**.
+
+| Setting of this part | Choices | **Default** | Levels | Rule |
+|---|---|---|---|---|
+| The guest has eaten a part, the rest is packed | one bill · separate bill · staff chooses | **staff chooses, one bill first** | restaurant, branch | R-4 |
+| Food the guest already has may go to a takeaway or parking bill | no · yes | **no** | all four | R-4 |
+| Price of a dish already started when the type changes | keeps · takes the new one · staff chooses | **keeps** | all four | R-6 |
+| A change needs an OK | never · always · when the total falls by more than an amount | **never** | restaurant, branch | R-23a |
+| Who gives that OK | roles | **who approves cancellations today** | restaurant, branch | R-23a |
 
 ## 1. Words
 
@@ -19,14 +31,14 @@
 - **R-1** There is **one** operation: dishes go from one bill group to a target. "Change the type" is: all dishes go to a new target of another type. "Move a dish" is: some dishes go to an existing or new target. Same checks, same preview, same log.
 - **R-2 Pack** is something else: a mark on dishes of a dine-in or parking order, "put this in a box". It changes no bill, no price, no charge. May be set and taken off until the dish is served, also on a paid bill.
 - **R-3 Any type to any type**: dine-in, takeaway, delivery, parking; also the same type (table 4 → table 9, token 12 → token 15).
-- **R-4 Food that was served at the table stays a table bill.** A served dine-in dish may go to another **table** (rung at the wrong one), not to takeaway, delivery or parking. So when a guest has eaten a part and says "pack it", the first choice offered is **Pack the rest, one bill** (R-2). The second is "Separate takeaway bill for the rest" (question 2). Dishes already handed over as takeaway or in a car may go to a table (the guest sat down) and to another token or car; not to delivery. Dishes a rider delivered go nowhere (R-16).
-  **Ready counts as served until somebody says no:** when a table's order goes to another type and has dishes that are done at the Pass but not marked served, or dishes no kitchen makes (a cola), the sheet asks once: "Are these still in the kitchen?" Yes → they may go, and the answer stands in the log. No → they are marked served, the rule above holds. What the Pass has already handed to the waiter counts as served without a question. So a guest cannot eat and lose the service charge because a waiter forgot a tap.
+- **R-4 Food the guest already has stays a table bill, unless the owner set otherwise.** A served dine-in dish may go to another **table** (rung at the wrong one). To takeaway or parking it goes only where the setting says yes for that dish (a closed bottle, a cafe without a service charge). To delivery never: nobody can deliver what was eaten. When a guest has eaten a part and says "pack it", the setting decides: **one bill** = Pack the rest (R-2) and nothing else is offered; **separate bill** = a takeaway bill for the rest; **staff chooses** = both with their totals, one bill first. Dishes already handed over as takeaway or in a car may go to a table (the guest sat down) and to another token or car; not to delivery. Dishes a rider delivered go nowhere (R-16).
+  **Ready counts as served until somebody says no** (not asked where the setting lets served dishes go): when a table's order goes to another type and has dishes that are done at the Pass but not marked served, or dishes no kitchen makes (a cola), the sheet asks once: "Does the guest have these already?" No → they may go, and the answer stands in the log. Yes → they are marked served, the rule above holds. What the Pass has already handed to the waiter counts as served without a question. So a guest cannot eat and lose the service charge because a waiter forgot a tap.
 
 ### Price
 
 - **R-5 Started** = the engine's stage is cooking, done or served, **or** its kitchen ticket is printed (the rule of "Remove", 02b QA19-7). Dishes no kitchen makes: started when served.
-- **R-6** A started dish keeps its price. A dish not started takes the target type's price of this moment (20 P-3). If the type stays the same, **no** price changes, not even when the owner changed the menu since.
-- **R-7** A dish with its extras, and a deal with its parts, is one thing: if one piece of it is started, all of it keeps its price. A comped dish keeps its price and its comp.
+- **R-6** A started dish follows the setting: **keeps** its price (default); **takes the new one**, like a dish not started; or **staff chooses**: the confirm sheet has "Old price · New price" for all such dishes together, old first, with both totals. A dish not started takes the target type's price of this moment (20 P-3). If the type stays the same, **no** price changes, not even when the owner changed the menu since.
+- **R-7** A dish with its extras, and a deal with its parts, is one thing: if one piece of it is started, all of it counts as started (the setting of the dish, for a deal of its category; a deal has no setting of its own). A comp and a price typed by a person are kept in every setting. A comped dish keeps its price and its comp.
 - **R-8** A weight still missing: the new price per kg counts when it is not started; the weight is entered as always.
 - **R-9 Charges follow the target.** Service charge: as a new bill of that type opens (05 SM-1). Delivery charge: worked out again for **every** delivery that gets or loses dishes, by the same rules as for a new one (also "free above"); it never falls because dishes **leave**; a price a manager typed and a charge given free stay; leaving delivery altogether it is taken off. Example: food 3,100 is free above 3,000; a dish of 500 goes out → 2,600 and the charge 150 comes, in the preview. Tax and fiscal handling by the type at the close.
 - **R-10 The staff sees it first:** old total, new total and why ("2 dishes at the delivery price", "Service charge off", "Delivery charge Rs 150"), for both bills when only some dishes go. Nothing happens before "Confirm".
@@ -49,7 +61,7 @@
 | Money is on the bill (part paid, or reopened and not given back) | "Rs 500 is on this bill. Take the payment off first." |
 | A part of a split is closed | as money on the bill: a manager reopens it first |
 | A discount is on the whole bill | "Take the discount off first, then give it on the new bill." |
-| A request is open: cancel, comp, discount, hand over unpaid | "Waiting for the manager's answer." |
+| A request is open: cancel, comp, discount, hand over unpaid, change (R-23a) | "Waiting for the manager's answer." |
 | The cashier is taking the money just now | "The counter is taking the payment." |
 | The rider is gone, or the money of this delivery is not settled | "The rider has it. Mark it 'came back' first." |
 | It came back and the bag is not checked | 12r's bag check first |
@@ -70,7 +82,8 @@
 ### Who, and the log
 
 - **R-23 Right from the screen.** New permission `change-order`, given by the screens Dine-in, Takeaway, Parking, Delivery and Cashier of the device (the way of 08 S1b-1); a role cannot give or need it, a personal "Never allow" still blocks. For a table also 02a's rule: holder, or who may order anywhere.
-- **R-24 Log:** who, when, where from, where to, which dishes, old and new total, pack on and off. From both orders' histories, with the person who first took the order (who stays its waiter on screen and paper). It can be filtered by "Order changed". Taking a service charge off this way is so always visible; no manager is asked (question 6).
+- **R-23a OK by somebody else.** Setting: never; always; or when **the total falls by more than an amount**. The total = both bills together, before → after, as the preview shows them; so a dish that only goes to another table is no fall, a service charge that goes away is one. Pack (R-2) never needs an OK. Who has one of the roles set for it confirms directly. Everybody else sends a request: the sheet says "Needs an OK: the bill falls by Rs 67", the answer comes on the approver's own device, as with a cancellation (04, 01d). Until then nothing changes and R-16 holds for that order ("Waiting for the manager's answer"). At the yes the hub works everything out again: the same result → it happens, logged with both names; another one (a dish was started meanwhile) → the request ends, the asker sees the new preview. A request ends by itself when the order is paid, emptied or the day closes. No roles set = everybody who holds `approve-void`.
+- **R-24 Log:** who, when, where from, where to, which dishes, old and new total, pack on and off. From both orders' histories, with the person who first took the order (who stays its waiter on screen and paper). It can be filtered by "Order changed". Taking a service charge off this way is so always visible. The log line names the settings that were used.
 - **R-25 Back again** is the same operation once more. No special undo. Dishes that started meanwhile keep the price they have.
 
 ## 3. Examples
@@ -128,9 +141,13 @@ All of it is one write transaction; `change_id` ties it together.
 
 **Hub migration (next free):** `orders` + `first_placed_at`, `moved_to_order_id` (`placed_by` is written from `first_placed_by`, who changed it is the event's actor); `order_lines` + `added_order_id`, `added_order_item_id`, `pack`, price columns; `delivery_orders` + `moved_to_order_id` (its list of states does not change). Projections can be built again from the events.
 
-**Read `POST /queries/order-change-preview`** and **command `ChangeOrder`** share one function. Body: `{ from: { order_ids }, lines: 'all' | [{ order_item_id, units? }], to: { table?: { table_id, seating_id? , party_size? } | takeaway?: { order_id? , customer_name?, phone?, pickup_at_ms? } | parking?: {…} | delivery?: { order_id? } | {…12's form} }, held?: 'send' | 'drop', free_table?: boolean, still_here?: [order_item_id] }`. Dishes that R-4 asks about and that are missing in `still_here` come back as a blocker with their list, so the hub holds the rule, not the screen.
-Preview answers `{ seen, source: { old_total, new_total }, target: { old_total | null, new_total }, reasons: [...], lines: [{ order_item_id, started, old_minor, new_minor }], drops_split_plan, blockers: [...] }`. Totals come from the bill's own function (05 `billView`), with service charge and tax as that screen shows them. `seen` is a hash of everything shown.
+**Read `POST /queries/order-change-preview`** and **command `ChangeOrder`** share one function. Body: `{ from: { order_ids }, lines: 'all' | [{ order_item_id, units? }], to: { table?: { table_id, seating_id? , party_size? } | takeaway?: { order_id? , customer_name?, phone?, pickup_at_ms? } | parking?: {…} | delivery?: { order_id? } | {…12's form} }, held?: 'send' | 'drop', free_table?: boolean, still_here?: [order_item_id], started_price?: 'old' | 'new' }` (the last one only where the setting is "staff chooses"; else `ORDER_CHANGE_INVALID { reason: 'price_choice' }`). Dishes that R-4 asks about and that are missing in `still_here` come back as a blocker with their list, so the hub holds the rule, not the screen.
+Preview answers `{ needs_ok: null | { fall_minor, roles }, price_choice?: { old, new }, seen, source: { old_total, new_total }, target: { old_total | null, new_total }, reasons: [...], lines: [{ order_item_id, started, old_minor, new_minor }], drops_split_plan, blockers: [...] }`. Totals come from the bill's own function (05 `billView`), with service charge and tax as that screen shows them. `seen` is a hash of everything shown.
 Command: the same body + `command_id`, `seen`, new ids. Online only (`not_queueable`).
+
+**The OK (R-23a).** New alert kind `order_change_request` in 01d's request frame (`right_mode: 'approval'`, `approver_role_ids` from the setting, not from the asker's grant), with the body of the command, `seen` and the two totals. `ChangeOrder` by a person without the role, where an OK is due → `202`-like result `{ requested: alert_id }` and no other event; the approver's yes runs the same command in the same transaction as the answer, as 04's approved cancellation does. AlertRaised gets its next version for the new kind; old ones stay as they are.
+
+**Settings** are read in the one shared function of preview and command, from the applied snapshot (23). A setting changed while a sheet is open is another `seen`.
 
 **Two people at once.** The command works everything out again. Another result than `seen` (a dish started, a round came, somebody else moved it) → `409 ORDER_CHANGED` with the fresh preview; the sheet shows what is different and asks again. No lock is held while a sheet is open.
 
@@ -149,7 +166,7 @@ Command: the same body + `command_id`, `seen`, new ids. Online only (`not_queuea
 | `409 ORDER_CHANGED { preview }` | above |
 | `409 ORDER_MOVED { to_order_id, order_type, label }` | above |
 | `409 ORDER_CHANGE_BLOCKED { side: 'source' \| 'target', blocker, … }` | R-16 |
-| `422 ORDER_CHANGE_INVALID { reason: 'served_at_table' \| 'same_target' \| 'not_dividable' \| 'nothing_left' }` | R-4, wrong body |
+| `422 ORDER_CHANGE_INVALID { reason: 'served_at_table' \| 'same_target' \| 'not_dividable' \| 'nothing_left' \| 'price_choice' }` | R-4, wrong body |
 
 These four are appended to Foundation §6.2 and `errors.ts`. All other refusals are those of the target's own module (12's area and blacklist, 02a's lock, `PICKUP_TIME_INVALID`).
 
@@ -177,12 +194,17 @@ Staff only; nothing on guests' pages. Pictures 05 to 12.
 | Table {t} is free now | ٹیبل {t} اب خالی ہے |
 | The kitchen sees: {a} is now {b}, PACK | کچن کو نظر آئے گا: {a} اب {b} ہے، پیک |
 | This bill is paid. A manager reopens it first. | یہ بل ادا ہو چکا ہے۔ پہلے مینیجر اسے دوبارہ کھولے۔ |
-| Are these still in the kitchen? | کیا یہ ابھی کچن میں ہی ہیں؟ |
+| Does the guest have these already? | کیا یہ مہمان کو مل چکے ہیں؟ |
+| Needs an OK: the bill falls by Rs {n} | منظوری چاہیے: بل {n} روپے کم ہو رہا ہے |
+| Waiting for the OK | منظوری کا انتظار ہے |
+| Old price · New price | پرانی قیمت · نئی قیمت |
 | Something changed meanwhile. Look again. | اس دوران کچھ بدل گیا۔ دوبارہ دیکھیں۔ |
 | {name} changed this order to {b}. | {name} نے یہ آرڈر {b} کر دیا ہے۔ |
 | Send to {b} | {b} میں بھیجیں |
 
-**Kitchen screens and the Pass** belong to the other lead's round. This spec only fixes what they must show (R-13 to R-15); the change in those files is made after his round is on `main`, in his new look.
+**Kitchen screens and the Pass:** what they must show is R-13 to R-15, in the look of 03b v1.0.55 (on `main` since 2027-01-02). Built as the second half of this part, together with the late times of 23 §5; both halves go into `main` in one PR.
+
+**Only what the branch uses:** an order type that is off at the branch is not offered (a cloud kitchen has no tables, a bar no delivery). With one type only, "Change type" is not shown.
 
 ## 6. Hard cases
 
@@ -206,11 +228,15 @@ Staff only; nothing on guests' pages. Pictures 05 to 12.
 | Pay-first delivery, not paid, still held | becomes takeaway or dine-in: R-18's question "Send now?" |
 | To a pay-first delivery, food half cooked | goes on cooking; the rider gets the bag after the money |
 | Same dish moved by two people | the first wins, the second sees the new preview |
+| No kitchen at all (a bar, a shop) | no slip, no PACK on a screen nobody has; the pack mark stands on the order and the bill's copy for the counter |
+| Buffet: a price per person | a dish no kitchen makes, started when served: it stays with the table (R-4); the extra dishes may go |
+| Several settings in one change | each dish by its own setting; the sheet shows the sum |
+| The approver is not there | the request waits and can be taken back; 01d's reminder as with a cancellation |
 | Crash in the middle | one transaction: all or nothing |
 
 ## 7. Rows for other specs (task 1 of the build)
 
-Foundation §4.2, §6.2; 00 (command list); 01b and 05a (`change-order`, five screens); 02a (freeing in one step); 02b (events, `ORDER_MOVED`, MarkServed by line); 02q; 03a (fold, state version); 03b and 03c (after the kitchen round); 04 (value of a moved line); 05 (split plan, empty close, `billView` for a draft); 07 (type of a moved order); 12 (charge, dispatch check); 13.
+Foundation §4.2, §6.2; 00 (command list); 01b and 05a (`change-order`, five screens); 02a (freeing in one step); 02b (events, `ORDER_MOVED`, MarkServed by line); 02q; 03a (fold, state version); 03b and 03c (after the kitchen round); 04 (value of a moved line); 01d (`order_change_request`); 05 (split plan, empty close, `billView` for a draft); 07 (type of a moved order); 12 (charge, dispatch check); 13.
 Whole-append statement pins: no new projection, so no change.
 
 ## 8. Tests
@@ -220,6 +246,7 @@ Whole-append statement pins: no new projection, so no change.
 - After each move: weigh it, send it back, remake it, comp it, cancel it, serve it; food cost and usage as without the move.
 - Two commands at the same time; `seen` outdated by Start; offline replay before and after the move.
 - Slip or no slip for each of R-14's cases, as text.
+- Each setting with each choice, and the default without any row; a dish's own value over its category's; the OK by amount at the exact limit (a fall of 100 with limit 100 needs none).
 - Nobody uses it → the golden day has the same events, texts and papers.
 - Browser: examples 1 to 6 by taps; tablet both ways and phone; English and Urdu.
 
