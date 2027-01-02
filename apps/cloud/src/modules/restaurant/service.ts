@@ -160,6 +160,7 @@ import type {
 } from '@pos/events';
 import type { MenuQueryInput } from './schemas.js';
 import { bumpDirectoryVersion } from '../staff-roles/repository.js';
+import { newSizeTakesRules } from '../rules/service.js';
 
 export interface RestaurantDeps {
   pool: pg.Pool;
@@ -1572,6 +1573,7 @@ export async function createMenuItem(
         ],
         deps,
       );
+      if (body.variant_group_id !== null) await newSizeTakesRules(level, deps, req.ownerUserId, itemId, body.variant_group_id); // 23 E-4
       await deps.testHooks?.beforeBump?.();
       await bumpEveryBranch(level);
       return { status: 201, body: { item: { ...item, routes: wiredRoutes } } };
@@ -2002,6 +2004,8 @@ export async function patchMenuItem(
       },
       deps,
     );
+    // 23 E-4: back among the sizes, or joined to others
+    if (row.variant_group_id !== null && row.archived_at === null && (patch.restoring || row.variant_group_id !== before.variant_group_id)) await newSizeTakesRules(level, deps, req.ownerUserId, itemId, row.variant_group_id);
     await deps.testHooks?.beforeBump?.();
     await bumpEveryBranch(level);
     return { item: { ...item, routes: wireRoutes(routes) } };

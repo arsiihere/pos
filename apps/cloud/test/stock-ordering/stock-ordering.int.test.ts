@@ -303,7 +303,7 @@ describe('[15 v0.3 O-1, O-3] limits, safety and suppliers of an item', () => {
     expect(readOne).toBe(3);
     const ten = await snapshot();
     expect(ten.statements).toBe(one.statements);
-    expect(ten.statements).toBe(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering
+    expect(ten.statements).toBe(35); // 23 v0.2 §3: + 1 order_rules; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering
     expect(BranchConfigSnapshotSchemaV4.parse(ten.whole).ordering!.items[0]!.suppliers.map((s) => s.supplier_id)).toEqual([...ids].reverse());
   });
 });

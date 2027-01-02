@@ -1,3 +1,5 @@
+import { branchRules, resolveRule } from '@pos/domain';
+import { selectRules } from '../rules/repository.js';
 import { selectSnapshotTableQr } from '../table-qr/service.js';
 import { selectSnapshotDelivery } from '../delivery-settings/service.js';
 import { selectForms } from '../forms/repository.js';
@@ -91,7 +93,7 @@ interface DrawRow {
   quantity_per_sale_unit: number;
 }
 
-// §6.1 step 3, §4.3 (01c §6.17, §4.6): 33 fixed statements (⚠️ 17 v0.4 §3: + 1 forms; ⚠️ 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
+// §6.1 step 3, §4.3 (01c §6.17, §4.6): 35 fixed statements (23 §3: + 1 order settings; 02q §5.3: + 1 table_qr; ⚠️ 17 v0.4 §3: + 1 forms; ⚠️ 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery; ⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
 // items with this branch's rows, draws, modifier groups with options, this branch's option rows, links, this
 // branch's deal rows, the deals sold here with their active parts and choices, deal windows, schema 3's points,
 // alternates, carry times, engine settings, goes-with (01b v1.5 B-8), and schema 4's zones with their lists (01a v2.2
@@ -355,6 +357,9 @@ export async function buildSnapshotBody(
   // 02q §5.3: the table_qr key, one statement; absent while the owner has never saved it
   const tableQr = await selectSnapshotTableQr(level, branchId, { items: new Set(items.map((i) => i.item_id)), deals: new Set(dealRows.map((d) => d.deal_id)), categories: new Set(categories.map((c) => c.category_id)) });
 
+  // 23 v0.2 §3, E-2: the order settings worked out for this branch, one statement; the key is absent when nothing differs
+  const orderRules = branchRules(await selectRules(level, branchId), branchId, items);
+
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
   const counted = new Set(stockItems.map((stockItem) => stockItem.stock_item_id));
@@ -593,7 +598,8 @@ export async function buildSnapshotBody(
       modifier_group_ids: groupIdsByItem.get(item.item_id) ?? [],
     })),
     deals: deals.filter((deal) => deal.parts.every((part) => part.choices.length > 0)),
-    engine_settings: engineSettings,
+    // 23 E-12: an older hub follows the branch's percent through the old key
+    engine_settings: { ...engineSettings, dish_late_pct: resolveRule(orderRules, 'late.orange_pct') },
     goes_with: goesWith,
     ...(billing !== undefined ? { billing } : {}),
     inventory,
@@ -603,6 +609,7 @@ export async function buildSnapshotBody(
     forms,
     ...(delivery !== undefined ? { delivery } : {}),
     ...(tableQr !== undefined ? { table_qr: tableQr } : {}),
+    ...(orderRules !== undefined ? { order_rules: orderRules } : {}),
   };
 }
 
@@ -673,7 +680,7 @@ async function selectEngineSettings(scoped: TenantScopedRepository, branchId: st
             comp_reason_chip_kinds, -- 08c A-1 (C9): index-aligned with comp_reason_chips (0028 CHECK)
             -- 08d A-1 / S16 (D§5.1): the variance thresholds; the BIGINT (≤ 100 000 000, 0029 CHECK) as an int on the wire
             inventory_variance_pct_bp, inventory_variance_value_minor::int AS inventory_variance_value_minor,
-            dish_late_pct, pass_vibrate, pass_sound, -- 03b v1.0.46 KR3-18 / KR3-20 (01a A-4)
+            pass_vibrate, pass_sound, -- 03b v1.0.46 KR3-18 / KR3-20 (01a A-4)
             inventory_count_at_close, -- 08 v1.4.7 E4-1 (01a A-5)
             order_approval_over_minor, receive_prefilled -- 15 v0.3 O-10, O-18a (01a C-1)
        FROM branch_engine_settings

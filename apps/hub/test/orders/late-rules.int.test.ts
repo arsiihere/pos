@@ -10,6 +10,7 @@ import { currentDirectory } from '../../src/auth/guards';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { resetHostFlags } from '../../src/engine-host/host-flags';
 import { resetSlipReaders } from '../../src/engine-host/slip-readers';
+import { guestMenu } from '../../src/guest/menu';
 import { buildLineDetails } from '../../src/kds/details';
 import { seatingOrdersBody } from '../../src/orders/queries/seating-orders';
 import { lateDish } from '../../src/orders/round-late';
@@ -178,6 +179,12 @@ describe('[23 §5] a dish with late times of its own', () => {
     expect([notices('line_not_started'), notices('station_not_started')]).toEqual([[], []]);
     await pass(fired + Math.max(cook, 2 * MIN));
     expect([notices('line_not_started').length, notices('station_not_started').length]).toEqual([0, 1]);
+  });
+
+  it('[23 §3, 22 K-7] the guest\'s menu never carries the settings', () => {
+    open({ order_rules: { 'late.orange_pct': { base: 140, items: { [FX.naan]: 300 } } } } as Partial<BranchConfig>);
+    const menu = JSON.stringify(guestMenu(currentConfigEntry()!.config, '2026-11-01'));
+    expect([menu.includes(FX.naan), /order_rules|late\./.test(menu)]).toEqual([true, false]);
   });
 
   it('[E-13] the lines to send again are those whose six values changed, only in the commit of the new settings', () => {

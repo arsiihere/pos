@@ -61,7 +61,7 @@ describe('[17 v0.4 §6] the forms of a branch', () => {
   it('[C-1] none at the start: version 0, one statement; the hub is told so too', async () => {
     const r = await get();
     expect([r.statusCode, r.json().data, counter.count]).toEqual([200, { forms: [], version: 0 }, 1]);
-    expect(await snapshot()).toMatchObject({ forms: [], statements: 34 });
+    expect(await snapshot()).toMatchObject({ forms: [], statements: 35 });
     expect(await saved(0, [])).toEqual({ forms: [], version: 0 });
     expect(await audits()).toEqual([]);
   });
@@ -84,7 +84,7 @@ describe('[17 v0.4 §6] the forms of a branch', () => {
     expect(await saved(0, [{ ...all, rev: 77 }, form(0)])).toEqual({ forms: stored, version: 1 });
     expect(await read()).toEqual({ forms: stored, version: 1 });
     const s = await snapshot();
-    expect([s.forms, s.statements]).toEqual([stored, 34]);
+    expect([s.forms, s.statements]).toEqual([stored, 35]);
     expect(BranchForms.safeParse(s.forms).success).toBe(true);
     expect(BranchConfigSnapshotSchemaV4.safeParse(s.whole).error?.issues ?? []).toEqual([]);
     expect(await read(there)).toEqual({ forms: [], version: 0 });
