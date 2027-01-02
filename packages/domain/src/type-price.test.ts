@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { currencyExponent } from './currency.js';
-import { typePrice } from './type-price.js';
+import { typePrice, typePricer } from './type-price.js';
 
 const RS = 2; // PKR
 const rs = (n: number) => Math.round(n * 100);
@@ -88,5 +88,54 @@ describe('typePrice [20 P-3 to P-6, P-8]', () => {
     ]) {
       expect(() => typePrice({ ...bad, exponent: RS }), JSON.stringify(bad)).toThrow();
     }
+  });
+});
+
+describe("typePricer: one branch's set [20 §3, P-3, P-8, P-9]", () => {
+  const p = typePricer(
+    {
+      percents: [
+        { order_type: 'delivery', category_id: null, percent_bp: 1000 },
+        { order_type: 'delivery', category_id: 'DRINKS', percent_bp: 0 },
+        { order_type: 'delivery', category_id: 'BBQ', percent_bp: 1500 },
+        { order_type: 'dine_in', category_id: 'BBQ', percent_bp: -1000 },
+      ],
+      fixed: [
+        { order_type: 'delivery', kind: 'deal', ref_id: 'FAMILY', price_minor: rs(2500) },
+        { order_type: 'delivery', kind: 'option', ref_id: 'OWN', price_minor: 4_250 },
+        { order_type: 'delivery', kind: 'item', ref_id: 'NAAN-FIXED', price_minor: rs(50) },
+      ],
+    },
+    RS,
+  );
+  const naan = { item_id: 'NAAN', category_id: 'TANDOOR', menu_minor: rs(35) };
+  const cola = { item_id: 'COLA', category_id: 'DRINKS', menu_minor: rs(150) };
+
+  it('items: fixed, category, type, menu; each type for itself', () => {
+    expect(p.item('delivery', naan)).toEqual({ price_minor: rs(39), by: 'type', percent_bp: 1000 });
+    expect(p.item('delivery', cola)).toEqual({ price_minor: rs(150), by: 'category', percent_bp: 0 });
+    expect(p.item('delivery', { item_id: 'TIKKA', category_id: 'BBQ', menu_minor: rs(400) })).toEqual({ price_minor: rs(460), by: 'category', percent_bp: 1500 });
+    expect(p.item('dine_in', { item_id: 'TIKKA', category_id: 'BBQ', menu_minor: rs(400) }).price_minor).toBe(rs(360));
+    expect(p.item('takeaway', naan)).toEqual({ price_minor: rs(35), by: 'menu', percent_bp: 0 });
+  });
+
+  it("extras: the type's percentage, never a category's; without a price of its own it follows its item", () => {
+    const cheese = { option_id: 'CHEESE', menu_minor: rs(50) };
+    expect(p.option('delivery', cheese, null)).toEqual({ price_minor: rs(55), by: 'type', percent_bp: 1000 });
+    expect(p.option('delivery', { option_id: 'X-NAAN', menu_minor: rs(35) }, naan).price_minor).toBe(rs(39));
+    expect(p.option('delivery', { option_id: 'X-COLA', menu_minor: rs(150) }, cola)).toEqual({ price_minor: rs(150), by: 'category', percent_bp: 0 });
+    expect(p.option('delivery', { option_id: 'X', menu_minor: rs(35) }, { ...naan, item_id: 'NAAN-FIXED' }).price_minor).toBe(rs(50));
+    expect(p.option('delivery', { option_id: 'OWN', menu_minor: rs(35) }, naan)).toEqual({ price_minor: 4_250, by: 'fixed', percent_bp: 0 });
+    expect(p.option('delivery', { option_id: 'NO-ONION', menu_minor: 0 }, null).price_minor).toBe(0);
+  });
+
+  it("deals: as an item; the surcharge takes the deal's percentage, and stays with a fixed deal price", () => {
+    const family = { deal_id: 'FAMILY', category_id: 'DEALS', menu_minor: rs(2400) };
+    expect(p.deal('delivery', family)).toEqual({ price_minor: rs(2500), by: 'fixed', percent_bp: 0 });
+    expect(p.surcharge('delivery', family, rs(100))).toBe(rs(100));
+    expect(p.surcharge('delivery', { ...family, deal_id: 'OTHER' }, rs(100))).toBe(rs(110));
+    expect(p.surcharge('delivery', { ...family, deal_id: 'GRILL', category_id: 'BBQ' }, rs(100))).toBe(rs(115));
+    expect(p.surcharge('delivery', { ...family, deal_id: 'DRINKS', category_id: 'DRINKS' }, rs(100))).toBe(rs(100));
+    expect(p.surcharge('delivery', { ...family, deal_id: 'OTHER' }, 0)).toBe(0);
   });
 });

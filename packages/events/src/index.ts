@@ -307,6 +307,7 @@ export * from './forms/schema.js'; // ⚠️ 17 v0.4 §3
 export * from './forms/wire.js'; // ⚠️ 17 v0.4 §5
 export * from './forms/owner-day.js'; // ⚠️ 17 v0.4 §6
 export * from './admin/forms.js'; // ⚠️ 17 v0.4 §6
+export * from './admin/type-prices.js'; // 20 §4
 export * from './events/form/parts.js'; // ⚠️ 17 v0.4 §4
 export * from './events/form/DayFormsTaken.v1.js'; // ⚠️ 17 v0.4 §4
 export * from './events/form/FormFieldAnswered.v1.js'; // ⚠️ 17 v0.4 §4
