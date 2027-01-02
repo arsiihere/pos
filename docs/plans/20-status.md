@@ -33,7 +33,8 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | 2 | **R** The engine fold `OrderLinesMoved` | done: `abbf20b37`, one commit alone; `ENGINE_STATE_VERSION` 7; read by a fresh agent, its five findings repaired or ruled on (03a v1.2.31) |
 | 3 | **R** Events, migration 0067, the folds, `added_order_id` in every reader | done: random days with pieces, money, comps, voids, prices and rebuild (`orders/change/random-moves`); every reader after two moves (`moved-everywhere`); a source test forbids the old form; read by a fresh agent: 0 blockers, 5 major, 4 minor, all repaired with a test each. `inventory/` is its own small commit |
 | 4 | **R** One function for the preview and `ChangeOrder`, the right `change-order`, R-20 | done: `apps/hub/src/orders/change/`; 16 pairs of types in 3 states, every reason not to, random evenings through the real commands (shown total = bill, rebuild = live); read by a fresh agent: 0 blockers, 6 major, 9 minor; repaired with tests but points 20 to 22 below |
-| 5 to 12 | | – |
+| 5 | `OrderEmptied` wherever a cancellation is shown or refused; the log line (R-24) | done: `orders/change/not-cancelled`; bill, slip, rider slip, dispatch, carry over answer `ORDER_MOVED`; the table's rounds and the guest's phone do not show it; `order-view` says `moved_to`; the takeaway book; "Order changed" in the log, its filter and the export, in both languages. The whole hub suite runs on `bb016ad4f`, numbers follow |
+| 6 to 12 | | – |
 
 ## From the lead
 
@@ -99,6 +100,13 @@ After task 4 (the money part is for you to read: `change.ts`, `carry.ts`, `price
 21. **`from.order_ids` names the bill, not the rounds:** `lines: 'all'` takes every unpaid round of it. A single round goes by its dishes. A line in §5 would help.
 22. The number of statements grows with the rounds of a bill, not with its dishes. Left so; no test holds it.
 23. `needs_ok` is always `null` until task 9; the settings answer with their defaults from one place until task 8.
+
+After task 5:
+
+24. **One more thing in the event:** the first `OrderLinesMoved` of a change carries `log { from, to, lines, settings }` (labels, old and new totals, the settings of §0 that decided), for R-24's line. No name, no phone. The other rounds of the same change carry none, so a change is one line in the log.
+25. The log line says who took the order first beside who changed it. Who took a serving back (R-4) comes with B2.
+26. **One small change in line B's folder:** `hub/src/print/commands/print-takeaway-slip.ts`, the refusal `cancelled` only (§4 names it). Line B's lead is asked to look.
+27. `tables/sheet/TableSheet.tsx` learns the two events with task 10.
 
 ### Step 1
 
