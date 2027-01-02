@@ -14,6 +14,7 @@ const PROMISE_EVENTS: ReadonlySet<string> = new Set([
   'ItemRemoved',
   'ItemVoided',
   'ItemServed',
+  'ItemsTakenBack', // 24 §3
   'ItemReturned',
   'ItemsReleased',
   'OrderBoosted',

@@ -65,7 +65,7 @@ describe('[02a §8 Table map] map store', () => {
       'TableOpened', 'TableLocked', 'TableLockReleased', 'TableHolderChanged', 'TableMoved', 'TablesMerged', 'SeatingSplit', 'BillRequested', 'TableCleaned',
       // ⚠️ 02a v1.1.8 (05 row T-3 (6), H2-7): the table frames SeatingReopened, BillClosed and 05's BillClosedEmpty
       'SeatingReopened', 'BillClosedEmpty',
-      'OrderPlaced', 'ItemAdded', 'OrderLinesAdded', 'ItemRemoved', 'ItemVoided', 'ItemServed', 'ItemReturned', 'ItemsReleased', 'OrderBoosted',
+      'OrderPlaced', 'ItemAdded', 'OrderLinesAdded', 'ItemRemoved', 'ItemVoided', 'ItemServed', 'ItemsTakenBack', 'ItemReturned', 'ItemsReleased', 'OrderBoosted',
       'OrderCancelled', 'OrderFoodServed', 'OrderFoodCleared', 'OrdersBilled', 'LineWeightSet', 'OrderContactSet', 'LineComped', 'BillClosed',
       // ⚠️ 02b v1.0.16 (05 rows Q-2, Q-4, G-26)
       'OrdersUnbilled', 'LineCompRemoved',

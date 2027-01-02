@@ -328,6 +328,20 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         }
         return remove(ids);
       }
+      case 'ItemsTakenBack': {
+        // 24 T-3: a dish given out while it was still cooking is on its station's screen again, with its old Start; its
+        // details came just before (kds_lines). One that was done is the Pass's alone.
+        let hit = false;
+        for (const l of (Array.isArray(p['lines']) ? p['lines'] : []) as Array<{ order_item_id?: unknown; to?: unknown }>) {
+          const back = str(l.order_item_id);
+          const d = back === null || l.to !== 'cooking' || rowOf(back) !== undefined ? undefined : details.get(back);
+          if (d === undefined) continue;
+          const started_at = d.taken_back?.started_at ?? at;
+          enter(d.order_item_id, at, { stage: 'cooking', fired_at: started_at, started_at, done_undone: true });
+          hit = true;
+        }
+        return hit;
+      }
       case 'ItemsReleased': {
         // ⚠️ 03b v1.0.51 LF-1 (QA P1-38): "Hurry it" marks the rows on the screen now; a line in Next gets it with the next plan
         if (!Array.isArray(p['expedite'])) return false;

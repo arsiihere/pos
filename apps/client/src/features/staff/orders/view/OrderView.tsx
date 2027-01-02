@@ -18,7 +18,7 @@ import { MarkServedSheet, type ServedCandidate } from '../actions/MarkServedShee
 import type { CarType, CatchUpOrder, LineView, OpenOrder, OrdersCatchUp, OrderType, OrderViewBody, SeatingLine, SeatingOrder } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { onHandover, peekOrderView, takeOrderView } from '../preload';
-import { concerns, createLiveReader, idsOf, ORDER_FRAMES, type LiveReader } from '../table-view/refetch';
+import { concerns, createLiveReader, idsOf, ORDER_FRAMES, takenBackIds, type LiveReader } from '../table-view/refetch';
 import { enqueueMeta, LineActions, servedCandidatesOf, showOrderError, type LineOrder } from './LineActions';
 import { LineRow } from './LineRow';
 import { isServed, readyCount } from './stage';
@@ -143,6 +143,8 @@ export function OrderView({ order_id }: OrderViewProps) {
       },
       relevant: (e) => ORDER_FRAMES.has(e.event_type) && concerns(e.payload, new Set([order_id]), lineIds.current),
       onFrame: (e) => {
+        // 24 §3: a dish taken back is not served any more
+        if (e.event_type === 'ItemsTakenBack') setServedSince((cur) => new Set([...cur].filter((id) => !takenBackIds(e.payload).includes(id))));
         if (e.event_type !== 'ItemServed') return;
         const served = idsOf(e.payload['order_item_ids']);
         setServedSince((cur) => new Set([...cur, ...served]));

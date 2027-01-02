@@ -32,6 +32,12 @@ describe('[03b v1.0.55 KR4-5 · QA KR-12] the open "Running late" and its dish',
     s.timers.advance(1_000);
     expect(s.reads()).toBe(1);
   });
+  it('[24 §3] a dish taken back reads it too', () => {
+    const s = setup([{ kind: 'slip_warning', state: 'open', card: {} }]);
+    s.say('ItemsTakenBack');
+    s.timers.advance(LATE_READ_MS);
+    expect(s.reads()).toBe(1);
+  });
   it('no such alert open (closed, another kind, a lock view): nothing is read', () => {
     const s = setup([{ kind: 'slip_warning', state: 'closed', card: {} }, { kind: 'ready_to_serve', state: 'open', card: {} }, { kind: 'slip_warning', state: 'open' }]);
     s.say('ItemStarted');

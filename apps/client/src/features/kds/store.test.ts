@@ -287,6 +287,16 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.snapshot()).toBe(before);
   });
 
+  it('[24 T-3] taken back while it was still cooking: on the screen again with its old Start; one that was done is not', () => {
+    const { store } = setup(900_000);
+    store.apply(catchUp(body({ now: [nowLine('A', { stage: 'cooking', started_at: 300_000 }), nowLine('B', { stage: 'done', started_at: 1_000 })] })));
+    store.apply(ev('ItemServed', { order_item_ids: ['A', 'B'], source: 'tap' }));
+    expect(store.snapshot().rows).toEqual([]);
+    store.apply({ type: 'kds_lines', station_id: ST, lines: [detail('A', { taken_back: { at: 900_000, by_name: 'Ali', started_at: 300_000 } })] });
+    store.apply(ev('ItemsTakenBack', { order_id: 'O-A', lines: [{ order_item_id: 'A', to: 'cooking' }, { order_item_id: 'B', to: 'done' }] }));
+    expect(store.snapshot().rows).toMatchObject([{ order_item_id: 'A', stage: 'cooking', started_at: 300_000, done_undone: true }]);
+  });
+
   it('[03b §3.3] station frames: day, lanes, volume, has_printer and archived follow without a reconnect', () => {
     const { store } = setup();
     store.apply(catchUp(body({ day_open: false, lanes: { lanes_on: 2, lane_count: 2 } })));

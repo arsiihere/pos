@@ -329,6 +329,9 @@ describe('[02b Q-6] order view live refresh', () => {
       expect([...s.m.container.querySelectorAll('.ol .bdg')].map((b) => b.textContent)).toEqual(['Served', 'Not served', 'Not served']);
       act(() => s.live.frame(ev(30, 'ItemServed', { order_item_ids: ['L3'] })));
       expect([...s.m.container.querySelectorAll('.ol .bdg')].map((b) => b.textContent)).toEqual(['Served', 'Not served', 'Served']);
+      // 24 §3: taken back
+      act(() => s.live.frame(ev(31, 'ItemsTakenBack', { order_id: 'O57', lines: [{ order_item_id: 'L3', to: 'done' }] })));
+      expect([...s.m.container.querySelectorAll('.ol .bdg')].map((b) => b.textContent)).toEqual(['Served', 'Not served', 'Not served']);
     } finally {
       vi.useRealTimers();
     }

@@ -223,6 +223,9 @@ describe('[02b-TK C2-1] the takeaway queue rail', () => {
     expect(tiles(v)[0]!.textContent).toContain('Hand over');
     act(() => s.live.frame(ev(3, 'ItemServed', { order_item_ids: ['L48a', 'L48b'], source: 'tap' })));
     expect(tiles(v).map((x) => x.querySelector('.tok')!.textContent)).toEqual(['52']);
+    // 24 §3: taken back → the token is to hand over again
+    act(() => s.live.frame(ev(4, 'ItemsTakenBack', { order_id: 'X', lines: [{ order_item_id: 'L48a', to: 'done' }] })));
+    expect(tiles(v).map((x) => x.querySelector('.tok')!.textContent)).toContain('48');
   });
 
   it('[frame HomeKiosk] the foot: Held (n) and All orders; nothing open → the one empty style', async () => {

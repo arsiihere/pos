@@ -1,4 +1,5 @@
 import type { LiveBus, LiveMessage } from '../../shell/live';
+import { takenBackIds } from '../table-view/refetch';
 import type { CatchUpOrder, LineKind, OpenOrder, OrdersCatchUp } from '../contracts';
 
 // 02b-TK C2-1 (02b v1.0.24 §6.16, §6.19, O17; ruling R3): what this device knows of each takeaway order, folded from
@@ -211,12 +212,14 @@ export function createTokenBook(live: LiveBus): TokenBook {
         }
         return hit ? changed() : undefined;
       }
-      case 'ItemServed': {
+      case 'ItemServed':
+      case 'ItemsTakenBack': {
+        const served = m.event.event_type === 'ItemServed'; // 24 §3: taken back = not given out yet
         let hit = false;
-        for (const id of ids(p['order_item_ids'])) {
+        for (const id of served ? ids(p['order_item_ids']) : takenBackIds(p)) {
           const line = orders.get(lineOrder.get(id) ?? '')?.lines.get(id);
           if (line === undefined) continue;
-          line.served = true;
+          line.served = served;
           hit = true;
         }
         return hit ? changed() : undefined;

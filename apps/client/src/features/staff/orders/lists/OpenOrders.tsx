@@ -41,6 +41,7 @@ const ORDER_FRAMES = new Set([
   'ItemRemoved',
   'ItemVoided',
   'ItemServed',
+  'ItemsTakenBack', // 24 §3
   'ItemReturned',
   'ItemsReleased',
   'OrderBoosted',

@@ -37,7 +37,7 @@ describe('[02b Q-6] live re-read', () => {
     expect(ORDER_FRAMES.has('OpenOrderBillChanged')).toBe(true);
   });
   it('[02b Q-6] an order frame or ItemStarted / ItemDone / ItemDoneUndone / FireDispatched for an open view → one seating-orders read, debounced 250 ms; no Refresh line; "Updated {time}" only offline', async () => {
-    for (const type of ['ItemStarted', 'ItemDone', 'ItemDoneUndone', 'FireDispatched', 'ItemServed', 'OrderBoosted', 'OpenOrderBillChanged']) expect(ORDER_FRAMES.has(type), type).toBe(true); // 02b v1.0.25 §6.19 (R3-M-8): + OpenOrderBillChanged
+    for (const type of ['ItemStarted', 'ItemDone', 'ItemDoneUndone', 'FireDispatched', 'ItemServed', 'ItemsTakenBack', 'OrderBoosted', 'OpenOrderBillChanged']) expect(ORDER_FRAMES.has(type), type).toBe(true); // 02b v1.0.25 §6.19 (R3-M-8): + OpenOrderBillChanged
     const live = createLiveBus();
     const timers = fakeTimers();
     const query = vi.fn(async () => ({ ok: true as const, data: { orders: [], total_minor: 0 } }));

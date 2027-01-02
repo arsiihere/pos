@@ -21,6 +21,7 @@ export const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'ItemRemoved',
   'ItemVoided',
   'ItemServed',
+  'ItemsTakenBack', // 24 §3
   'ItemReturned',
   'ItemsReleased',
   'OrderBoosted',
@@ -52,6 +53,9 @@ export const ORDER_FRAMES: ReadonlySet<string> = new Set([
 export const SEATING_FRAMES: ReadonlySet<string> = new Set(['TableMoved', 'TablesMerged', 'SeatingSplit', 'SeatingReopened', 'BillClosed']);
 
 export const idsOf = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** 24 §3: the dishes an `ItemsTakenBack` names */
+export const takenBackIds = (payload: Record<string, unknown>): string[] => (Array.isArray(payload['lines']) ? payload['lines'] : []).flatMap((l: { order_item_id?: unknown } | null) => idsOf(l?.order_item_id));
 
 /** A frame names one of these orders (order_id / order_ids) or lines; a frame naming neither may be about them. */
 export function concerns(payload: Record<string, unknown>, orderIds: ReadonlySet<string>, lineIds: ReadonlySet<string>): boolean {
