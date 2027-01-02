@@ -168,9 +168,9 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
     const held = toCart(d.cart, newUlid);
     const into = open === undefined ? null : toCart(open.cart, newUlid);
     if (open !== undefined && held !== null && into !== null) {
-      const { food_minor: _sum, ...kin } = open; // 20 P-11: a sum of fewer lines
-      void _sum;
-      await drafts.put({ ...kin, cart: { ...into, lines: [...into.lines, ...held.lines] }, updated_at: Math.floor(shell.clock.nowMs()) }).catch(() => undefined);
+      const { food_minor: said, ...kin } = open;
+      // 20 P-11: the sum the two carts said together
+      await drafts.put({ ...kin, ...(said === undefined || d.food_minor === undefined ? {} : { food_minor: said + d.food_minor }), cart: { ...into, lines: [...into.lines, ...held.lines] }, updated_at: Math.floor(shell.clock.nowMs()) }).catch(() => undefined);
       await drafts.remove(d.draft_id).catch(() => undefined);
     } else await drafts.put({ ...d, held: false }).catch(() => undefined);
     // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the draft's table — a seating gone meanwhile offers the table's

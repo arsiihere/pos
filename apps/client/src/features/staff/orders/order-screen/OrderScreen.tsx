@@ -1420,7 +1420,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (d === null || cartFrozen()) return;
     const back = toCart(d.cart, newUlid);
     setHeldHere(null);
-    if (back !== null) setCart((c) => ({ ...c, lines: [...c.lines, ...back.lines] }));
+    if (back !== null) {
+      const lines = [...cartRef.current.lines, ...back.lines];
+      // 20 P-11: what the two carts said together; another sum now is told
+      if (d.food_minor !== undefined && totalRef.current !== null) saidSum.current = { lines, total: totalRef.current + d.food_minor };
+      setCart((c) => ({ ...c, lines }));
+    }
     await drafts.remove(d.draft_id).catch(() => undefined);
   };
   const discardHeld = async () => {
@@ -2027,9 +2032,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       const other = all.find((x) => !x.held && x.order_type === 'dine_in' && x.free_table !== true && x.seating_id === seating && x.draft_id !== draftId.current);
       const into = other === undefined ? null : toCart(other.cart, newUlid);
       if (other !== undefined && into !== null) {
-        const { food_minor: _sum, ...kin } = other; // 20 P-11: a sum of fewer lines
-        void _sum;
-        const kept = await drafts.put({ ...kin, cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).then(
+        const { food_minor: said, ...kin } = other;
+        const mine = totalRef.current;
+        const kept = await drafts.put({ ...kin, ...(said === undefined || mine === null ? {} : { food_minor: said + mine }), cart: { ...into, lines: [...into.lines, ...lines] }, updated_at: now }).then(
           () => true,
           () => false,
         );

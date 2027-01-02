@@ -12,7 +12,8 @@ import type { BuildSubmitCtx, OrderType, SubmitInput } from '../../src/orders/co
 import { priceCartDraft } from '../../src/orders/exports';
 import { EtaDraftSchema } from '../../src/orders/queries/eta-preview';
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { openSeating, post, signIn, STAFF, startBilling, type Who } from '../billing/fixtures';
+import { answer, drawerDevice, openSeating, post, signIn, signInOn, STAFF, startBilling, type Who } from '../billing/fixtures';
+import type { BillView } from '../../src/billing/queries/bill';
 import { ok, startCustomers, ulid, type CustomersHub } from '../customers/fixtures';
 import type { TestHub } from '../helpers/test-hub';
 import { FX, openDay } from './fixtures';
@@ -140,6 +141,38 @@ describe('[20 P-10, P-11, P-12] orders on a real hub', () => {
     expect([sumOf(db, 'R1'), sumOf(db, 'R2'), sumOf(db, 'R3')]).toEqual([7_000, 7_000, 8_000]);
     const weighed = (db.prepare("SELECT payload FROM events WHERE event_type = 'LineWeightSet'").pluck().get() as string) ?? '{}';
     expect(JSON.parse(weighed)).toMatchObject({ line_total_minor: 420_000 });
+  });
+
+  it('[20 §6] a part-paid bill, its split and a return after a price change: every number is the price of the order', async () => {
+    hub = await startBilling({ open: false });
+    const naan = (minor: number) => typedMenu({ takeaway: { items: { [FX.naan]: minor } } });
+    openDay(hub, { menu: naan(3_500), stock: { [FX.stock]: 1_000_000 } });
+    const desk = signInOn(hub, STAFF.cashier, drawerDevice(hub));
+    const boss = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+    const good = <R extends { status: number; error?: unknown }>(r: R): R => (expect(r.status, JSON.stringify(r.error)).toBe(200), r);
+    good(await post(hub, desk, 'open-shift', 'OpenShift', { float_minor: 500_000, as_drawer: true }));
+    const order_id = ulid();
+    good(await post(hub, desk, 'submit-order', 'SubmitOrder', { order_id, order_type: 'takeaway', lines: [{ order_item_id: 'T1', item_id: FX.naan, quantity: 10 }] }));
+    const view = async () => {
+      const res = await hub!.app.inject({ method: 'GET', url: `/queries/bill?order_id=${order_id}`, headers: { authorization: `Bearer ${desk.token}`, 'x-session-token': desk.sessionToken } });
+      return (res.json() as { data: BillView }).data;
+    };
+    const cash = (v: BillView) => v.totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor!;
+    const due = cash(await view());
+    const pay = (amount_minor: number, split_no = 1) => post(hub!, desk, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no, mode_id: 'cash', direction: 'in', amount_minor });
+
+    setConfig({ ...branchConfig()!, type_prices: naan(9_900).type_prices! });
+    expect(cash(await view())).toBe(due);
+    good(await post(hub, desk, 'set-splits', 'SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 }));
+    good(await pay(due / 2));
+    setConfig({ ...branchConfig()!, type_prices: naan(1_000).type_prices! });
+    good(await post(hub, desk, 'close-split', 'CloseSplit', { bill_ref: { order_id }, split_no: 1, expected_total_minor: due / 2 }));
+    good(await pay(due / 2, 2));
+    const closed = good(await post(hub, desk, 'close-split', 'CloseSplit', { bill_ref: { order_id }, split_no: 2, expected_total_minor: due / 2 }));
+    const asked = good(await post(hub, desk, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: closed.result!['invoice_id'], lines: [{ order_item_id: 'T1', units: 1 }], reason_code: 'cold' }));
+    const back = good(await answer(hub, boss, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    // half of a naan at Rs 35 stands on this half of the bill: 17.50, in whole rupees 18
+    expect([due, back.events.find((e) => e.event_type === 'ItemsReturned')!.payload['credit_minor']]).toEqual([35_000, 1_800]);
   });
 
   it('[20 P-13] the cart\'s check bill and the guest at the table: the same numbers as the order', async () => {

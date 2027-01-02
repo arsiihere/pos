@@ -210,6 +210,29 @@ describe('[20 P-11] the prices change under a cart', () => {
     expect(said(same)).toBe(0);
     o.unmount();
   });
+
+  it.each([[5_000, 1], [4_200, 0]])('an order kept for this table, taken back with Resume at Rs %i: said %i times', async (now, times) => {
+    const first = harness(menu({ dine_in: 4_200 }));
+    const m = await first.open('dine_in');
+    sides(m);
+    m.click(tile(m));
+    await tick();
+    const [kept] = await first.store.list('DV1', 'ST1');
+    m.unmount();
+
+    const h = harness(menu({ dine_in: now }), { drafts: [{ ...kept!, held: true }] });
+    const n = await h.open('dine_in');
+    await tick();
+    sides(n);
+    n.click(tile(n)); // a naan is in the cart already
+    await tick();
+    n.click(n.button('Resume', n.container.querySelector('[data-held-here]')!));
+    await tick();
+    await tick();
+    expect(n.container.querySelector('.cart__foot')!.textContent).toContain(`Rs ${(2 * now) / 100}`);
+    expect(said(h)).toBe(times);
+    n.unmount();
+  });
 });
 
 describe('[20 P-12] what the cart said goes with the round, on the device', () => {
