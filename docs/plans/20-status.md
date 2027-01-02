@@ -31,7 +31,8 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | 0 | The "nobody uses it" proof | done: `apps/hub/test/orders/change/nobody-uses-it.int.test.ts`, a whole day (tables, tokens, a car, deal, weight, hold, comp, discount, split, remake, Pass, Z) against `main`'s events, lines, bills, papers and answers; deliveries stay with `rider-app-off-evening` |
 | 1 | Rows for the other specs | done: 13 specs, the index, the four codes. 03b and 03c come with task 11 |
 | 2 | **R** The engine fold `OrderLinesMoved` | done: `abbf20b37`, one commit alone; `ENGINE_STATE_VERSION` 7; read by a fresh agent, its five findings repaired or ruled on (03a v1.2.31) |
-| 3 to 12 | | – |
+| 3 | **R** Events, migration 0067, the folds, `added_order_id` in every reader | done: random days with pieces, money, comps, voids, prices and rebuild (`orders/change/random-moves`); every reader after two moves (`moved-everywhere`); a source test forbids the old form; read by a fresh agent: 0 blockers, 5 major, 4 minor, all repaired with a test each. `inventory/` is its own small commit |
+| 4 to 12 | | – |
 
 ## From the lead
 
@@ -64,6 +65,14 @@ Nothing here stops me; built as written unless you say otherwise.
 3. **Please decide, R-12 the other way round:** a token with pickup at 9:00 sits down at a table at 8:00. By the letter of R-12 its dishes stay planned for 9:00, and the guests wait an hour. I recommend: when the source had a time of its own and the target has none, not started dishes are planned for now. The engine can do it already; it is one condition in task 4. I build it so, unless you say no.
 4. A dish on the cook's screen and not started (no ticket) goes back behind the screen when the target's time is later: R-5 and R-12 read together.
 5. Foundation: only the four codes are added to §6.2 (v1.25, no bump). The three events in §4.2 would need a bump with the owner's word; they stand in 02b v1.0.79.
+
+After task 3:
+
+6. **One column more than §4 lists: `orders.moved_from_order_id`.** Readers that need a dish's events from before the change follow it back (A → B → C), in one query.
+7. **A line of several pieces, some given free, gets a new price** (only counter lines): the ledger of 02b §3.4 knows one share per line, so its free, voided and removed pieces are put at the new share too. The guests pay the new price for exactly the pieces they pay for. R-7 "a comped dish keeps its price" holds as written for a dish that is free as a whole: task 4 sends no price for it.
+8. **"Removed after check bill" and "Old amount, print again" follow a dish** to its new table: what was on table 1's paper still counts when it is removed at table 2, and a paper made before the dish came never counts. Else a change would have hidden exactly what the owner looks for.
+9. For task 11, line B's file: `print/fallback.ts:73` reads the ticket's old order.
+10. For task 5, in no list of §4's: `audit_orders` is filled only by `OrderPlaced`, so a moved round has no table in the audit. I do it there.
 
 ### Step 1
 
