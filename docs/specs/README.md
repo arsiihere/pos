@@ -62,6 +62,7 @@ This map replaces the "Suggested module spec order" table in foundation §9 (R2)
 | 21 | [Change the type of an order, move a dish, pack](21_Order_Type_Change_Spec_v0.5.md) | v0.5 | **READY** (2027-01-02): the owner's decisions as settings; reviewed three times (`docs/reviews/20-22_order_changes_reviews.md`), pictures in `docs/design/20-order-changes/`; plan `docs/plans/20-order-changes-plan.md` | Order changes, Part 2 | 20, 02a, 02b, 03a – 03c, 04, 05, 12 | 20, 23 on `main` |
 | 22 | [Cooked and ready](22_Cooked_And_Ready_Spec_v0.5.md) | v0.5 | **READY** (2027-01-02), line B: the owner's decisions as settings; reviewed three times (`docs/reviews/20-22_order_changes_reviews.md`), pictures in `docs/design/20-order-changes/`; plan `docs/plans/20-order-changes-plan.md` | Order changes, Part 3 | 21, 03a, 03b, 04, 05, 08 | 20, 23 on `main`; line B |
 | 23 | [Order settings](23_Order_Settings_Spec_v0.2.md) | v0.2 | **READY, in build** (2027-01-02), reviewed once; plan `docs/plans/20-order-changes-plan.md` | Order changes: settings on four levels, late times | 01a, 01d, 03b | line B |
+| 24 | [Take back a wrong hand-over](24_Take_Back_Spec_v0.2.md) | v0.2 | **READY** (2027-01-02), reviewed once; tasks `docs/plans/20b-status.md` | Order changes: a dish given out goes back to the Pass while the bill is open | 02b, 03a, 03b, 23 | line B |
 
 **Build-order note (02p, owner 2026-11-07):** 03a → **02p Platform Changes** → 02a → 02b → 03b. A domain sprint does not edit another module's files; upstream rows are built in a platform sprint.
 
