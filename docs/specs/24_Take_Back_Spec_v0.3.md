@@ -71,7 +71,7 @@ The Pass gives a Karahi of T7 to the waiter of T9, or a waiter taps "Served" on 
 
 - **Command `TakeBack`** `{ order_id, order_item_ids, pin? }`, one order, not queueable, staff session. The right is checked in the handler (T-8), then the setting. Answer `{ taken_back, skipped, request_id | null }`; a dish nobody has given out (any more) is skipped, so two people tapping at once make one take-back.
 - **Event `ItemsTakenBack` v1** on the order's stream: `{ lines: [{ order_item_id, was: 'handed' | 'served', to: 'done' | 'cooking', done_at, handover_id | null, given_at, given_by, given_to, point_id, carry_ms }], food_served_left, ok_alert_id | null, ok_by_staff_id | null, reentry | null }`.
-  - `food_served_left` = after this, a live food row that is not sent back is still served (T-5).
+  - `food_served_left` = after this, a live food row that is not sent back is still served (T-5). If no food row is among the rows taken back (only a cola), it keeps what was: a table whose food was served and cleared stays as it is (ruling 2027-01-02).
   - `done_at` = the engine's. Outside the engine: the last `ItemDone` in the order's events that no `ItemDoneUndone` follows, min(`done_at`, `recorded_at`); none → when it was given out. Never `ticket_lines.done_at`, which a serving fills too.
   - `reentry`, only when the order or a row is not in the engine **by `isOrderInEngine` at now** (not by presence): the order's header (02b E-4 form) and per row the `OrderLinesAdded` line form (station, point, carry, alternates, weights) **plus** its `ItemAdded` copy. `return_of` is dropped.
   - The folds read nothing else, so a replay gives the same state.
