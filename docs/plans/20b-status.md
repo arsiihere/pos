@@ -2,7 +2,7 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 4 read by the lead (last `bac0df72a`), no finding. PIN: only the own one, spec 24 T-10.
+**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 5 read by the lead (last `112e6977d`), no finding. Answers to the fixer: (a) the request holds up neither the day close nor a rider; (b) only the own PIN gives the OK, the button says "Type your PIN" / "اپنا PIN لکھیں"; (c) the five choices of task 5 stand.
 
 | Step | What | Spec | State |
 |---|---|---|---|
@@ -76,6 +76,8 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 
 ## After B, seen and left
 
+- "Given out" shows the newest 300 rows, also with "Show older". An older one is reached through its table or token.
+- An order the kitchen had forgotten (over 30 min) has "now" as its placed time on the Pass after a take-back; the dish itself shows its real "stands since".
 From QA's rounds on B1 (none holds the step up):
 
 1. Late times: 2.5 minutes gets "Use 0 to 60 minutes"; it does not say whole minutes.
