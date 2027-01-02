@@ -1,4 +1,8 @@
+import { MANAGER_REQUEST_KINDS } from '@pos/domain';
+import type { EngineState } from '@pos/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { billingDayCloseGuard } from '../../src/billing/lanes/day-close';
+import { REQUEST_OPEN } from '../../src/delivery/commands/dispatch-trip';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, FX, openSeating, PIN, post, signIn, signInOn, STAFF, VX, type Who } from '../billing/fixtures';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -172,6 +176,25 @@ describe('[24 T-10] the OK', () => {
       set({ back_ok: 'yes', back_paid: 'no' });
       append(hub, [paid]); // with the next thing that happens to an order
       expect(closedWith(id)).toMatchObject({ reason: 'obsolete', note: 'bill_paid' });
+    });
+    it('every other request to a manager still holds up the day close and the rider; this one neither', async () => {
+      const id = await ask(waiter, ['A']);
+      const db = hub.deps.db;
+      // the same open request, as each kind in turn, on the order of a delivery
+      db.prepare("INSERT INTO delivery_orders (order_id, bill_key, is_root) VALUES ('O1', 'O1', 1)").run();
+      const blocks = (kind: string) => {
+        db.prepare('UPDATE alerts SET kind = ? WHERE alert_id = ?').run(kind, id);
+        const close = billingDayCloseGuard(db, hub.deps.state.get() as EngineState)?.details as { reason?: string } | undefined;
+        return { close: close?.reason === 'requests_open', trip: db.prepare(`SELECT ${REQUEST_OPEN} FROM (SELECT 'O1' AS bill_key) k`).pluck().get() === 1 };
+      };
+      const through = { close: [] as string[], trip: [] as string[] };
+      for (const kind of MANAGER_REQUEST_KINDS) {
+        const b = blocks(kind);
+        if (!b.close) through.close.push(kind);
+        if (!b.trip) through.trip.push(kind);
+      }
+      // close_without_buyer_id never stopped a rider (12 H4-m11)
+      expect(through).toEqual({ close: ['take_back_request'], trip: ['close_without_buyer_id', 'take_back_request'] });
     });
     it('the day is closed: it does not hold up the close', async () => {
       const id = await ask(waiter, ['A']);
