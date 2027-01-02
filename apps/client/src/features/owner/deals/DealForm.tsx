@@ -24,6 +24,7 @@ import { useBranchName } from '../branch';
 import { apiCode, BackLink, referenceText } from '../c01';
 import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
+import { TypePricesLine, useTypePrices } from '../type-prices/TypePricesLine';
 import { useDirtyForm, useLeave } from '../guard';
 import { windowText, WindowsField } from '../menu/WindowsField';
 import { loadWholeMenu, type WholeMenu } from '../menu-pages';
@@ -189,6 +190,7 @@ function Editor({
   const categories = menu.categories.filter((c) => c.archived_at === null || c.category_id === deal?.category_id);
   const taxes = menu.tax_classes.filter((x) => x.archived_at === null || x.tax_class_id === deal?.tax_class_id);
   const [name, setName] = useState(deal?.name ?? '');
+  const typePrices = useTypePrices(api, deal !== null); // 20 §5
   const [price, setPrice] = useState(deal === null ? '' : shownRupees(deal.price_minor));
   // DealNew draws the first category chosen (brief: default UNKNOWN).
   const [categoryId, setCategoryId] = useState(deal?.category_id ?? categories.find((c) => c.archived_at === null)?.category_id ?? '');
@@ -550,6 +552,7 @@ function Editor({
               </span>
               {fieldError('price_minor')}
             </label>
+            {deal !== null && <TypePricesLine prices={typePrices} kind="deal" refId={deal.deal_id} />}
           </div>
           <div className="pos-grid">
             <label className={fieldClass('category_id')}>

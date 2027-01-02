@@ -72,6 +72,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'Size groups',
       'Choice groups',
       'Deals',
+      'Prices by order type', // 20 §5
       'Stock items',
       'Delivery prices', // ⚠️ 08 v1.4.9 E6-15
       'Stock shortage', // ⚠️ 16 v0.2 K-8
@@ -115,6 +116,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       'سائز گروپ',
       'چوائس گروپ',
       'ڈیل',
+      'آرڈر کی قسم کے حساب سے قیمتیں', // 20 §5
       'اسٹاک آئٹم',
       'ڈیلیوری کی قیمتیں',
       'اسٹاک میں کمی', // ⚠️ 16 v0.2 K-8
@@ -163,6 +165,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
       '#/size-groups',
       '#/choice-groups',
       '#/deals',
+      '#/type-prices', // 20 §5
       '#/stock-items',
       '#/delivery-prices', // ⚠️ 08 v1.4.9 E6-15
       '#/stock-shortage', // ⚠️ 16 v0.2 K-8

@@ -44,6 +44,7 @@ import { recipeInUseIds } from '../recipes/recipes';
 import { GuardProvider, useDirtyForm, useLeave } from '../guard';
 import { formatMinutes, parseMinutes } from '../minutes';
 import { formatRupees, parseRupees, shownRupees } from '../money';
+import { TypePricesLine, useTypePrices } from '../type-prices/TypePricesLine';
 import { usePhone } from '../../../app/phone';
 import { Page } from '../Shell';
 import { RecipeDialog } from '../stations/StationDialogs';
@@ -385,6 +386,7 @@ export function ItemForm({
   const [partWay, setPartWay] = useState<PartWay | null>(null);
   const [inUse, setInUse] = useState<{ title: string; rows: InUseRow[] } | null>(null);
   const [taxId, setTaxId] = useState(item?.tax_class_id ?? '');
+  const typePrices = useTypePrices(api, item !== null); // 20 §5
   const [price, setPrice] = useState(item === null ? '' : formatRupees(item.price_minor));
   const [serveMode, setServeMode] = useState<ServeMode>(item?.serve_mode ?? 'immediate');
   const [cook, setCook] = useState(item === null ? '' : formatMinutes(item.cook_time_ms));
@@ -1045,6 +1047,7 @@ export function ItemForm({
                 help={fill(t('item.price_was'), { old: shownRupees(item.price_minor) })}
                 error={problemFor('item-price')}
               />
+              {item !== null && <TypePricesLine prices={typePrices} kind="item" refId={item.item_id} />}
               <Select name="tax_class_id" label={t('owner.item.tax_class')} value={taxId} options={taxOptions} onChange={setTaxId} />
               <p className={typeClass('body')} data-on-sale="">
                 {fill(t('menu.branches_of'), { n: String(soldAt), m: String(branchIds.length) })}
@@ -1537,6 +1540,7 @@ export function ItemForm({
               />
               <Select name="tax_class_id" label={t('owner.item.tax_class')} value={taxId} options={taxOptions} onChange={setTaxId} />
             </div>
+            {item !== null && <TypePricesLine prices={typePrices} kind="item" refId={item.item_id} />}
           </section>
 
           {sizeSection}
