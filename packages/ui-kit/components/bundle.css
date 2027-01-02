@@ -2298,7 +2298,9 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .tp-pct[aria-invalid], .tp-pct--cat[aria-invalid] { border: 2px solid var(--danger); background: var(--danger-tint); color: var(--danger); }
 .tp-error { margin: 0; color: var(--danger); font-size: 15px; font-weight: 700; }
 .tp-wrap { overflow-x: auto; padding: 0; }
-.tp-table { inline-size: 100%; border-collapse: collapse; }
+.tp-table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
+.tp-table thead th:first-child { inline-size: 30%; }
+@media (max-width: 1023px) { .tp-table thead th:first-child { inline-size: 40%; } .tp-table thead th:nth-child(2) { inline-size: 22%; } }
 .tp-table th, .tp-table td { padding: 4px var(--space-3); text-align: start; font-weight: 400; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
 .tp-table thead th { padding-block: var(--space-3); color: var(--ink-muted); font-size: 14px; font-weight: 600; }
 .tp-table .tp-num { text-align: end; white-space: nowrap; }
@@ -2307,6 +2309,9 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .tp-table .tp-cat th { font-weight: 700; }
 .tp-sur th { padding-inline-start: var(--space-6); color: var(--ink-muted); font-size: 14px; }
 .tp-flat.is-own { color: var(--ink); font-weight: 650; }
+.tp-table .tp-flat.is-far { background: var(--warn-tint); color: var(--warn); }
+.tp-flat small { display: block; white-space: normal; font-size: 14px; line-height: 1.25; font-weight: 600; }
+[lang="ur"] .tp-flat small { line-height: 1.9; }
 .tp-cell { display: inline-grid; justify-items: end; gap: 2px; min-block-size: 44px; min-inline-size: 64px; align-content: center; padding: 4px 8px; margin-inline-end: -8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-muted); font: inherit; cursor: pointer; }
 .tp-cell:hover { background: var(--surface-soft); }
 .tp-cell.is-own { color: var(--ink); font-weight: 700; }
@@ -2338,3 +2343,5 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .tp-changes__p .pos-icon { inline-size: 16px; block-size: 16px; }
 .tp-branches { display: grid; gap: var(--space-2); }
 .tp-line { display: block; }
+.tp-under { display: grid; gap: var(--space-1); align-content: start; }
+.pos-opt > .tp-line { grid-column: 2 / -1; margin-block-start: -4px; }

@@ -17,7 +17,7 @@ import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
 import { useDirtyForm, useLeave } from '../guard';
 import { shownRupees } from '../money';
 import { BranchSelect, Page } from '../Shell';
-import { Changes, Money, OnePrice, typeName } from './parts';
+import { Changes, farText, Money, OnePrice, perType, typeName } from './parts';
 import { badPercents, cellOf, changesOf, copyOnto, draftOf, farOff, fixedKey, nameOf, nothingToRaise, onlyHere, parsePercent, percentKey, percentText, pricerOf, replacedBy, sameSet, sectionsOf, setOf, surchargeOf, TYPES, type Draft, type Row } from './prices';
 
 // 20 §5 (pictures 01 to 03b): Menu → Prices by order type (#/type-prices), one branch at a time. Nothing is live before
@@ -68,6 +68,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
   if (wasDown !== down) {
     setWasDown(down);
     if (!down && loadError !== null) again();
+    if (!down) setError(null); // "cannot be reached" is over
   }
   useEffect(() => {
     let live = true;
@@ -211,7 +212,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
             {c.by === 'fixed' && <Icon name="lock" />}
             <span dir="ltr">{shownRupees(c.price_minor)}</span>
           </span>
-          {far !== null && <small>{fill(t(far < 0 ? 'tp.less' : 'tp.more'), { n: String(Math.abs(far)) })}</small>}
+          {far !== null && <small>{farText(far)}</small>}
           {zero && <small>{t('tp.menu_zero')}</small>}
           {was !== undefined && <small className="tp-was">{wasHere(was)}</small>}
         </button>
@@ -228,6 +229,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
         <>
           <p className="tp-copied">{fill(t('tp.copied_from'), { branch: copiedFrom })}</p>
           <Banner tone="warn" icon="alert" text={replaced.size === 0 ? t('tp.copy_none') : replaced.size === 1 ? t('tp.copy_one') : fill(t('tp.copy_many'), { n: String(replaced.size) })} />
+          {replaced.size > 0 && <p className="pos-note" data-replaced="">{perType((type) => [...replaced.keys()].filter((key) => key.startsWith(`${type}|`)).length)}</p>}
         </>
       )}
       <p className="pos-note">{t('tp.rounding')}</p>
@@ -293,9 +295,11 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
                         {shown.map((type) => {
                           const now = surchargeOf(pricer, type, row, x);
                           const was = replaced.get(`${type}|${row.key}|${x.key}`);
+                          const far = farOff(x.menu_minor, now);
                           return (
-                            <td key={type} className={`tp-num tp-flat${now === x.menu_minor ? '' : ' is-own'}`}>
+                            <td key={type} className={`tp-num tp-flat${now === x.menu_minor ? '' : ' is-own'}${far === null ? '' : ' is-far'}`}>
                               <Money minor={now} bare />
+                              {far !== null && <small>{farText(far)}</small>}
                               {was !== undefined && <small className="tp-was">{wasHere(was)}</small>}
                             </td>
                           );

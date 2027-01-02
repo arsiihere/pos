@@ -15,6 +15,16 @@ export function Money({ minor, bare = false }: { minor: number; bare?: boolean }
   return <span dir="ltr">{`${bare ? '' : 'Rs '}${shownRupees(minor)}`}</span>;
 }
 
+/** P-19: "62 % less than the menu price" */
+export const farText = (far: number): string => fill(t(far < 0 ? 'tp.less' : 'tp.more'), { n: String(Math.abs(far)) });
+
+/** "Delivery 8 · Parking 9": the types that have any */
+export const perType = (count: (type: PricedOrderType) => number): string =>
+  TYPES.flatMap((type) => {
+    const n = count(type);
+    return n === 0 ? [] : [`${typeName(type)} ${n}`];
+  }).join(' · ');
+
 const MAX_MINOR = 1_000_000_000;
 
 /** Picture 02: one price: by the percentage, or the owner's own (P-4). `onUse(null)` = by the percentage again. */
@@ -76,13 +86,18 @@ export function OnePrice({ row, type, data, draft, onUse, onClose }: { row: Row;
               value={text}
               onFocus={() => setFixed(true)}
               onChange={(e) => (setFixed(true), setText(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || price === null) return;
+                e.preventDefault();
+                onUse(price);
+              }}
             />
           </label>
           {fixed && text.trim() !== '' && price === null && <span className="tp-error" role="alert">{t('tp.bad_price')}</span>}
           {fixed && price !== null && <small>{fill(t('tp.stays'), { p: `Rs ${shownRupees(price)}` })}</small>}
         </div>
       </div>
-      {far !== null && <p className="tp-warn" role="status">{fill(t(far < 0 ? 'tp.less' : 'tp.more'), { n: String(Math.abs(far)) })}</p>}
+      {far !== null && <p className="tp-warn" role="status">{farText(far)}</p>}
       {!fixed && nothingToRaise(row, byPercent) && <p className="tp-warn" role="status">{t('tp.menu_zero')}</p>}
     </Dialog>
   );
@@ -94,14 +109,10 @@ const FIRST = 4;
 export function Changes({ changes, both = false }: { changes: readonly Change[]; both?: boolean }) {
   const [all, setAll] = useState(false);
   if (changes.length === 0) return null;
-  const counts = TYPES.flatMap((type) => {
-    const n = changes.filter((c) => c.type === type).length;
-    return n === 0 ? [] : [`${typeName(type)} ${n}`];
-  });
   const rows = all ? changes : changes.slice(0, FIRST);
   return (
     <>
-      <p className="pos-note">{counts.join(' · ')}</p>
+      <p className="pos-note">{perType((type) => changes.filter((c) => c.type === type).length)}</p>
       <ul className="tp-changes">
         {rows.map((c) => {
           const far = farOff(c.menu_minor, c.now_minor);
@@ -114,7 +125,7 @@ export function Changes({ changes, both = false }: { changes: readonly Change[];
                   {c.by === 'category' && <> · <span dir="ltr">{percentText(c.percent_bp)}</span></>}
                   {c.by === 'fixed' && ` · ${t('tp.fixed_short')}`}
                 </small>
-                {far !== null && <small className="tp-warn">{fill(t(far < 0 ? 'tp.less' : 'tp.more'), { n: String(Math.abs(far)) })}</small>}
+                {far !== null && <small className="tp-warn">{farText(far)}</small>}
               </span>
               <span className="tp-changes__p">
                 <span>{both && <small>{t('tp.theirs')} </small>}<Money minor={c.was_minor} /></span>

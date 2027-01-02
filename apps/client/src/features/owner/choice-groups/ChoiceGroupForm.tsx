@@ -1094,7 +1094,6 @@ function OptionSheet({
             ))}
           </select>
         </label>
-        {row.option_id !== undefined && <TypePricesLine prices={typePrices} kind="option" refId={row.option_id} />}
         <div className="pos-cgpick2">
           <label className="pos-field">
             <span className="pos-field__label">{t('choice_group.col_price')}</span>
@@ -1121,6 +1120,7 @@ function OptionSheet({
             />
           </label>
         </div>
+        {row.option_id !== undefined && <TypePricesLine prices={typePrices} kind="option" refId={row.option_id} />}
         <button
           type="button"
           role="checkbox"

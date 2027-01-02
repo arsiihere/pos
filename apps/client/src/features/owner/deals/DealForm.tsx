@@ -536,23 +536,25 @@ function Editor({
               />
               {fieldError('name')}
             </label>
-            <label className={fieldClass('price_minor')}>
-              <span className="pos-field__label">{t('deal.price')}</span>
-              <span className="pos-input-affix">
-                <span>{t('owner.menu.rupees')}</span>
-                <input
-                  id={FIELD_ID.price_minor}
-                  className="pos-input pos-input--mono"
-                  name="price_minor"
-                  inputMode="decimal"
-                  value={price}
-                  disabled={readOnly}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </span>
-              {fieldError('price_minor')}
-            </label>
-            {deal !== null && <TypePricesLine prices={typePrices} kind="deal" refId={deal.deal_id} />}
+            <div className="tp-under">
+              <label className={fieldClass('price_minor')}>
+                <span className="pos-field__label">{t('deal.price')}</span>
+                <span className="pos-input-affix">
+                  <span>{t('owner.menu.rupees')}</span>
+                  <input
+                    id={FIELD_ID.price_minor}
+                    className="pos-input pos-input--mono"
+                    name="price_minor"
+                    inputMode="decimal"
+                    value={price}
+                    disabled={readOnly}
+                    onChange={(e) => setPrice(e.target.value)}
+                  />
+                </span>
+                {fieldError('price_minor')}
+              </label>
+              {deal !== null && <TypePricesLine prices={typePrices} kind="deal" refId={deal.deal_id} />}
+            </div>
           </div>
           <div className="pos-grid">
             <label className={fieldClass('category_id')}>

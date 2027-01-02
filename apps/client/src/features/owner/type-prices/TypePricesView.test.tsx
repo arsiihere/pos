@@ -1,5 +1,5 @@
 import { PutTypePricesBody, TypePricesData } from '@pos/events';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { matchOwnerRoute } from '../../../app/router';
 import { setLanguage } from '../../../i18n';
@@ -13,6 +13,7 @@ import { TypePricesView } from './TypePricesView';
 
 // 20 §5 (pictures 01 to 03b): the owner's page.
 let m: Mounted;
+let client: ReturnType<typeof fakeApi>['api'];
 beforeEach(() => {
   sessionStorage.setItem('owner_access_token', 'A1');
   m = mount();
@@ -38,6 +39,7 @@ async function open(branches: Record<string, TypePricesData>, put?: Put, get?: (
     if (answer.ok) now[body.branch_id] = { ...now[body.branch_id]!, percents: body.percents, fixed: body.fixed, version: 'v2' };
     return answer;
   });
+  client = api;
   const Host = () => {
     const [id, setId] = useState(start);
     return <TypePricesView key={id} api={api} branchId={id} branchIds={Object.keys(branches)} onBranch={setId} />;
@@ -139,6 +141,38 @@ describe('[20 §5] prices by order type', () => {
     expect(b('Check and save').disabled).toBe(false);
   });
 
+  it("[QA T-7] P-19: a deal's surcharge more than half away is marked too", async () => {
+    await open({ BR1: aMenu() });
+    setValue(percent('takeaway'), '-62');
+    const sur = m.container.querySelector('[data-row="deal|D_FAMILY|I_MUTTON|10000"]')!;
+    expect(sur.querySelectorAll('.is-far')).toHaveLength(1);
+    expect(sur.textContent).toContain('62 % less than the menu price');
+  });
+
+  it('[QA T-7] Enter takes the fixed price; not a wrong one', async () => {
+    await open({ BR1: aMenu() });
+    await click(cell('delivery', 'item|I_KARAHI'));
+    const field = () => dialog().querySelector<HTMLInputElement>('[name="fixed_price"]')!;
+    const enter = () => act(() => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    setValue(field(), 'x');
+    enter();
+    expect(dialog()).not.toBeNull();
+    setValue(field(), '1375');
+    enter();
+    expect([dialog(), cell('delivery', 'item|I_KARAHI').textContent]).toEqual([null, '1,375']);
+  });
+
+  it('[QA T-7] "cannot be reached" goes when the cloud is back', async () => {
+    await open({ BR1: aMenu() }, () => fail(503, 'UNAVAILABLE'));
+    setValue(percent('delivery'), '10');
+    await click(b('Check and save'));
+    await click(button(dialog(), 'Save for Main branch'));
+    expect(m.container.querySelector('.pos-banner--danger')).not.toBeNull();
+    await act(async () => void (await client.getTypePrices('BR1'))); // the app's own look: there again
+    expect(m.container.querySelector('.pos-banner--danger')).toBeNull();
+    expect(percent('delivery').value).toBe('10');
+  });
+
   it('20 §4: a POS that must be updated first is said', async () => {
     await open({ BR1: aMenu({ hub_ready: false }) });
     expect(m.container.textContent).toContain("This branch's POS needs its update first.");
@@ -174,6 +208,7 @@ describe('[20 §5] prices by order type', () => {
     await click(button(dialog(), 'Second branch'));
     expect(m.container.textContent).toContain('Copied from Main branch');
     expect(m.container.textContent).toContain('1 price of this branch would be replaced');
+    expect(m.container.querySelector('[data-replaced]')!.textContent).toBe('Delivery 1'); // [QA T-7] under which type
     expect(cell('delivery', 'item|I_KARAHI').textContent).toContain('1,375');
     expect(cell('delivery', 'item|I_KARAHI').textContent).toContain('Was Rs 1,400 here');
     expect(puts(calls)).toEqual([]);
