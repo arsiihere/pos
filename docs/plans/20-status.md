@@ -40,6 +40,12 @@ Nothing here stops me. From the two reviews after task 7:
 2. **For the owner, only with paisa or cents in a menu price:** whole-unit rounding (P-6) can turn the direction: 1.25 with +10 % is 1.00, 1.80 with −5 % is 2.00. A menu in whole rupees never does this. Built as P-6 says.
 3. **Small additions of mine:** a category with nothing sold at the branch sleeps too, and so does an extra that no dish there offers (else a save could lose them without a word). `GET` has 7 statements (8 allowed).
 
+From tasks 8 to 11, built so unless you say otherwise:
+
+4. An upright tablet (below 1024 px) shows one type at a time, like the phone: five price columns beside the menu are wider than the page there.
+5. A deal's surcharges stand as quiet rows under the deal and count in the summary before Save. Prices of things not sold here now: one sentence, they stay.
+6. `by_type[].sales_minor` of the food cost is a text like `revenue_minor`. Five icons were added to the owner app. The Urdu nav items may take two lines.
+
 (Your yes to the five points of tasks 0 to 4: read, thank you.)
 
 ## Build, A1 (the fixer writes)
@@ -50,4 +56,8 @@ Nothing here stops me. From the two reviews after task 7:
 | 5 Snapshot | done: final prices, only those that differ; + 1 statement for the builder, always (the bounds of the config tests moved by one, the reason beside each) |
 | 6 `features=type_prices` | done: in the UPDATE of the hub's times, no more statements; odd names are left out, never a refusal |
 | 7 Hub, money | done: `configForType` in `buildSubmit` and the guest menu, `food_total_minor`; the evening of 31 deliveries kept from `main` gives the same bytes but for that one added field. Two fresh reviews: no blocker, no major; five small points repaired |
-| 8 to 11 | 8 is being built |
+| 8 Order screens | done: tablet, counter, delivery, parking, one source for the prices (`type-prices-source.test.ts` keeps it so); "Prices were changed" by the hub's own sum |
+| 9 Owner page | done: pictures 01 to 03b, looked at in 4 sizes and both languages (`e2e/owner-audit/type-prices.spec.ts`) |
+| 10 Food cost | done: a dish opens into one row per type; the same 5 statements; nothing set = the same answer, byte for byte |
+| 11 Browser story | done: `e2e/20-type-prices.spec.ts`, 7 tests, `20-` in the shard list; all 320 looks of the owner app green |
+| Last review, kit | being done |
