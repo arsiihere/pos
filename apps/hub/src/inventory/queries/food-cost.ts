@@ -27,7 +27,7 @@ import {
   type CompCategory,
   type CostInputs,
 } from '@pos/domain';
-import type { BranchConfig } from '@pos/events';
+import { hasTypePrices, ORDER_TYPES_PRICED, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -71,7 +71,7 @@ SELECT w.event_id AS business_day_id, w.business_date,
  ORDER BY w.seq DESC`;
 
 /** §6.6 statement 4: the day row (0 rows = unknown day) LEFT JOIN the returns of `:bill_ids` (`bill_returns_bill`). */
-export const FOOD_COST_DAY_RETURNS_SQL = `
+const dayReturnsSql = (more: string) => `
 WITH day AS (
   SELECT o.event_id AS business_day_id, json_extract(o.payload, '$.business_date') AS business_date,
          EXISTS (SELECT 1 FROM events c
@@ -87,9 +87,13 @@ WITH day AS (
     FROM bill_returns r JOIN bill_return_lines rl ON rl.return_id = r.return_id
    WHERE r.bill_id IN (SELECT value FROM json_each(:bill_ids)))
 SELECT day.business_day_id, day.business_date, day.closed,
-       ret.return_id, ret.reason_code, ret.returned_at, ret.order_item_id, ret.units
+       ret.return_id, ret.reason_code, ret.returned_at, ret.order_item_id, ret.units${more}
   FROM day LEFT JOIN ret ON 1 = 1
  ORDER BY ret.returned_at, ret.return_id, ret.order_item_id`;
+export const FOOD_COST_DAY_RETURNS_SQL = dayReturnsSql('');
+/** 20 P-16: the same statement with the order type of each of `:order_ids` */
+const DAY_RETURNS_TYPES_SQL = dayReturnsSql(`,
+       (SELECT json_group_object(o.order_id, o.order_type) FROM orders o WHERE o.order_id IN (SELECT value FROM json_each(:order_ids))) AS order_types`);
 
 // ------------------------------------------------------------------------------------------------ wire shapes
 
@@ -105,6 +109,15 @@ export interface FoodCostDays {
 
 export type ItemStatus = 'costed' | 'partial' | 'no_recipe';
 export type VoidDisposition = 'wastage' | 'staff_meal' | 'moved' | 'other';
+
+/** 20 P-16: what of a dish's row was sold in one order type; the parts add up to the row */
+export interface TypeShare {
+  order_type: string;
+  sold: number;
+  /** a decimal string, as the row's `revenue_minor` */
+  sales_minor: string;
+  cost_minor: number | null;
+}
 
 export interface FoodCostDay {
   business_day_id: string;
@@ -126,7 +139,7 @@ export interface FoodCostDay {
     uncosted_lines: number;
   };
   uncovered_top: Array<{ name: string; reason: UncoveredReason; revenue_minor: number }>;
-  items: Array<({ item_id: string } | { deal_id: string }) & { name: string; line_kind: string; units_sold: number; revenue_minor: string; cost_minor: number | null; fc_bp: number | null; status: ItemStatus }>;
+  items: Array<({ item_id: string } | { deal_id: string }) & { name: string; line_kind: string; units_sold: number; revenue_minor: string; cost_minor: number | null; fc_bp: number | null; status: ItemStatus; by_type?: TypeShare[] }>;
   comps: Array<{ order_item_id: string; name: string; units: number; comp_category: CompCategory; reason_code: string; consumed_by_name: string | null; consumed_by_kind: 'staff' | 'meal_person' | null; cost_minor: number | null }>;
   voids: Array<{ name: string; units: number; disposition: VoidDisposition | null; cost_minor: number | null }>;
   returned: Array<{ name: string; units: number; reason_code: string; cost_minor: number | null }>;
@@ -191,10 +204,14 @@ export function foodCostDay(db: Database.Database, config: BranchConfig | null, 
   const invoiceLines = readDayInvoiceLines(db, orderIds); // 2
   const events = readDayOrderEvents(db, orderIds, ['ItemVoided', 'LineComped']); // 3
   const billIds = [...new Set(invoiceLines.map((i) => i.bill_id))];
-  const dayRows = db.prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id, bill_ids: JSON.stringify(billIds) }) as DayReturnRow[]; // 4
+  // 20 P-16: by order type only where the branch has prices by order type
+  const byType = config !== null && ORDER_TYPES_PRICED.some((type) => hasTypePrices(config, type));
+  const ids = { business_day_id, bill_ids: JSON.stringify(billIds) };
+  const dayRows = (byType ? db.prepare(DAY_RETURNS_TYPES_SQL).all({ ...ids, order_ids: JSON.stringify(orderIds) }) : db.prepare(FOOD_COST_DAY_RETURNS_SQL).all(ids)) as Array<DayReturnRow & { order_types?: string }>; // 4
   if (dayRows.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id });
   const staff = staffNamesOf(db, staffEaters(lines, events)); // 5
-  return foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staff, warn);
+  const orderTypes = byType ? new Map(Object.entries(JSON.parse(dayRows[0]!.order_types ?? '{}') as Record<string, string>)) : undefined;
+  return foodCostDayFrom(config, { lines, invoiceLines, events, dayRows, orderTypes }, staff, warn);
 }
 
 /** Statements 1–4 of §6.6, as read (07 runs them itself on its own snapshot). */
@@ -203,6 +220,8 @@ export interface FoodCostReads {
   invoiceLines: readonly DayInvoiceLine[];
   events: readonly DayOrderEvent[];
   dayRows: readonly DayReturnRow[];
+  /** 20 P-16: order id → its type; absent = no `by_type` */
+  orderTypes?: ReadonlyMap<string, string> | undefined;
 }
 
 /**
@@ -219,7 +238,7 @@ export function foodCostDayFrom(config: BranchConfig | null, reads: FoodCostRead
     inputs = EMPTY_INPUTS;
   }
   if (dayRows.length > 0) logVersionsNotInConfig(warn, dayRows[0]!.business_day_id, lines, inputs);
-  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames, mealPeople: mealPeopleOf(config), chargeItemId: chargeItemOf(config) });
+  return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames, mealPeople: mealPeopleOf(config), chargeItemId: chargeItemOf(config), orderTypes: reads.orderTypes });
 }
 
 // ------------------------------------------------------------------------------------------------ in memory
@@ -322,6 +341,7 @@ export interface FoodCostInput {
   mealPeople: ReadonlyMap<string, string>;
   /** C17 (owner D-8): the delivery charge's item, out of the coverage and of `uncovered_top`; null = none */
   chargeItemId: string | null;
+  orderTypes?: ReadonlyMap<string, string> | undefined;
 }
 
 const zeroCategories = (): Record<CompCategory, number> => Object.fromEntries(COMP_CATEGORIES.map((c) => [c, 0])) as Record<CompCategory, number>;
@@ -481,14 +501,19 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
     };
 
     // items[]: by item (item / option_child) or by deal; a deal_part never makes a row (M-7)
-    interface Row {
-      key: { item_id: string } | { deal_id: string };
-      name: string;
-      line_kind: string;
+    interface Sums {
       units_sold: number;
       revenue: bigint;
       cells: CellLine[];
       uncosted: boolean;
+    }
+    const nothing = (): Sums => ({ units_sold: 0, revenue: 0n, cells: [], uncosted: false });
+    const costIn = (r: Sums): number | null => (r.uncosted ? null : costCell(r.cells));
+    interface Row extends Sums {
+      key: { item_id: string } | { deal_id: string };
+      name: string;
+      line_kind: string;
+      types: Map<string, Sums>;
       statuses: ItemStatus[];
       first: number;
     }
@@ -506,17 +531,24 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
         const units = soldUnits.get(l.order_item_id) ?? 0;
         let row = rows.get(k);
         if (row === undefined) {
-          row = { key: deal ? { deal_id: id } : { item_id: id }, name: l.name, line_kind: l.line_kind, units_sold: 0, revenue: 0n, cells: [], uncosted: false, statuses: [], first: order++ };
+          row = { key: deal ? { deal_id: id } : { item_id: id }, name: l.name, line_kind: l.line_kind, ...nothing(), types: new Map(), statuses: [], first: order++ };
           rows.set(k, row);
         }
-        row.units_sold += units;
-        row.revenue += r;
-        if (units > 0) {
-          const cell = costShare(l, units);
-          if (cell === null) row.uncosted = true;
-          else if (!deal) row.cells.push(cell);
-          // a deal: its parts' sold cost, each at its own sold units (a deal void / comp cascades to its parts)
-          else for (const p of parts(l)) row.cells.push({ line_cost_minor: p.line_cost_minor, figure: soldUnits.get(p.order_item_id) ?? 0, units: p.units });
+        const into: Sums[] = [row];
+        const type = x.orderTypes?.get(l.order_id);
+        if (type !== undefined) {
+          const own = row.types.get(type) ?? nothing();
+          row.types.set(type, own);
+          into.push(own);
+        }
+        const cell = units > 0 ? costShare(l, units) : null;
+        // a deal: its parts' sold cost, each at its own sold units (a deal void / comp cascades to its parts)
+        const cells = cell === null ? [] : !deal ? [cell] : parts(l).map((p) => ({ line_cost_minor: p.line_cost_minor, figure: soldUnits.get(p.order_item_id) ?? 0, units: p.units }));
+        for (const sums of into) {
+          sums.units_sold += units;
+          sums.revenue += r;
+          if (units > 0 && cell === null) sums.uncosted = true;
+          sums.cells.push(...cells);
         }
         if (units > 0 || r !== 0n) row.statuses.push(statusOf(l));
         // uncovered_top (C17, Q-4): uncovered revenue, grouped by item, with the first reason that applies
@@ -538,8 +570,12 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
       .filter((r) => r.units_sold > 0 || r.revenue !== 0n)
       .sort((a, b) => (a.revenue === b.revenue ? a.first - b.first : a.revenue > b.revenue ? -1 : 1))
       .map((r) => {
-        const cost_minor = r.uncosted ? null : costCell(r.cells);
-        return { ...r.key, name: r.name, line_kind: r.line_kind, units_sold: r.units_sold, revenue_minor: r.revenue.toString(), cost_minor, fc_bp: cost_minor === null ? null : bpOf(cost_minor, r.revenue), status: status(r.statuses) };
+        const cost_minor = costIn(r);
+        const by_type = ORDER_TYPES_PRICED.flatMap((order_type): TypeShare[] => {
+          const own = r.types.get(order_type);
+          return own === undefined || (own.units_sold === 0 && own.revenue === 0n) ? [] : [{ order_type, sold: own.units_sold, sales_minor: own.revenue.toString(), cost_minor: costIn(own) }];
+        });
+        return { ...r.key, name: r.name, line_kind: r.line_kind, units_sold: r.units_sold, revenue_minor: r.revenue.toString(), cost_minor, fc_bp: cost_minor === null ? null : bpOf(cost_minor, r.revenue), status: status(r.statuses), ...(by_type.length === 0 ? {} : { by_type }) };
       });
     base.uncovered_top = [...uncovered.values()]
       .sort((a, b) => (a.revenue === b.revenue ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.revenue > b.revenue ? -1 : 1))

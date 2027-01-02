@@ -7730,4 +7730,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tp.hub_not_ready': 'پہلے اس برانچ کا POS اپ ڈیٹ ہو گا، پھر یہ قیمتیں چلیں گی۔',
   'tp.sleeping': 'کچھ قیمتیں ان چیزوں کی ہیں جو ابھی یہاں نہیں بکتیں۔ وہ محفوظ رہیں گی اور چیز واپس آنے پر پھر چلیں گی۔',
   'tp.nothing_sold': 'یہ برانچ ابھی کچھ نہیں بیچتی۔',
+  'food_cost.by_type_show': 'آرڈر کی قسم کے حساب سے',
+  'food_cost.by_type_hide': 'قسمیں چھپائیں',
 };

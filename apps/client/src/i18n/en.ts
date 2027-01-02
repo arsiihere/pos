@@ -8984,6 +8984,8 @@ export const en = {
   'tp.hub_not_ready': 'This branch\'s POS needs its update first. The prices start after it.',
   'tp.sleeping': 'Some prices belong to things that are not sold here now. They stay, and count again when the thing is back.',
   'tp.nothing_sold': 'This branch sells nothing yet.',
+  'food_cost.by_type_show': 'By order type',
+  'food_cost.by_type_hide': 'Hide order types',
 } as const;
 
 export type MessageKey = keyof typeof en;
