@@ -16,6 +16,8 @@ export interface PassRow {
   parts: readonly PointLine[];
   /** ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done: its done units of all its live units here ("3 of 4 done") */
   of?: { done: number; all: number };
+  /** ⚠️ 03b v1.0.55 KR4-13: units cooking and units still waiting for a place, in this one row (`parts` = the cooking ones) */
+  split?: { cooking: number; waiting: number };
 }
 
 export function groupLines(lines: readonly PointLine[]): PassRow[] {
@@ -32,8 +34,20 @@ export function groupLines(lines: readonly PointLine[]): PassRow[] {
     const u = l.part_of == null || l.handed_over ? undefined : units.get(l.part_of);
     return u !== undefined && u.done > 0 && u.done < u.all ? { of: u } : {};
   };
+  // ⚠️ 03b v1.0.55 KR4-13: a part that waits for its place (not fired) is counted in its cooking sibling's row
+  const cooks = new Set(lines.filter((l) => l.part_of != null && l.stage === 'cooking' && !l.handed_over).map((l) => l.part_of!));
+  const waits = (l: PointLine) => l.part_of != null && l.stage === 'added' && l.fired_at === null && !l.handed_over && cooks.has(l.part_of);
+  const waiting = new Map<string, number>();
+  for (const l of lines) if (waits(l)) waiting.set(l.part_of!, (waiting.get(l.part_of!) ?? 0) + l.units);
+  const join = (row: PassRow): PassRow => {
+    const of = row.line.part_of ?? null;
+    const n = of === null || row.line.stage !== 'cooking' || row.line.handed_over ? undefined : waiting.get(of);
+    if (n === undefined) return row;
+    waiting.delete(of!); // a second load of the same dish keeps its own row
+    return { ...row, line: { ...row.line, units: row.line.units + n }, split: { cooking: row.line.units, waiting: n } };
+  };
   // ⚠️ 03b v1.0.13 §3.4 (STAB-6): + load_id at a batch station, so each round is its own row (card, pick sheet, hand-over)
-  return groupByPartOf(lines, (l) => (l.part_of === undefined || l.part_of === null ? null : `${l.part_of} ${l.stage} ${l.handed_over ? 1 : 0} ${l.load_id ?? ''}`)).map((parts) => {
+  return groupByPartOf(lines.filter((l) => !waits(l)), (l) => (l.part_of === undefined || l.part_of === null ? null : `${l.part_of} ${l.stage} ${l.handed_over ? 1 : 0} ${l.load_id ?? ''}`)).map((parts) => {
     const first = parts[0]!;
     if (parts.length === 1) return { line: first, parts, ...ofPart(first) };
     return {
@@ -47,7 +61,7 @@ export function groupLines(lines: readonly PointLine[]): PassRow[] {
       },
       parts,
     };
-  });
+  }).map(join);
 }
 
 /**

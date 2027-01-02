@@ -4,6 +4,7 @@ import { fill } from '../../../../i18n/en';
 import { dishesText, timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
 import { DN_TONE, DN_WORD, DnIco, withYouRowText, type DnIconName } from './FloorTile';
+import { lateText } from '../../orders/late/late-now';
 import { paidWordKey } from '../paid-state';
 
 // ⚠️ 02a-DINE DN-4 (lane U1a; frames Floor*, FloorEmpty*, FloorOffline*, FloorKiosk): Needs you — one row per seating,
@@ -32,7 +33,7 @@ export function needsTitle(item: Pick<NeedsItem, 'kind'> & Partial<NeedsItem>): 
     case 'bill':
       return item.minutes === null ? t('dn.st.bill') : fill(t('dn.ny.bill'), { n: String(item.minutes) });
     case 'late':
-      return item.minutes === null ? t('dn.st.late') : fill(t('dn.ny.late'), { n: String(item.minutes) });
+      return item.minutes === null ? t('dn.st.late') : item.dish !== undefined ? lateText({ name: item.dish, minutes: item.minutes ?? 0 }) : fill(t('dn.ny.late'), { n: String(item.minutes) });
     case 'call':
       return t('tables.ny.call');
     case 'with_you':

@@ -2,13 +2,13 @@ import { shareWords } from '../../i18n/line-qty';
 import { dishesText, supplierRequestText, supplierTitle } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
-import type { AlertCard, AlertLinkTarget, AlertLock, RequestOutcome } from '@pos/events';
-import { withKitchenCard } from './kitchen-line';
+import type { AlertCard, AlertLinkTarget, AlertLock, AlertView, RequestOutcome } from '@pos/events';
+import { lateNow, withKitchenCard } from './kitchen-line';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, lateDishText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, readyTitle03b, servedTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -275,6 +275,7 @@ export interface RowLike extends Tagged {
   lock: AlertLock;
   card?: AlertCard | undefined;
   raised_at: number;
+  late?: AlertView['late'];
   /** ⚠️ 05 v1.0.76 QA17 NIT 28 */
   closed_at?: number | null | undefined;
   answers?: readonly string[] | null | undefined;
@@ -370,7 +371,9 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   if ((card?.kind_label_key === 'alert.ready_to_serve.card' || card?.kind_label_key === 'alert.guest_call.card') && d.lines !== undefined && d.lines.length > 0) {
     parts.push(<bdi key="l">{dishesText(d.lines)}</bdi>);
   }
-  if (d.item !== undefined) {
+  const late = lateDishText(d); // ⚠️ 03b v1.0.55 KR4-5
+  if (late !== null) parts.push(<bdi key="late">{late}</bdi>);
+  else if (d.item !== undefined) {
     parts.push(
       <bdi key="i">
         {shareWords(d.item)}
@@ -457,7 +460,7 @@ function Card03b({ row }: { row: RowLike }) {
 
 /** C01 open card (.ac): open requests and action alerts. The whole card is the tap target. */
 export function OpenCard({
-  row,
+  row: sent,
   nowMs,
   utcOffsetMs,
   readOnly = false,
@@ -469,6 +472,7 @@ export function OpenCard({
   readOnly?: boolean;
   onOpen: () => void;
 }) {
+  const row = lateNow(sent, nowMs); // ⚠️ 03b v1.0.55 KR4-5: a late dish's minutes count on
   const tone = toneOf(row);
   const fresh = row.seen_by_me === false;
   const title = titleText(row);

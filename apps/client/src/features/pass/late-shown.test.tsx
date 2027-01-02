@@ -34,7 +34,7 @@ const STATIONS: PointStation[] = [
   { station_id: 'B', name: 'BBQ', lanes: { lanes_on: 1, lane_count: 1 }, dark: false },
 ];
 const orders: PointOrder[] = [
-  // b · dine-in cooking 7 min past its planned done (started 17 min ago, cooks 10)
+  // b · dine-in cooking 7 min past its own time (started 17 min ago, cooks 10), its second dish never started: 20 min
   { order_id: 'D-LATE', identifier: { kind: 'table', label: 'T6' }, placed_at: BASE - 20 * MIN, ready: null, lines: [line('D1', 'D-LATE', 'cooking', { started_at: BASE - 17 * MIN }), line('D2', 'D-LATE', 'added', { station_id: 'H' }), line('D3', 'D-LATE', 'done', { station_id: 'B' })] },
   // on time: cooking, 3 min left
   { order_id: 'D-OK', identifier: { kind: 'table', label: 'T2' }, placed_at: BASE - 8 * MIN, ready: null, lines: [line('E1', 'D-OK', 'cooking', { started_at: BASE - 7 * MIN, station_id: 'B' })] },
@@ -93,17 +93,17 @@ describe('[03b v1.0.45 KR3-5] the Pass shows exactly what cardLate says', () => 
       expect(el.getAttribute('data-late'), bag.card.order_id).toBe(rule?.kind ?? 'none');
       expect(el.classList.contains('pc--lateb'), bag.card.order_id).toBe(rule?.kind === 'order');
       expect(el.classList.contains('pc--late'), bag.card.order_id).toBe(rule?.kind === 'waiting');
-      const head = el.querySelector('.pc__h [data-late-mark="order"] .num')?.textContent ?? null;
-      const foot = el.querySelector('.pc__f [data-late-mark="waiting"] .num')?.textContent ?? null;
+      const head = el.querySelector('.pc__h [data-late-mark="order"]')?.getAttribute('data-minutes') ?? null;
+      const foot = el.querySelector('.pc__f [data-late-mark="waiting"]')?.textContent?.trim() ?? null;
       expect(head, bag.card.order_id).toBe(rule?.kind === 'order' ? String(rule.minutes) : null);
-      expect(foot, bag.card.order_id).toBe(rule?.kind === 'waiting' ? String(rule.minutes) : null);
+      expect(foot, bag.card.order_id).toBe(rule?.kind === 'waiting' ? `${rule.minutes} min` : null);
       // no card late mark anywhere else on the card (⚠️ v1.0.46 KR3-18: a dish's own ⏱ is the row's, tested below)
       expect(el.querySelectorAll('[data-late-mark]:not([data-late-mark="dish"])').length, bag.card.order_id).toBe(rule === null ? 0 : 1);
     }
     // the fixture covers every late state
     expect([...seen].sort()).toEqual(['none', 'order', 'waiting']);
-    expect(m.container.querySelector('[data-order="D-LATE"] [data-late-mark="order"] .num')?.textContent).toBe('7');
-    expect(m.container.querySelector('[data-order="T-WAIT"] [data-late-mark="waiting"] .num')?.textContent).toBe('9');
+    expect(m.container.querySelector('[data-order="D-LATE"] [data-late-mark="order"]')?.textContent).toBe('D2 · 20 min late');
+    expect(m.container.querySelector('[data-order="T-WAIT"] [data-late-mark="waiting"]')?.textContent).toBe('9 min');
   });
 
   it('[KR3-1] every row: its state icon and its end equal rowView', async () => {
@@ -143,14 +143,14 @@ describe('[03b v1.0.45 KR3-5] the Pass shows exactly what cardLate says', () => 
           const rule = dishLate(l, { nowMs: BASE, latePct, dueAt: fire.get(l.order_item_id) ?? null });
           seen.add(rule?.kind ?? 'none');
           expect(el.getAttribute('data-dish-late') ?? 'none', `${latePct} ${l.order_item_id}`).toBe(rule?.kind ?? 'none');
-          const soft = rule?.kind === 'cooking_long' || rule?.kind === 'due_now';
+          const soft = rule?.kind === 'dish' || rule?.kind === 'due_now';
           expect(el.classList.contains('pl--late'), `${latePct} ${l.order_item_id}`).toBe(soft);
-          const mins = el.querySelector('[data-late-mark="dish"] .num')?.textContent ?? null;
-          expect(mins, `${latePct} ${l.order_item_id}`).toBe(rule?.kind === 'cooking_long' ? String(rule.minutes) : null);
+          const mins = el.querySelector('[data-late-mark="dish"]')?.getAttribute('data-minutes') ?? null;
+          expect(mins, `${latePct} ${l.order_item_id}`).toBe(rule?.kind === 'dish' && rule.now.minutes !== null ? String(rule.now.minutes) : null);
           expect(el.querySelector('[data-mark="due_now"]') !== null, `${latePct} ${l.order_item_id}`).toBe(rule?.kind === 'due_now');
         }
       // 150 %: D1 (17 of 10 min) and H2 (30 of 10) cook too long, H1 is due; 200 %: D1 is not late any more
-      expect([...seen].sort(), String(latePct)).toEqual(['cooking_long', 'due_now', 'none']);
+      expect([...seen].sort(), String(latePct)).toEqual(['dish', 'due_now', 'none']);
       expect(m.container.querySelector('.pl[data-id="D1"]')!.classList.contains('pl--late'), String(latePct)).toBe(latePct === 150);
       m.unmount();
     }

@@ -1,6 +1,7 @@
 import type { WsServerMessage } from '@pos/events';
 import type { HubResult } from '../../api/hub-admin';
 import type { HubTime } from '../../app/hub-clock';
+import { allergyChips } from '../../components/AllergyNote';
 
 // 03b v1.0.8 §3.3, §3.10, #75 (K4): what the KDS needs from the branch config — its station's name, completion mode,
 // type (batch stations draw four compact columns) and archived flag — from `GET /queries/branch-config` (station
@@ -12,11 +13,17 @@ export interface KdsStationConfig {
   completion_mode: 'two_tap' | 'single_tap' | 'auto_done';
   station_type: 'slot' | 'batch';
   is_archived: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-3: a "Ready at once" station (01a `is_counter`): nothing to cook; absent = false */
+  is_counter?: true;
 }
 
 export interface KdsConfigState {
   station: KdsStationConfig | null;
   hub_time: HubTime | null;
+  /** ⚠️ 03b v1.0.55 KR4-3: the branch's `dish_late_pct`; absent = the default */
+  dish_late_pct?: number;
+  /** ⚠️ 03b v1.0.55 KR4-9: the texts (both languages) of the branch's allergy chips (02q §3.9); absent = none */
+  allergy_chips?: readonly string[];
 }
 
 export interface KdsConfig {
@@ -27,7 +34,7 @@ export interface KdsConfig {
   dispose(): void;
 }
 
-type Reply = { snapshot?: { stations?: unknown }; hub_time?: { now_ms?: unknown; utc_offset_ms?: unknown } } | null;
+type Reply = { snapshot?: { stations?: unknown; engine_settings?: { dish_late_pct?: unknown } | null; table_qr?: unknown }; hub_time?: { now_ms?: unknown; utc_offset_ms?: unknown } } | null;
 
 function stationOf(reply: Reply, stationId: string): KdsStationConfig | null {
   const list = Array.isArray(reply?.snapshot?.stations) ? (reply!.snapshot!.stations as Array<Record<string, unknown>>) : [];
@@ -39,7 +46,14 @@ function stationOf(reply: Reply, stationId: string): KdsStationConfig | null {
     completion_mode: mode === 'single_tap' || mode === 'auto_done' ? mode : 'two_tap',
     station_type: s['station_type'] === 'batch' ? 'batch' : 'slot',
     is_archived: s['is_archived'] === true,
+    ...(s['is_counter'] === true ? { is_counter: true as const } : {}),
   };
+}
+
+function branchOf(reply: Reply): Pick<KdsConfigState, 'dish_late_pct' | 'allergy_chips'> {
+  const pct = reply?.snapshot?.engine_settings?.dish_late_pct;
+  const chips = allergyChips(reply?.snapshot);
+  return { ...(typeof pct === 'number' ? { dish_late_pct: pct } : {}), ...(chips.length === 0 ? {} : { allergy_chips: chips }) };
 }
 
 export function createKdsConfig(o: { stationId: string; load: () => Promise<HubResult<Reply>> }): KdsConfig {
@@ -63,7 +77,7 @@ export function createKdsConfig(o: { stationId: string; load: () => Promise<HubR
     if (r.ok) {
       const t = r.data?.hub_time;
       const hub_time = typeof t?.now_ms === 'number' && typeof t.utc_offset_ms === 'number' ? { now_ms: t.now_ms, utc_offset_ms: t.utc_offset_ms } : current.hub_time;
-      current = { station: stationOf(r.data, o.stationId) ?? current.station, hub_time };
+      current = { station: stationOf(r.data, o.stationId) ?? current.station, hub_time, ...branchOf(r.data) };
       for (const fn of [...listeners]) fn();
     }
     if (again) {

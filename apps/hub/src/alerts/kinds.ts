@@ -152,6 +152,11 @@ export interface AlertKindDef<V = Record<string, unknown>, D = AlertDetails> {
    * recipient target. Always called through `safeLink`, so a throw or a bad result is `null`, never an error.
    */
   link?(values: V): AlertLinkTarget | null;
+  /**
+   * ⚠️ 03b v1.0.55 KR4-5 (QA KR-12): an open alert's details as they are now, in place of those of the raise, on every
+   * signed-in view (frames, inbox, catch-up). Memory only (0 statements). Absent → the stored details.
+   */
+  details_now?(values: V, details: D): D;
   request: AlertRequestDef<V, D> | null;
   /**
    * 01d v1.3.7 §3.5 / §4.2 (03b v1.0.16 D-7): a **counter row** of the alert (a device row reached through a

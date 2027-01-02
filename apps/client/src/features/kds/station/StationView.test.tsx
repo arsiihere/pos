@@ -147,4 +147,51 @@ describe('[03b §3.3] station view', () => {
     expect(m.container.querySelector('.knx')).not.toBeNull();
     expect(m.container.querySelector('.klater')?.textContent).toBe('Later: 1');
   });
+
+  // ⚠️ 03b v1.0.55 KR4-6: why the dishes of Later wait. Plan line `waits_for: { name }` (the hub's station plan)
+  describe('[03b v1.0.55 KR4-6] why a station waits', () => {
+    const at = (h: number, min: number, s = 0) => Date.UTC(2027, 0, 1, h, min, s);
+    type L = { id: string; fire: number; name?: string; waits?: unknown; units?: number; frozen?: boolean; d?: Partial<LineDetail> };
+    const later = (lines: L[], rows: KdsRow[] = []): KdsView => {
+      const v = view(rows, plan(lines.map((l) => [l.id, l.frozen ?? false, l.fire])));
+      const details = new Map(v.details);
+      for (const l of lines) if (l.name !== undefined) details.set(l.id, detail(l.id, { item_name: l.name, units: l.units ?? 1, ...l.d }));
+      return { ...v, details, plan: { ...v.plan!, lines: v.plan!.lines.map((l, i) => ({ ...l, ...(lines[i]!.waits === undefined ? {} : { waits_for: lines[i]!.waits }) })) as StationPlanBody['lines'] } };
+    };
+    const lines = (sel: string) => [...m.container.querySelectorAll(`${sel} .kwait > *`)].map((x) => x.textContent);
+
+    it('one line per dish, reason and start minute, the soonest first, in the empty panel and under Later', () => {
+      show(
+        later([
+          { id: 'T', fire: at(1, 50), name: 'Tikka' },
+          { id: 'S1', fire: at(1, 46, 5), name: 'Seekh', waits: { name: 'Karahi' } },
+          { id: 'S2', fire: at(1, 46, 40), name: 'Seekh', waits: { name: 'Karahi', units: 1 } },
+          { id: 'S3', fire: at(1, 46, 50), name: 'Seekh' },
+          { id: 'S4', fire: at(1, 47), name: 'Seekh', units: 3, waits: { name: 'Karahi' } },
+        ]),
+        at(1, 30),
+      );
+      const want = ['2 Seekh, waiting for the Karahi, start 1:46', '1 Seekh, start 1:46', '3 Seekh, waiting for the Karahi, start 1:47', '1 Tikka, start 1:50'];
+      expect(lines('.kfull')).toEqual(want);
+      expect(lines('.knx')).toEqual(want);
+    });
+
+    it('with cards on the screen only under Later; at most 4 lines, then "+ n more"; Next lines are not in it', () => {
+      const many = Array.from({ length: 6 }, (_, i) => ({ id: `L${i}`, fire: at(13, 40 + i), name: `Dish ${i}` }));
+      show(later([{ id: 'N', fire: at(13, 35), name: 'Naan', frozen: true }, ...many], [row('A')]), at(13, 30));
+      expect(m.container.querySelector('.kfull')).toBeNull();
+      expect(lines('.knx')).toEqual(['1 Dish 0, start 1:40', '1 Dish 1, start 1:41', '1 Dish 2, start 1:42', '1 Dish 3, start 1:43', '+ 2 more']);
+    });
+
+    it('a weighed dish by its weight; a reason without a name is no reason; a line whose name has not come yet is left out; nothing waits → no list', () => {
+      const v = later([{ id: 'F', fire: at(0, 5), name: 'Fish', waits: {}, d: { sale_unit: 'g', quantity: 1250 } }, { id: 'X', fire: at(0, 1) }]);
+      const details = new Map(v.details);
+      details.delete('X'); // its kds_lines has not arrived
+      show({ ...v, details }, at(0, 0));
+      expect(lines('.knx').map((x) => x?.replace(/\u00a0/g, ' '))).toEqual(['1.25 kg Fish, start 12:05']);
+      m.unmount();
+      show(view([]), 0);
+      expect(m.container.querySelector('.kwait')).toBeNull();
+    });
+  });
 });

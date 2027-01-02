@@ -1,4 +1,4 @@
-import { renderText } from '@pos/domain';
+import { dishDue, lateFromDishes, renderText } from '@pos/domain';
 import { ORDER_EXIT_AFTER_SERVED_MS, type EngineState } from '@pos/engine';
 import type { DirectoryInput, EventDraft } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,6 +7,10 @@ import { commandRegistry } from '../../src/commands/route';
 import { buildLineDetails } from '../../src/kds/details';
 import { returnToKitchenCommand } from '../../src/orders/commands/return-to-kitchen';
 import { orderLines } from '../../src/orders/exports';
+import { seatingOrdersBody } from '../../src/orders/queries/seating-orders';
+import { lateDish, madeAgain } from '../../src/orders/round-late';
+import { currentDirectory } from '../../src/auth/guards';
+import { tableMapBody } from '../../src/tables/queries';
 import { voidUnits } from '../../src/orders/ledger';
 import { renderJob } from '../../src/print/render/jobs';
 import { branchConfig, runBranchConfigHooks, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -245,6 +249,42 @@ const RETURN_LINKS = { line_kind: 'item', parent_order_item_id: null, deal_id: n
 // ------------------------------------------------------------------------------------------- §3.8 / §6.7
 
 describe('ReturnToKitchen (02b §6.7, §3.8)', () => {
+  it('[03b v1.0.55 KR4-11 · QA KR-11] made again 32 minutes after the round\'s time: tile and sheet say the new dish\'s own time, never late before it is', async () => {
+    open();
+    const MIN = 60_000;
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_TAKER' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }, { order_item_id: 'N2', item_id: FX.naan }] });
+    cookAndServe(order_id, 'N1');
+    const P = (hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').get(order_id) as { ready_at_ms: number }).ready_at_ms;
+    const look = () => {
+      const now = hub.clock.branchNow();
+      const map = tableMapBody(hub.deps.db, { staffId: 'S_TAKER', deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state: engine(), now } });
+      const tile = map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((t) => t.table_id === FX.table)!;
+      const sheet = seatingOrdersBody(hub.deps.db, engine(), currentDirectory(hub.app), 'SEAT1', now, { warn: () => undefined }).orders[0]!;
+      return { tile_late: tile.late_min, tile_food: tile.next_promise_ms, sheet_late: lateFromDishes({ ...sheet, now_ms: now })?.minutes ?? null, sheet_food: sheet.promise_ms };
+    };
+    // N2 is not out yet: the round's own time still counts
+    expect(look()).toMatchObject({ tile_food: P, sheet_food: P });
+    hub.clock.set(P + 20 * MIN);
+    cookAndServe(order_id, 'N2');
+    hub.clock.set(P + 32 * MIN);
+    expect(await ret(signIn('S_TAKER'), { order_item_id: 'N1', return_order_item_id: 'R1', mode: 'remake' })).toMatchObject({ status: 200 });
+    const check = () => {
+      const ready = madeAgain(engine(), 'R1')!.ready_ms!;
+      expect(ready).toBeGreaterThan(hub.clock.branchNow());
+      expect(look()).toEqual({ tile_late: null, tile_food: ready, sheet_late: null, sheet_food: ready });
+    };
+    // sent, not yet fired: the moment the waiter's tablet reads the floor
+    expect(engine().lines.R1!.fired_at).toBeNull();
+    check();
+    fire('R1');
+    check();
+    // and late by its own time, counted from it
+    const due = dishDue(lateDish(engine().lines.R1!))!;
+    hub.clock.set(due + 5 * MIN);
+    expect(look()).toMatchObject({ tile_late: 5, sheet_late: 5 });
+  });
+
   it('[02b #25] fix: planOrder groups present, OrderLinesAdded + ItemAdded (money 0, return_of), cook_ms_override = adjust_time_ms; no ItemReturned', async () => {
     open();
     const o1 = servedNaan();

@@ -1,4 +1,4 @@
-import { lateMinutes } from '@pos/domain';
+import { lateFromDishes, lateMinutes } from '@pos/domain';
 import { goesWith, isSlipLine, planRelease, type EngineState, type GoesWithLine } from '@pos/engine';
 import { AlertDetailsBase, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -7,6 +7,10 @@ import { defineAlertKind } from '../alerts/kinds.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { identifierText } from '../voids/identifier.js';
 import { rootPlacedAtSql, tokenDate } from '../kds/token-date.js';
+import { lateDishAt } from '../orders/round-late.js';
+import { lineName } from '../kds/line-names.js';
+import type { HubDeps } from '../server.js';
+import { slowestOf } from './waits-for.js';
 
 // 03a §6.4: the three kinds 03a registers, at module load (index.ts imports this file statically, so the kinds exist
 // before boot replays the `alerts` projection, 01d §3.5 / P-8). §3.8 slip_warning, §3.10 station_overload, AD-8
@@ -32,7 +36,11 @@ export const SlipWarningValues = z.object({
 export type SlipWarningValues = z.infer<typeof SlipWarningValues>;
 
 /** §3.8 `details_schema { minutes_late, lines: [{ name, quantity, state }] }`: picked and required from 01d v1.1.2 D-1. */
-export const SlipWarningDetails = AlertDetailsBase.pick({ minutes_late: true, lines: true }).required();
+// ⚠️ 03b v1.0.55 KR4-5: + the dish it is about (`item`, its `station_name`), since when its minutes count, and how many
+// other dishes are late too; absent on a card raised before v1.0.55.
+export const SlipWarningDetails = AlertDetailsBase.pick({ minutes_late: true, lines: true })
+  .required()
+  .extend(AlertDetailsBase.pick({ item: true, station_name: true, late_since_ms: true, late_more: true }).shape);
 export type SlipWarningDetails = z.infer<typeof SlipWarningDetails>;
 
 /** One line's ItemAdded facts the engine state does not keep: its card name and its goes-with keys. */
@@ -134,6 +142,70 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
   return out;
 }
 
+const cartLine = (order_item_id: string): string => order_item_id.replace(/-p\d+$/, ''); // 02b §3.2 step 4a: the pieces of one line
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-5: the dish "Running late" is about, and its minutes: the orders' latest dish by its own time
+ * (`lateFromDishes`, the Pass's number), or, while none is late by its own time yet, the slowest open dish against the
+ * promise. Nothing open → nothing to name.
+ */
+function slipDish(state: EngineState, slip: { order_ids: readonly string[]; promise: number }, facts: ReadonlyMap<string, Pick<LineFacts, 'name'>>, now: number): Partial<SlipWarningDetails> {
+  const open = [...new Set(slip.order_ids)].flatMap((order_id) => state.orders[order_id]?.line_ids ?? []).flatMap((id) => {
+    const l = state.lines[id];
+    return l === undefined || isPlaceholder(l) || (l.stage !== 'added' && l.stage !== 'cooking') ? [] : [l];
+  });
+  const named = (l: EngineState['lines'][string]) => ({
+    item: facts.get(l.order_item_id)?.name || l.order_item_id,
+    station_name: (branchConfig()?.stations.find((s) => s.station_id === l.station_id)?.name ?? state.config?.stations.find((s) => s.station_id === l.station_id)?.name ?? l.station_id).slice(0, 40),
+  });
+  const dishes = open.flatMap((l) => lateDishAt(l) ?? []);
+  const late = lateFromDishes({ late_dishes: dishes.map((d) => ({ ...d, name: d.order_item_id })), late_queue_ms: null, now_ms: now });
+  if (late !== null) {
+    const more = new Set(dishes.filter((d) => now >= d.orange_ms).map((d) => cartLine(d.order_item_id))).size - 1;
+    const since = dishes.find((d) => d.order_item_id === late.name)!.due_ms;
+    return { ...named(state.lines[late.name!]!), minutes_late: late.minutes, late_since_ms: since, ...(more > 0 ? { late_more: more } : {}) };
+  }
+  const slowest = slowestOf(state, open);
+  if (slowest === undefined) return {};
+  // ⚠️ KR4-5 (QA KR-5): over its own time though not orange yet: its own due time, else the card counts from the promise for
+  // good and says another number than the Pass a minute later
+  const due = lateDishAt(slowest)?.due_ms;
+  const minutes = due === undefined ? 0 : lateMinutes(now, due);
+  return { ...named(slowest), ...(minutes > 0 ? { minutes_late: minutes, late_since_ms: due! } : { late_since_ms: slip.promise }) };
+}
+
+/** the running hub's engine state and clock, for `slipDetailsNow` (registerSlipNow, at the server build) */
+let live: { state: () => EngineState; now: () => number } | null = null;
+export function registerSlipNow(deps: Pick<HubDeps, 'state' | 'clock'>): void {
+  live = { state: () => deps.state.get(), now: () => deps.clock.branchNow() };
+}
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-5 (QA KR-12): the dish and the minutes of an open "Running late" as they are now: a Start after the
+ * raise moves the dish's due time, and the named dish may be out. The names are in memory (kds/line-names). A dish on the
+ * fire and not over its own time counts from that time (still ahead: no minutes), never from the promise. Nothing open or a
+ * name not known → the details of the raise.
+ */
+export function slipDetailsNow(values: SlipWarningValues, details: SlipWarningDetails): SlipWarningDetails {
+  if (live === null) return details;
+  const state = live.state();
+  const now = live.now();
+  const ids = [...new Set(values.order_ids)].flatMap((id) => state.orders?.[id]?.line_ids ?? []);
+  const facts = new Map(ids.flatMap((id) => {
+    const name = lineName(id);
+    return name === null ? [] : [[id, { name }] as const];
+  }));
+  const open = ids.flatMap((id) => (state.lines[id]?.stage === 'added' || state.lines[id]?.stage === 'cooking' ? [state.lines[id]!] : []));
+  if (open.length === 0 || open.some((l) => !facts.has(l.order_item_id))) return details;
+  const promise = Math.min(...values.order_ids.flatMap((id) => state.orders[id]?.promise_ms ?? []));
+  const dish = slipDish(state, { order_ids: values.order_ids, promise }, facts, now);
+  if (dish.item === undefined) return details;
+  const rest = { ...details };
+  delete rest.late_more;
+  const since = dish.minutes_late === undefined ? (lateDishAt(slowestOf(state, open)!)?.due_ms ?? promise) : dish.late_since_ms!;
+  return { ...rest, ...dish, late_since_ms: since, minutes_late: dish.minutes_late ?? lateMinutes(now, since) };
+}
+
 /**
  * §3.8 the slip card's `details`.
  * - minutes_late: ⚠️ 03a v1.2.17 L-2 / L-6 (owner 2026-12-05): `@pos/domain` lateMinutes(estimate, promise), whole
@@ -149,9 +221,11 @@ export function slipDetails(
   state: EngineState,
   slip: { order_ids: readonly string[]; estimate: number; promise: number },
   facts: ReadonlyMap<string, LineFacts>,
+  now: number = slip.estimate,
 ): SlipWarningDetails {
   return {
     minutes_late: lateMinutes(slip.estimate, slip.promise),
+    ...slipDish(state, slip, facts, now),
     lines: slipLines(state, slip.order_ids, true).map((l) => {
       const f = facts.get(l.order_item_id);
       return { name: f?.name || l.order_item_id, quantity: l.units, state: l.stage };
@@ -203,6 +277,7 @@ export const SLIP_WARNING = defineAlertKind<SlipWarningValues, SlipWarningDetail
   labels: { card: 'alert.slip_warning.card', lock: 'alert.slip_warning.lock' },
   // ⚠️ Changed by 01d v1.3 (L-4c), 03a v1.2.5 §4.2: the deep-link target, the group's oldest order = the subject (§3.13.1 row 7)
   link: (v) => ({ type: 'order', order_id: v.order_ids[0]! }),
+  details_now: slipDetailsNow,
   request: {
     answers: ['accept', 'decline'],
     right: { mode: 'named' },

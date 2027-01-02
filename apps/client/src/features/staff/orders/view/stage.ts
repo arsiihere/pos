@@ -89,6 +89,7 @@ export function lineStage(line: SeatingLine, held: HeldRound = null): Stage | nu
       if (!line.fired && held !== null) return { key: held === 'after' ? 'stage.held_after' : 'stage.held', tone: 'warn', icon: 'clock' };
       return line.fired ? { key: 'stage.sent', tone: 'info', icon: 'send' } : { key: 'stage.later', tone: 'mute', icon: 'clock' };
     case 'cooking':
+      if (line.not_cooked === true) return { key: 'pass.r4.not_served', tone: 'warn', icon: 'clock' }; // ⚠️ 03b v1.0.55 KR4-3 (QA KR-6)
       return { key: 'stage.cooking', tone: 'warn', icon: 'pulse' };
     case 'done':
       return { key: 'stage.ready', tone: 'ok', icon: 'checkc' };

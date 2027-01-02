@@ -19,11 +19,12 @@ import type { MarkServedPayload, OrdersCatchUp, SeatingLine, SeatingOrder, Seati
 import { LateCard } from '../late/LateCard';
 import { releasable } from '../late/ReleaseSheet';
 import { lateCards, LateAlertsContext, type SlipRef } from '../late/late-groups';
+import { lateMoreOf, lateNowOf } from '../late/late-now';
 import { money, MONEY_DIR } from '../money';
 import { queueOf } from '../queue/enqueue';
 import { MarkServedSheet } from '../actions/MarkServedSheet';
 import { enqueueMeta, LineActions, servedCandidatesOf, showEnqueued, type LineOrder } from '../view/LineActions';
-import { isWeightPending } from '../view/stage';
+import { isServed, isWeightPending } from '../view/stage';
 import { concerns, createLiveReader, idsOf, ORDER_FRAMES, SEATING_FRAMES, type LiveReader } from './refetch';
 import { allServed, QueuedRound, Round } from './Round';
 import { ZoneUndo } from './ZoneUndo';
@@ -237,6 +238,13 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     placedAt: (id) => caught?.orders.find((o) => o.order_id === id)?.placed_at ?? null,
     tableNames: names,
     done: new Set([...answered, ...gone]),
+    now_ms: shell.clock.nowMs(),
+    lateOf: (ids) => {
+      const mine = orders.filter((o) => ids.includes(o.order_id));
+      const late = lateNowOf(mine, shell.clock.nowMs());
+      return late == null ? late : { ...late, more: lateMoreOf(mine, shell.clock.nowMs()) };
+    },
+    onItsWay: (ids, item) => orders.some((o) => ids.includes(o.order_id) && o.lines.some((l) => l.name === item && l.live_units > 0 && !isServed(l) && (l.stage === 'added' || l.stage === 'cooking'))),
   });
 
   // a grouped card whose orders have nothing left to send or hurry is resolved (the hub closes it with them)

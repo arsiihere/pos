@@ -783,7 +783,7 @@ describe('[03b §4.5 A-1] ready_window_ms, kds_offline_ms: optional V4 engine_se
       inventory_variance_pct_bp: 300,
       inventory_variance_value_minor: 50_000,
       // ⚠️ 03b v1.0.46 KR3-18 / KR3-20 (01a v2.17 A-4): 1.5 × cooking time; buzz on, sound off
-      dish_late_pct: 150,
+      dish_late_pct: 125, // ⚠️ 03b v1.0.55 KR4-3: was 150
       pass_vibrate: true,
       pass_sound: false,
       inventory_count_at_close: 'warn', // ⚠️ 08 v1.4.7 E4-1 (01a A-5)

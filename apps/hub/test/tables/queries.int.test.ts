@@ -469,6 +469,8 @@ describe('table-map (§6.17)', () => {
       cooking_rounds: 0,
       late_min: null,
       late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
+      late_dishes: [], // ⚠️ 03b v1.0.55 KR4-2
+      late_queue_ms: null,
       held_orders: 0,
       held_only: false, // ⚠️ 02a v1.1.17 DN-32
       naan_held_orders: 0,
@@ -502,6 +504,8 @@ describe('table-map (§6.17)', () => {
       cooking_rounds: 0,
       late_min: null,
       late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
+      late_dishes: [], // ⚠️ 03b v1.0.55 KR4-2
+      late_queue_ms: null,
       held_orders: 0,
       held_only: false, // ⚠️ 02a v1.1.17 DN-32
       naan_held_orders: 0,

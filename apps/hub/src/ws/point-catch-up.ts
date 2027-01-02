@@ -1,17 +1,18 @@
 import type { LineDetail } from '@pos/domain';
 import { isOrderInEngine, priorityOfLine, stationView, type EngineState, type LinePriority } from '@pos/engine';
-import type { KdsStationBody, PointOrderMeta, PointStation, WsPointLines, WsPointViewRefresh } from '@pos/events';
+import type { KdsStationBody, MadeAgain, PointOrderMeta, PointStation, WsPointLines, WsPointViewRefresh } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { buildLineDetails, devicePoint, pointOfLine } from '../kds/contracts.js';
 import { bagReadyAtOf } from '../kds/exports.js';
+import { madeAgain } from '../orders/round-late.js';
 import { DEVICE_MAP_EVENT_TYPES, screenStations } from '../kds/device-roles.js';
 import { takeoverStations } from '../kds/presence.js';
 import { stationHasPrinter } from '../print/api.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from './catch-up.js';
-import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, heldOverDay, tableMovedOrderIds } from './kds-catch-up.js';
+import { DEFAULT_SOUND_VOLUME, doneUndone, heldOfOrders, heldOverDay, plannedLineIds, tableMovedOrderIds } from './kds-catch-up.js';
 import { wsHubFor } from './server.js';
 
 // 03b §6.15, §6.16 (task b21): the `point_view` catch-up part (staff sockets on a device with a point, §3.4) and the
@@ -20,7 +21,7 @@ import { wsHubFor } from './server.js';
 //   (added / cooking / done) whose point (pointOfLine, §3.1) is this point — oldest first, lines in the order's line
 //   order with stage and handed_over, the open Ready (`pass_orders.ready_at`, `ready_by`) — and one `kds_station` body
 //   per station of the point under takeover. 4 statements whatever the takeovers: buildLineDetails 2 (the orders'
-//   lines and the takeover stations' Now / Next together), pass rows 1 (Ready rows ∪ handed lines), settings + lanes of
+//   lines and the takeover stations' Now / planned lines together), pass rows 1 (Ready rows ∪ handed lines), settings + lanes of
 //   the point's stations 1.
 // - Frame: after every commit, per Pass socket, the details of the lines its point shows (the point's live lines and
 //   the Now / planned lines of its takeover stations) that this socket has not been given yet (catch-up, an earlier
@@ -47,11 +48,13 @@ const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 
  * too; null off a batch station) and `priority` (the engine view's, 03a v1.2.10 §3.5.7 PR-8; null on a line that is
  * not priority), both memory.
  */
-export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null };
+// ⚠️ 03b v1.0.55 KR4-10, KR4-11: + `done_at` (the engine line's, null until done) and `made_again` (a dish the guest sent
+// back: since when, and the new dish's own ready time), both memory
+export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null; done_at: number | null; made_again: MadeAgain | null; fired_at: number | null };
 // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): started_at = the engine line's (null while waiting), so a grouped Done on the Pass
 // sends the part that started last first
 // ⚠️ 03b v1.0.33 KQ18-4: + `fired_at` (null = not fired yet: the Pass offers "Due 1:38 · Start now?", never the print guard)
-export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null; fired_at: number | null };
+export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null };
 export interface PointViewBody {
   point_id: string;
   stations: PointStation[];
@@ -69,7 +72,7 @@ export interface PointViewBody {
 
 const serveOf = (state: EngineState, id: string, now: number, memo?: Map<string, number>): ServeFields => {
   const l = state.lines[id]!;
-  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null };
+  return { group_id: l.group_id, serve_mode: l.serve_mode, load_id: l.load_id, priority: priorityOfLine(state, l, now, memo) ?? null, done_at: l.done_at, made_again: madeAgain(state, id), fired_at: l.fired_at };
 };
 
 /** The live lines of `point_id` whose order is in the engine (memory). */
@@ -264,7 +267,9 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   // one read for the card stations and the takeover stations together
   const settings = settingsOf(db, [...new Set([...stationIds, ...takeovers])]);
   const views = new Map(takeovers.map((id) => [id, stationView(state, id, now)]));
-  const takeoverLineIds = [...views.values()].flatMap((v) => [...v.now, ...v.next].map((l) => l.order_item_id));
+  // ⚠️ 03b v1.0.55 KR4-6: every planned line, as the station's own body (was Now and Next)
+  const planned = new Map([...views].map(([id, v]) => [id, plannedLineIds(state, id, v)]));
+  const takeoverLineIds = [...[...views.values()].flatMap((v) => v.now.map((l) => l.order_item_id)), ...[...planned.values()].flat()];
   const details = buildLineDetails(db, state, [...new Set([...lineIds, ...takeoverLineIds])]);
 
   const orderIds = [...new Set(lineIds.map((id) => state.lines[id]!.order_id))];
@@ -299,7 +304,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     const lines = order.line_ids.flatMap((id): PointLine[] => {
       const d = details.get(id);
       if (!lineSet.has(id) || d === undefined) return [];
-      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at, fired_at: state.lines[id]!.fired_at }];
+      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at }];
     });
     if (lines.length === 0) continue;
     // the catch-up's COD mark is the 'c' rows below (orderMetaOf never sets `cod`; only the live path adds it)
@@ -334,8 +339,8 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
             ? []
             : [{ ...d, stage: l.stage, fired_at: l.fired_at, started_at: l.started_at, mark: l.mark, done_undone: doneUndone(state, l.order_item_id), load_id: l.load_id, priority: l.priority ?? null, planned_ready_ms: l.planned_ready_ms }]; // ⚠️ 03b v1.0.18 (BUG-25)
         }),
-        details: view.next.flatMap((l) => {
-          const d = details.get(l.order_item_id);
+        details: planned.get(station_id)!.flatMap((id) => {
+          const d = details.get(id);
           return d === undefined ? [] : [d];
         }),
       };
@@ -409,6 +414,13 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
   // was on when its details were given (an engine station change sends the line again)
   const stationsGiven = new Map<string, Set<string>>();
   const lineStation = new Map<string, Map<string, string>>();
+  // ⚠️ 03b v1.0.55 KR4-11: the ready minute each Pass was last told of a dish made again; a re-plan that moves it sends
+  // the line again (no other line, so a commit with none costs nothing)
+  const toldReady = new Map<string, number | null>();
+  const readyMinute = (state: EngineState, id: string): number | null => {
+    const at = madeAgain(state, id)?.ready_ms ?? null;
+    return at === null ? null : Math.floor(at / 60_000);
+  };
   // ⚠️ 12 v1.6 (QA round 2, bug 30): per Pass socket, the point whose view it holds (catch-up or a refresh); a socket
   // whose device gains / changes its point while signed in gets that point's view (below), never placeholders
   const pointGiven = new Map<string, string | null>();
@@ -531,6 +543,17 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     const changed = new Set<string>();
     for (const e of appended) {
       if (UNIT_CHANGES.has(e.event_type)) changed.add((e.payload as { order_item_id: string }).order_item_id);
+    }
+
+    // ⚠️ 03b v1.0.55 KR4-11: the dishes made again whose ready time moved (memory)
+    for (const id in state.lines) {
+      if (madeAgain(state, id) === null) {
+        toldReady.delete(id);
+        continue;
+      }
+      const at = readyMinute(state, id);
+      if (toldReady.has(id) && toldReady.get(id) !== at && state.lines[id]!.stage !== 'done') changed.add(id);
+      toldReady.set(id, at);
     }
 
     // Q-47 (§6.16): the orders of the seatings a table event of this commit touched (1 statement, only with such an event).

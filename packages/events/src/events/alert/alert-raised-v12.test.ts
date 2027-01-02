@@ -13,11 +13,11 @@ const fixture = (name: string): Record<string, unknown> =>
 const withTarget = (permission: string) => ({ ...(fixture('AlertRaised.v11.json').payload as Record<string, unknown>), target: { kind: 'permission', permission } });
 
 describe('[05 v1.0.103 FB-13] AlertRaised v12', () => {
-  it('is the latest; a stored v11 upcasts to v12 unchanged', () => {
-    expect(latestVersion('AlertRaised')).toBe(12);
+  it('a stored v11 upcasts to the latest (⚠️ 03b v1.0.55 KR4-5: v13) unchanged', () => {
+    expect(latestVersion('AlertRaised')).toBe(13);
     const stored = fixture('AlertRaised.v11.json');
     const up = parseEvent(stored);
-    expect(up.schema_version).toBe(12);
+    expect(up.schema_version).toBe(13);
     expect(up.payload).toEqual(stored.payload);
   });
 

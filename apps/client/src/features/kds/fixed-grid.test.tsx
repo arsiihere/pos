@@ -46,6 +46,18 @@ describe('[03b v1.0.40 KQ23-15] fixedCardHeight', () => {
 });
 
 describe('[03b v1.0.40 KQ23-15] arrangeSlots / slotsPending', () => {
+  it('[03b v1.0.55 KR4-7 · QA KR-4] 2 roti are done one after the other: the card keeps its own place, whatever gap the first piece stood in for a moment', () => {
+    // a gap at the top left, then the cooking card r1 + r2 and two other cards
+    const before = ['gone', 'r1', 'x', 'y'];
+    // r2 is done first: for a moment a card of its own, in the gap
+    const between = arrangeSlots(['r1', 'x', 'y', 'r2'], before, (id) => id).map((s) => s.key);
+    expect(between).toEqual(['r2', 'r1', 'x', 'y']);
+    // then r1 is done: one card again, headed by r1
+    const one = (id: string) => (id === 'r1' || id === 'r2' ? 'r1' : id);
+    expect(arrangeSlots(['r1', 'x', 'y'], between, one)).toEqual([{ key: 'r2', gap: true }, { key: 'r1', gap: false }, { key: 'x', gap: false }, { key: 'y', gap: false }]);
+    // a piece that joins a cooking card (Start on the later part) leaves that card where it is as well
+    expect(arrangeSlots(['a', 'z'], ['a2', 'z', 'a'], (id) => (id === 'a2' ? 'a' : id)).map((s) => (s.gap ? '-' : s.key))).toEqual(['-', 'z', 'a']);
+  });
   it('a gone card is a gap in its place, a moved one keeps its slot', () => {
     expect(arrangeSlots(['T3', 'T4'], null)).toEqual([{ key: 'T3', gap: false }, { key: 'T4', gap: false }]);
     const slots = arrangeSlots(['T4', 'T3'], ['T1', 'T3', 'T4']);

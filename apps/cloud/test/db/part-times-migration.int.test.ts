@@ -57,9 +57,10 @@ describe('[01a v2.7.3 §5.2a, #201] cloud migration 0016_part_times.sql (STAB-5)
       // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
       // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more. [01a v2.18 release bump]
       // 0038 (08 v1.4.7 E4-1, 01a v2.23 A-5) bumps every branch once more. [08 v1.4.7 release bump]
-      ['b0', preVersions.b0! + 9],
-      ['b1', preVersions.b1! + 10],
-      ['b2', preVersions.b2! + 10],
+      // 0052 (03b v1.0.55 KR4-3) bumps every branch once more.
+      ['b0', preVersions.b0! + 10],
+      ['b1', preVersions.b1! + 11],
+      ['b2', preVersions.b2! + 11],
     ]);
   });
 });

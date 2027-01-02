@@ -6,6 +6,11 @@ import { readOnlyDb } from '../../src/engine-host/read-only-tx';
 import { buildLineDetails } from '../../src/kds/contracts';
 import { loadDeviceMaps } from '../../src/kds/device-roles';
 import { kdsPresenceTick } from '../../src/kds/presence';
+import { currentDirectory } from '../../src/auth/guards';
+import type { OrderView } from '../../src/orders/contracts';
+import { orderLines } from '../../src/orders/exports';
+import { toSeatingOrder } from '../../src/orders/queries/seating-orders';
+import { linesReady } from '../../src/orders/round-promise';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { kdsStationBody } from '../../src/ws/kds-catch-up';
 import { pointViewBody, type PointViewBody } from '../../src/ws/point-catch-up';
@@ -107,13 +112,13 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
           identifier: details.get('A1')!.identifier,
           placed_at: engine().orders[a]!.placed_at,
           lines: [
-            { ...details.get('A1')!, ...serve('A1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A1!.fired_at },
-            { ...details.get('A2')!, ...serve('A2'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A2!.fired_at },
+            { ...details.get('A1')!, ...serve('A1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A1!.fired_at, done_at: null, made_again: null },
+            { ...details.get('A2')!, ...serve('A2'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A2!.fired_at, done_at: null, made_again: null },
           ],
           ready: null,
           ...NO_PICKUP, // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5)
         },
-        { order_id: b, identifier: details.get('B1')!.identifier, placed_at: engine().orders[b]!.placed_at, lines: [{ ...details.get('B1')!, ...serve('B1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.B1!.fired_at }], ready: null, ...NO_PICKUP },
+        { order_id: b, identifier: details.get('B1')!.identifier, placed_at: engine().orders[b]!.placed_at, lines: [{ ...details.get('B1')!, ...serve('B1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.B1!.fired_at, done_at: null, made_again: null }], ready: null, ...NO_PICKUP },
       ],
       takeovers: [],
     });
@@ -246,6 +251,34 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
     expect(framed.find((l) => l.order_item_id === 'R1')!.serve_mode).toBe('immediate');
     expect(framed.find((l) => l.order_item_id === 'C1')!.serve_mode).toBe('sync');
     for (const f of pointLines(pass)) WsPointLines.parse(f);
+    // ⚠️ 03b v1.0.55 KR4-4 (QA KR-1): a live line says when it was fired (null = not yet), as the catch-up does
+    for (const l of framed) expect(l, l.order_item_id).toHaveProperty('fired_at');
+    expect(framed.find((l) => l.order_item_id === 'C1')!.fired_at).toBeNull();
+
+    // ⚠️ 03b v1.0.55 KR4-11: the dish sent back is made again, since the return, with its own ready time; the Pass's live
+    // line, its catch-up and the waiter's line say one thing
+    const back = engine().lines.R1!;
+    const again = { since_ms: back.arrived_at, ready_ms: linesReady(engine(), ['R1']) };
+    expect(again.ready_ms).toBeGreaterThan(again.since_ms);
+    expect(framed.find((l) => l.order_item_id === 'R1')).toMatchObject({ made_again: again, done_at: null });
+    expect(framed.find((l) => l.order_item_id === 'C1')).toMatchObject({ made_again: null, done_at: null });
+    const passLine = () => body().orders.flatMap((o) => o.lines).find((l) => l.order_item_id === 'R1')!;
+    const sheetOrder = { order_id, held: false, ready_at_ms: null, lines: orderLines(hub.deps.db, [order_id]).get(order_id)! } as unknown as OrderView;
+    const sheetLine = () => toSeatingOrder(engine(), currentDirectory(hub.app), sheetOrder, now(), new Map()).lines.find((l) => l.order_item_id === 'R1')!;
+    expect(passLine().made_again).toEqual(again);
+    expect(sheetLine().made_again).toEqual(again);
+    // started late: its ready time moves, and the Pass is told
+    hub.clock.advance(9 * 60_000);
+    append(hub, [{ stream_type: 'station', stream_id: station_id, event_type: 'FireDispatched', payload: { station_id, order_item_ids: ['R1'], load_id: null, due_at: now(), reason: 'pulled' } }]);
+    append(hub, [on('ItemStarted', { order_item_id: 'R1', started_at: now(), source: 'tap' })]);
+    await settle();
+    const moved = { since_ms: again.since_ms, ready_ms: linesReady(engine(), ['R1'])! };
+    expect(moved.ready_ms).toBeGreaterThan(again.ready_ms!);
+    expect(pointLines(pass).flatMap((f) => f.lines).filter((l) => l.order_item_id === 'R1').at(-1)!.made_again).toEqual(moved);
+    expect(sheetLine().made_again).toEqual(moved);
+    // ⚠️ KR4-10: done: since when it stands
+    append(hub, [on('ItemDone', { order_item_id: 'R1', done_at: now(), source: 'tap' })]);
+    expect(passLine()).toMatchObject({ stage: 'done', done_at: engine().lines.R1!.done_at, made_again: { since_ms: again.since_ms, ready_ms: engine().lines.R1!.done_at } });
   });
 
   it('[03b v1.0.12 #90] a point_view line carries the engine line\'s started_at: null while waiting, set after ItemStarted (STAB-5 Q5)', async () => {
@@ -380,7 +413,7 @@ describe('[03b §6.16] point_lines frame (b21)', () => {
     expect(WsPointLines.parse(frames[0])).toEqual({
       type: 'point_lines',
       point_id: 'P1',
-      lines: [...buildLineDetails(hub.deps.db, engine(), ['B1', 'B2']).values()].map((d) => ({ ...d, ...serve(d.order_item_id) })),
+      lines: [...buildLineDetails(hub.deps.db, engine(), ['B1', 'B2']).values()].map((d) => ({ ...d, ...serve(d.order_item_id), done_at: null, made_again: null, fired_at: null })), // ⚠️ 03b v1.0.55 KR4-10, KR4-11, KR4-4
       orders: [{ order_id: b, ...NO_PICKUP }],
     });
   });

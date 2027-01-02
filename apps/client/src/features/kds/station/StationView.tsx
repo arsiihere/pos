@@ -5,16 +5,18 @@ import { KDS_GRID, kdsGridId, useFixedGrid, useStableSlots } from '../fixed-grid
 import { onSlotsChanged } from '../slots';
 import type { KdsRow, KdsView } from '../store';
 import { LineRow } from './LineRow';
+import type { LateRule } from './LineTimer';
 import { isReturn, ON_TOP } from './MarkTag';
 import { nextOf, NextColumn } from './NextColumn';
-import { groupNow, partsOf, roundsOf } from './parts';
+import { joinWaiting, partsOf, roundsOf } from './parts';
+import { WaitLines, waitLines } from './WaitLines';
 
 // 03b v1.0.8 §3.3, §8, #70, Q-50 (K2; frames 03b-S01 Kds, Kds1280, KdsRush, KdsRush1280, KdsEmpty): the station
 // view. Now = the store's rows in append order (new lines join at the end, Done leaves after its undo window, nothing
 // visible reorders), with mark / return lines (RETURN, BOOST, EXPEDITE) on top in red; a moved line keeps its row.
 // Next / Later on the right. 1920: 3 columns, Next 440 px; the 1280 wall tablet: 2 columns of compact cards, Next
 // 340 px (`kgrid--1280`, kds-03-additions.css, IR-14). Re-renders on onSlotsChanged (03c's printed tag, Reprint).
-// 03b v1.0.11 §3.3 (STAB-5): a split line's parts in one stage are one row (`groupNow`); its actions get the row.
+// 03b v1.0.11 §3.3 (STAB-5): a split line's parts in one stage are one row (`groupNow` in `joinWaiting`); its actions get the row.
 
 /** the 1280 × 800 wall tablet (frames Kds1280, KdsRush1280) */
 export const COMPACT_QUERY = '(max-width: 1400px)';
@@ -52,11 +54,17 @@ export interface StationViewProps {
   nextFooter?: ReactNode;
   /** K3: rows a batch tap just changed (highlighted together) */
   highlight?: ReadonlySet<string>;
+  /** ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): the parts of each tap on its way, one card until all changed stage */
+  together?: ReadonlyArray<readonly string[]>;
   /** K4: a batch station (frames KdsBatch*): four compact columns at 1920 (`kgrid--batch`, IR-14) */
   batch?: boolean;
+  /** ⚠️ 03b v1.0.55 KR4-3: how this branch and station count "late" */
+  rule?: LateRule;
+  /** ⚠️ 03b v1.0.55 KR4-9: the texts of the branch's allergy chips */
+  allergyChips?: readonly string[];
 }
 
-export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, batch }: StationViewProps) {
+export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, messageFor, nextFooter, highlight, together, batch, rule, allergyChips }: StationViewProps) {
   const narrow = useCompact();
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
@@ -68,9 +76,12 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const slots = useStableSlots(kdsGridId(view.station?.station_id ?? ''));
   const gridRef = useFixedGrid(narrow ? KDS_GRID.compact : KDS_GRID.wide);
   const station = view.station;
-  const rows = nowOrder(groupNow(view.rows));
+  // ⚠️ 03b v1.0.55 KR4-13: the waiting part of a cooking dish is in its row, not in Next / Later
+  const { rows: joined, plan } = joinWaiting(view, together);
+  const rows = nowOrder(joined);
   const rounds = roundsOf(view);
-  const empty = rows.length === 0 && nextOf(view.plan).next.length === 0;
+  const waits = waitLines(plan, view.details, utcOffsetMs);
+  const empty = rows.length === 0 && nextOf(plan).next.length === 0;
   const cardSlots = slots.arrange(
     rows.map((r) => r.order_item_id),
     (id) => rows.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id,
@@ -98,6 +109,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
           </span>
           <b>{t('kds.empty')}</b>
           <span>{t('kds.empty_sub')}</span>
+          <WaitLines lines={waits} />
         </div>
       ) : (
         <section className="ksec">
@@ -127,6 +139,8 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
                 hasPrinter={station?.has_printer ?? false}
                 highlight={partsOf(row).some((p) => highlight?.has(p.order_item_id) === true)}
                 {...(row.load_id != null && row.stage !== 'done' && rounds.has(row.load_id) ? { round: rounds.get(row.load_id)! } : {})}
+                {...(rule === undefined ? {} : { rule })}
+                {...(allergyChips === undefined ? {} : { allergyChips })}
                 {...(actionsFor === undefined ? {} : { actions: actionsFor(row) })}
                 {...(messageFor === undefined ? {} : { message: messageFor(row) })}
               />
@@ -135,7 +149,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
           </div>
         </section>
       )}
-      <NextColumn plan={view.plan} details={view.details} nowMs={nowMs} rounds={rounds} {...(view.flagged === undefined ? {} : { flagged: view.flagged })} {...(nextFooter === undefined ? {} : { footer: nextFooter })} />
+      <NextColumn plan={plan} details={view.details} nowMs={nowMs} rounds={rounds} waits={waits} {...(view.flagged === undefined ? {} : { flagged: view.flagged })} {...(nextFooter === undefined ? {} : { footer: nextFooter })} />
     </main>
   );
 }

@@ -11,7 +11,7 @@ export type GroupedLine = SeatingLine & { part_ids?: string[]; parts?: SeatingLi
 const SUMMED = ['quantity', 'units', 'live_units', 'comped_units', 'removed_units', 'voided_units', 'returned_units', 'refundable_minor', 'comp_minor', 'comp_voided_minor', 'removed_minor', 'refund_minor', 'line_total_minor', 'billed_minor'] as const;
 
 // a comped or returned part is its own row (a comp names one line; its money differs)
-const keyOf = (l: SeatingLine): string => `${l.part_of}|${l.stage ?? ''}|${l.fired ? 1 : 0}|${l.served_at === null ? 0 : 1}|${l.comped_units}|${l.returned_units}|${l.pending_comp == null ? 0 : 1}`;
+const keyOf = (l: SeatingLine): string => `${l.part_of}|${l.stage ?? ''}|${l.fired ? 1 : 0}|${l.served_at === null ? 0 : 1}|${l.comped_units}|${l.returned_units}|${l.pending_comp == null ? 0 : 1}|${l.made_again == null ? 0 : 1}`; // ⚠️ 03b v1.0.55 KR4-11: a piece made again is its own row
 
 export function groupParts(lines: readonly SeatingLine[]): GroupedLine[] {
   const rowOfPart = new Map<string, string>(); // part id → its row's first part

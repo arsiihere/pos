@@ -229,6 +229,19 @@ describe('ws', () => {
     expect(WsServerMessage.safeParse({ type: 'kds_lines', station_id: 'S1', lines: [detail] }).success).toBe(true);
   });
 
+  it('[03b v1.0.55 KR4-6] a plan line may say which dish it waits for; absent from an older hub', () => {
+    const line = { order_item_id: 'L1', order_id: 'O1', fire_ms: 1, deadline_ms: 2, mark: null, frozen: false };
+    const frame = (waits_for?: unknown) => ({ type: 'station_plan', station_id: 'S1', as_of_seq: 1, lines: [waits_for === undefined ? line : { ...line, waits_for }] });
+    for (const ok of [undefined, { name: 'Karahi' }, { name: 'Karahi', units: 2 }]) expect(WsServerMessage.parse(frame(ok))).toEqual(frame(ok));
+    for (const bad of [{ name: '' }, { units: 1 }, { name: 'Karahi', units: 0 }]) expect(WsServerMessage.safeParse(frame(bad)).success).toBe(false);
+  });
+
+  it('[03b v1.0.55 KR4-10, KR4-11] a point line may carry done_at and made_again; absent from an older hub', () => {
+    const frame = (o: Record<string, unknown>) => ({ type: 'point_lines', point_id: 'P1', lines: [{ ...detail, group_id: 'O1:0', serve_mode: 'sync', ...o }] });
+    for (const ok of [{}, { done_at: null, made_again: null }, { done_at: 5, made_again: { since_ms: 1, ready_ms: 9 } }, { made_again: { since_ms: 1, ready_ms: null } }]) expect(WsServerMessage.parse(frame(ok))).toEqual(frame(ok));
+    expect(WsServerMessage.safeParse(frame({ made_again: { ready_ms: 9 } })).success).toBe(false);
+  });
+
   it('[03b #126 R3-M-3] point_lines may carry station upserts in the point_view shape; absent from an older hub', () => {
     const line = { ...detail, group_id: 'O1:0', serve_mode: 'sync' };
     const station = { station_id: 'S_K', name: 'Karahi', lanes: { lanes_on: 2, lane_count: 2 }, dark: false, screenless: true };

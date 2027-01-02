@@ -93,7 +93,7 @@ describe('[03b v1.0.16 §3.4, frame TokenLate] the amber Pass card', () => {
     expect(late.classList.contains('pc--late')).toBe(true);
     // ⚠️ 03b v1.0.45 KR3-5 c: the soft orange card + ⏱ 17 beside the main button (was "Ready 17 min ago — not collected")
     const mark = late.querySelector<HTMLElement>('.pc__f [data-late-mark="waiting"]')!;
-    expect(mark.querySelector('.num')!.textContent).toBe('17');
+    expect(mark.textContent).toBe('17 min'); // ⚠️ v1.0.55 KR4-10: the plate, no clock sign
     expect(mark.getAttribute('aria-label')).toBe('Waiting at the pass: 17 min');
     expect(late.getAttribute('data-late')).toBe('waiting');
     expect(m.container.querySelector('.pc[data-order="O2"]')!.classList.contains('pc--late')).toBe(false);

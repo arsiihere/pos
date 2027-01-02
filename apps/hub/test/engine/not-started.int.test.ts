@@ -3,7 +3,9 @@
 // started" reaches whoever operates the station (its KDS when it has one, and the Pass point that owns it — so a
 // printer-only station's line reaches the Pass); once its own cook time has passed since the fire, ONE manager notice
 // per station groups its lines ("Tandoor: 2 lines not started · 20 min"). A cooking line past twice its cook time:
-// "<item> cooking long" to the same people. A single_tap station gets no "not started" (its Start is the fire).
+// (⚠️ 03b v1.0.55 KR4-3: past the alert of its own time) "<item> n min late" to the same people. A single_tap station gets no "not started" (its Start is the fire).
+import { kindOf } from '../../src/alerts/kinds';
+import { lockOnlyView, type LockViewRow } from '../../src/alerts/ws-frames';
 import { performance } from 'node:perf_hooks';
 import type { EngineState } from '@pos/engine';
 import type { EngineConfig, PosEvent } from '@pos/events';
@@ -17,7 +19,7 @@ import { registerSlipReaders, resetSlipReaders } from '../../src/engine-host/sli
 import { loadDeviceMaps } from '../../src/kds/device-roles';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
-import { appendOrder, FX, openDay } from '../orders/fixtures';
+import { appendOrder, fixtureMenu, FX, openDay } from '../orders/fixtures';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap } from './fakes';
 
 registerEngineBootSteps(() => performance.now());
@@ -159,24 +161,58 @@ describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () =>
     expect(rows(STATION_NOT_STARTED_KIND).map((r) => [r.state, r.close_reason])).toEqual([['closed', 'obsolete'], ['closed', 'done']]);
   });
 
-  it('[03a EF-2] a cooking line past twice its cook time: "<item> cooking long" to its station; Done closes it', async () => {
+  // ⚠️ 03b v1.0.55 KR4-3: was past twice its cook time
+  it('[03b v1.0.55 KR4-3] a started dish past the alert of its own time (+ 50 %, at least 3 min): its minutes and since when, to its station; Done closes it', async () => {
     append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
     const t0 = hub.clock.branchNow();
     fakeSubmit(hub.deps, { order_id: 'O1', lines: [{ order_item_id: 'A', station_id: 'K', item: { cook_time_ms: 10 * MIN, name: 'Chicken Karahi' } }] });
     await pass(t0 + TICK_MS);
     fakeTap(hub.deps, 'start', 'A');
     const started = (hub.deps.state.get() as EngineState).lines.A!.started_at!;
-    await pass(started + 20 * MIN);
+    await pass(started + 15 * MIN - 1);
     expect(rows(LINE_COOKING_LONG_KIND)).toEqual([]);
-    await pass(started + 20 * MIN + TICK_MS);
+    await pass(started + 15 * MIN);
     const raised = rows(LINE_COOKING_LONG_KIND);
     expect(raised).toHaveLength(1);
     expect(raised[0]).toMatchObject({ state: 'open', dedupe_key: 'line_cooking_long:A' });
     expect(JSON.parse(raised[0]!.target_json)).toEqual({ kind: 'point', point_id: 'P1' }); // K has no KDS in this test
-    expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ lines: [{ name: 'Chicken Karahi', state: 'cooking' }] });
+    expect(JSON.parse(raised[0]!.details_json!)).toEqual({ identifier: 'T12', station_name: 'Karahi', lines: [{ name: 'Chicken Karahi', quantity: 1, state: 'cooking' }], minutes_late: 5, late_since_ms: started + 10 * MIN, late_why: 'cooking' });
+    // the kitchen's and the Pass's screens get the lock view: the minutes, never the item
+    const lock = lockOnlyView(hub.deps.db.prepare(`SELECT * FROM alerts WHERE kind = ?`).get(LINE_COOKING_LONG_KIND) as LockViewRow, kindOf(LINE_COOKING_LONG_KIND)!, 0, { escalation: false, set: 'recipient', for_staff_id: null });
+    expect(lock.late).toEqual({ since_ms: started + 10 * MIN, why: 'cooking' });
+    expect(JSON.stringify(lock)).not.toContain('Karahi');
     fakeTap(hub.deps, 'done', 'A');
-    await pass(started + 20 * MIN + 2 * TICK_MS);
+    await pass(started + 15 * MIN + TICK_MS);
     expect(rows(LINE_COOKING_LONG_KIND)).toMatchObject([{ state: 'closed', close_reason: 'done' }]);
+  });
+
+  it('[03b v1.0.55 KR4-3] a drink at a "Ready at once" station is "not served yet", from 3 minutes past its minute', async () => {
+    const menu = fixtureMenu();
+    const day = openDay(hub, { menu: { ...menu, stations: menu.stations.map((st) => (st.station_id === FX.station ? { ...st, is_counter: true } : st)), items: menu.items.map((i) => (i.item_id === FX.naan ? { ...i, name: 'Lassi', cook_time_ms: MIN } : i)) } });
+    expect(day.business_date).not.toBe('');
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'O1', lines: [{ order_item_id: 'D', item_id: FX.naan }] });
+    await pass(hub.clock.branchNow() + TICK_MS);
+    const d = (hub.deps.state.get() as EngineState).lines.D!;
+    expect([d.stage, d.cook_ms]).toEqual(['cooking', MIN]); // a counter line is started at its fire (03a LN-10)
+    await pass(d.started_at! + 4 * MIN - 1);
+    expect(rows(LINE_COOKING_LONG_KIND)).toEqual([]);
+    await pass(d.started_at! + 4 * MIN);
+    expect(rows(LINE_COOKING_LONG_KIND).map((r) => JSON.parse(r.details_json!) as unknown)).toMatchObject([{ lines: [{ name: 'Lassi' }], minutes_late: 3, late_why: 'not_served' }]);
+  });
+
+  it("[03b v1.0.55 KR4-3] the alert is never before the branch's own orange", async () => {
+    const menu = fixtureMenu();
+    openDay(hub, { menu: { ...menu, engine_settings: { ...menu.engine_settings, dish_late_pct: 200 } } });
+    const cfg = (hub.deps.state.get() as EngineState).config!;
+    append([anEngineConfigApplied({ payload: { ...cfg, stations: cfg.stations.map((x) => ({ ...x, completion_mode: 'two_tap', point_id: 'P1' })) } as unknown as Record<string, unknown> })]);
+    appendOrder(hub, { order_type: 'takeaway', order_id: 'O1', lines: [{ order_item_id: 'N', item_id: FX.naan }] });
+    await pass(hub.clock.branchNow() + TICK_MS);
+    fakeTap(hub.deps, 'start', 'N');
+    const started = (hub.deps.state.get() as EngineState).lines.N!.started_at!;
+    await pass(started + 9 * MIN); // + 50 % is 8 min; the branch's orange is at 10
+    expect(rows(LINE_COOKING_LONG_KIND)).toEqual([]);
+    await pass(started + 10 * MIN);
+    expect(rows(LINE_COOKING_LONG_KIND)).toHaveLength(1);
   });
 
   // ⚠️ 03a v1.2.21 NS-1 (QA19-8): a cart line of 3 Garlic Naan is sent as three one-unit parts (02b §3.2 step 4a: N,
@@ -208,13 +244,13 @@ describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () =>
     // cooking long: started together, one notice for the three
     for (const id of ['N', 'N-p2', 'N-p3']) fakeTap(hub.deps, 'start', id);
     const started = (hub.deps.state.get() as EngineState).lines.N!.started_at!;
-    await pass(started + 20 * MIN + TICK_MS);
-    await pass(started + 20 * MIN + 2 * TICK_MS);
+    await pass(started + 15 * MIN); // ⚠️ 03b v1.0.55 KR4-3: was past twice its time
+    await pass(started + 15 * MIN + TICK_MS);
     const long = rows(LINE_COOKING_LONG_KIND);
     expect(long.map((r) => [r.dedupe_key, r.state])).toEqual([['line_cooking_long:N', 'open']]);
     expect(JSON.parse(long[0]!.details_json!)).toMatchObject({ station_name: 'Tandoor', lines: [{ name: 'Garlic Naan', quantity: 3, state: 'cooking' }] });
     for (const id of ['N', 'N-p2', 'N-p3']) fakeTap(hub.deps, 'done', id);
-    await pass(started + 20 * MIN + 3 * TICK_MS);
+    await pass(started + 15 * MIN + 2 * TICK_MS);
     expect(rows(LINE_COOKING_LONG_KIND).map((r) => [r.state, r.close_reason])).toEqual([['closed', 'done']]);
   });
 

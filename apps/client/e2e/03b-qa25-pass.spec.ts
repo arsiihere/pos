@@ -89,6 +89,20 @@ test('[03b v1.0.43 KQ25-1, KQ25-2, KQ25-8] the Pass slot map survives the inbox,
   expect(before.map((b) => b.id)).toEqual([orders[0]!.order_id, 'gap', ...orders.slice(2).map((o) => o.order_id)]);
   expect(await idleBars(page), 'QA25-8: no scroll bar on a box that does not overflow').toEqual([]);
 
+  // ⚠️ 03b v1.0.55 KR4-7: a waiting row's time leaves (its name then fits one line): no card moves
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet(); // the page's own policy allows no <style>
+    sheet.replaceSync('body.no-times .pl__mk[data-mark="next_round"] { display: none !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  await expect(page.locator('article.pc .pl__mk[data-mark="next_round"]').first()).toBeVisible();
+  await page.evaluate(() => document.body.classList.add('no-times'));
+  await page.waitForTimeout(1_200);
+  expect(await boxes(page), 'KR4-7: the time leaves its row, every card where it was').toEqual(before);
+  await page.evaluate(() => document.body.classList.remove('no-times'));
+  await page.waitForTimeout(1_200);
+  expect(await boxes(page)).toEqual(before);
+
   // (1) the inbox, then back to the Pass (the way QA25 went: the shell's Inbox, then an alert's Answer / the Pass tab)
   await page.evaluate(() => (window.location.hash = '#/inbox'));
   await expect(page.locator('main.pass')).toHaveCount(0);

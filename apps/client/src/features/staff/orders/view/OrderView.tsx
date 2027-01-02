@@ -368,6 +368,7 @@ export function OrderView({ order_id }: OrderViewProps) {
                   line={line}
                   mode={order === null ? 'served' : 'stages'}
                   utcOffsetMs={offset}
+                  nowMs={nowMs}
                   selected={selected === line.order_item_id}
                   {...(lineOrder === null ? {} : { onSelect: (id: string) => setSelected(selected === id ? null : id) })}
                   below={

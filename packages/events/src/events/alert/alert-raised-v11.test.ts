@@ -13,10 +13,10 @@ const withEntries = (entries: unknown) => ({ ...(fixture('AlertRaised.v10.json')
 
 describe('[12 v1.5 DR-13, 01d v1.3.45] AlertRaised v11', () => {
   it('a stored v10 upcasts to the latest (v12, FB-13) unchanged', () => {
-    expect(latestVersion('AlertRaised')).toBe(12); // ⚠️ 05 v1.0.103 FB-13: v12
+    expect(latestVersion('AlertRaised')).toBe(13); // ⚠️ 05 v1.0.103 FB-13: v12; ⚠️ 03b v1.0.55 KR4-5: v13
     const stored = fixture('AlertRaised.v10.json');
     const up = parseEvent(stored);
-    expect(up.schema_version).toBe(12); // ⚠️ 05 v1.0.103 FB-13: v12
+    expect(up.schema_version).toBe(13); // ⚠️ 05 v1.0.103 FB-13: v12; ⚠️ 03b v1.0.55 KR4-5: v13
     expect(up.payload).toEqual(stored.payload);
   });
 
