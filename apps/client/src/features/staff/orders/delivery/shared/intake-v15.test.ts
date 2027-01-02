@@ -87,6 +87,10 @@ describe('[12 v1.5 §8] read-back line', () => {
     });
     expect(readBackOf({ name: null, area: 'Garden Block', address: null, landmark: null, pay_plan: 'prepaid', total_minor: 100, door_ms: null }).where).toBe('Garden Block');
   });
+  it('[20 QA T-1] a weighed dish is read back in kg, never as a count of grams; one to weigh later by its name', () => {
+    const lines = [{ qty: 750, name: 'Mutton Karahi', sale_unit: 'g' as const }, { qty: null, name: 'Fish', sale_unit: 'g' as const }, { qty: 2, name: 'Naan' }];
+    expect(readBackOf({ name: null, area: 'A', address: null, landmark: null, pay_plan: 'cod', total_minor: 1, door_ms: null, lines }).items).toBe('0.75 kg Mutton Karahi, Fish, 2× Naan');
+  });
   it('[12 v1.6 (owner D-6) R3-04] the rider note is read back too', () => {
     expect(readBackOf({ name: 'Sara', area: 'Garden Block', address: null, landmark: null, pay_plan: 'cod', total_minor: 100, door_ms: null, note: ' Ring bell twice ' }).note).toBe('Ring bell twice');
     expect(readBackOf({ name: 'Sara', area: 'Garden Block', address: null, landmark: null, pay_plan: 'cod', total_minor: 100, door_ms: null, note: '' }).note).toBeUndefined();

@@ -119,7 +119,7 @@ export async function startNewBill(
 ): Promise<void> {
   const { bill_order_id: _seen, ...rest } = copyPayload(e.payload as SubmitOrderPayload);
   void _seen;
-  const r = await o.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }) }).catch(() => null);
+  const r = await o.enqueue('SubmitOrder', rest, { label: e.label, ...(e.table_id === undefined ? {} : { table_id: e.table_id }), ...(e.seating_id === undefined ? {} : { seating_id: e.seating_id }), ...(e.cart_sum === undefined ? {} : { cart_sum: e.cart_sum }) }).catch(() => null);
   if (r === null) return o.toasts.show({ text: t('send.failed'), tone: 'warn' });
   if (r.status === 'refused' || r.status === 'needs_hub') {
     const outcome = r.status === 'refused' ? { kind: 'refused' as const, error: r.error } : { kind: 'needs_hub' as const };

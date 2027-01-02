@@ -1,7 +1,8 @@
-import { deliveryCharge } from '@pos/domain';
+import { deliveryCharge, type Unit } from '@pos/domain';
 import type { SnapshotDelivery } from '@pos/events';
 import type { DeliverySubmit } from '../../contracts';
 import { PHONE_RE, phoneDigits } from '../../order-screen/contact';
+import { isWeighed, itemText } from '../../../../../i18n/line-qty';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11; owner design sign-off 2026-12-20, docs/design/handoff/12/GAPS-call.md
 // rows marked exists / client-only): the cart's delivery part and the pure rules the order screen reads. The cart keeps
@@ -166,6 +167,13 @@ export function longerThanUsual(kitchen_ms: number | null, slow_kitchen_ms: numb
   return rush || (kitchen_ms !== null && kitchen_ms > slow_kitchen_ms);
 }
 
+/** a cart line as it is read back; `qty` = pieces, or g / ml (null = weighed later) */
+export interface ReadBackLine {
+  qty: number | null;
+  name: string;
+  sale_unit?: Unit;
+}
+
 /** §8 read-back line: "Sara, Garden Block, 41-B, Street 6. Rs 2,210 cash, at the door by 2:07 PM."
  *  ⚠️ 12 v1.6 §8 (QA items 2, 6; owner 2026-12-20: "read the whole order"): + every line with its quantity
  *  ("1× Grilled Chicken Half, 4× Garlic Bread"), the delivery charge (0 = free) and the change to bring. */
@@ -177,7 +185,7 @@ export function readBackOf(o: {
   pay_plan: 'cod' | 'prepaid';
   total_minor: number;
   door_ms: number | null;
-  lines?: ReadonlyArray<{ qty: number; name: string }> | undefined;
+  lines?: readonly ReadBackLine[] | undefined;
   charge_minor?: number | null | undefined;
   change_minor?: number | null | undefined;
   /** ⚠️ 12 v1.6 (owner D-6): the rider note, read back too */
@@ -189,7 +197,7 @@ export function readBackOf(o: {
     total_minor: o.total_minor,
     how: o.pay_plan === 'cod' ? ('cash' as const) : ('paid_first' as const),
     door_ms: o.door_ms,
-    items: o.lines === undefined ? undefined : o.lines.map((l) => `${l.qty}× ${l.name}`).join(', '),
+    items: o.lines === undefined ? undefined : o.lines.map((l) => (isWeighed(l) ? itemText(l.name, { units: 1, sale_unit: l.sale_unit, quantity: l.qty }) : `${l.qty ?? 1}× ${l.name}`)).join(', '),
     charge_minor: o.charge_minor ?? undefined,
     change_minor: o.pay_plan === 'cod' && o.change_minor != null && o.change_minor > 0 ? o.change_minor : undefined,
     note: o.note?.trim() === '' ? undefined : o.note?.trim(),

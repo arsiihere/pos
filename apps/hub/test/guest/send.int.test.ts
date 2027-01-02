@@ -250,6 +250,21 @@ describe('02q §3.4 (4), T-6: what may happen in the five seconds', () => {
     expect(orders()).toHaveLength(1);
   });
 
+  it('[20 P-13] a dearer extra on a dish that waits for its weight, by a price of the type: it does not go', async () => {
+    const butter = (dine_in?: number) =>
+      menu({}, (c) => ({
+        items: c.items.map((i) => (i.item_id === FX.gram ? { ...i, modifier_group_ids: ['M_EXTRA'] } : i)),
+        modifier_groups: [...c.modifier_groups, { modifier_group_id: 'M_EXTRA', name: 'Extras', min_choices: 0, max_choices: 2, sort_order: 9, has_plain_options: true, options: [{ option_id: 'O_BUTTER', name: 'Butter', price_minor: 10_000, max_quantity: 2, is_default: false, linked_item_id: null, sort_order: 0 }] }],
+        ...(dine_in === undefined ? {} : { type_prices: { dine_in: { options: { O_BUTTER: dine_in } } } }),
+      }));
+    setConfig(butter());
+    await call('POST', '/cart', ali, { op_id: 'fish', op: { kind: 'add', item_id: FX.gram, options: [{ option_id: 'O_BUTTER', quantity: 1 }], deal_choices: [], chips: [], note: '', wanted_g: 1000 } });
+    await send(ali);
+    setConfig(butter(20_000));
+    later();
+    expect([orders(), (await view(ali)).notice]).toMatchObject([[], { reason: 'price_changed' }]);
+  });
+
   it('a service charge switched on, or a dearer kilo, in the five seconds: it does not go; a cheaper total does', async () => {
     const charge = (bp: number) => (c: BranchConfig): Partial<BranchConfig> => {
       const { settings, jurisdiction, tax_profiles } = hubBilling({ currency_code: c.currency_code, tax_classes: [], billing: undefined });

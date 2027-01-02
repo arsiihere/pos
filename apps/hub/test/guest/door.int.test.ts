@@ -267,7 +267,12 @@ describe('02q §6.1: join, cart, menu', () => {
     const etag = String(r.headers['etag']);
     expect((await call('GET', '/g/v1/menu', { token, headers: { 'if-none-match': etag } })).status).toBe(304);
     expect((await call('GET', '/g/v1/menu', { token, headers: { 'accept-encoding': 'gzip' } })).headers['content-encoding']).toBe('gzip');
-    setConfig({ ...config(), items: config().items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 9900 } : i)) }, 'k');
+    // 20 §4 "An old hub": it kept the key it did not know under the same hash; after its update the phone asks again
+    const plain = config();
+    setConfig({ ...plain, type_prices: { dine_in: { items: { [FX.naan]: 8800 } } } });
+    const updated = await call('GET', '/g/v1/menu', { token, headers: { 'if-none-match': etag } });
+    expect(updated.data.items.find((i: { item_id: string }) => i.item_id === FX.naan).price_minor).toBe(8800);
+    setConfig({ ...plain, items: plain.items.map((i) => (i.item_id === FX.naan ? { ...i, price_minor: 9900 } : i)) }, 'k');
     const again = await call('GET', '/g/v1/menu', { token, headers: { 'if-none-match': etag } });
     expect(again.status).toBe(200);
     expect(again.data.items.find((i: { item_id: string }) => i.item_id === FX.naan).price_minor).toBe(9900);

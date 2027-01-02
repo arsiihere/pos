@@ -1,7 +1,7 @@
 import type { LateDishAt, TableState } from '@pos/domain';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
-import type { SeatingLine, SeatingOrder } from '../orders/contracts';
+import type { CartSum, SeatingLine, SeatingOrder } from '../orders/contracts';
 
 // 02a client contracts (W0.4, owner Q-3): the types every 02a lane and 02b reach 02a through. Shapes mirror the hub
 // exactly (apps/hub/src/tables/queries.ts MapTile / TableMapBody :23-44, HandoverCandidate :200-206; command
@@ -249,6 +249,8 @@ export interface EnqueueMeta {
   label: string;
   /** ⚠️ 02b v1.0.44 DN-B34: sent only after this queued entry is accepted (the chained held round) */
   depends_on?: string;
+  /** 20 P-12: what the cart said (SubmitOrder only) */
+  cart_sum?: CartSum;
 }
 
 /**

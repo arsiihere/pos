@@ -8,6 +8,7 @@ import { MONEY_DIR, money } from '../money';
 import type { CartGroup, UnitOf } from './cart';
 import { CartLineRow, type LineActions, type LineView } from './CartLine';
 import { ServeSwitch } from './ServeSwitch';
+import { TypePrices } from './TypePrices';
 import type { ServeMode } from '../contracts';
 import { LOW_QUERY, useMedia } from '../../shell/layout';
 
@@ -25,6 +26,8 @@ export interface CartProps {
   newBill?: boolean;
   count: number;
   groups: Array<{ group: CartGroup; lines: LineView[] }>;
+  /** 20 §5: "Delivery prices", when the type has prices of its own here */
+  typePrices?: string | null;
   /** null when a line's money is not known (menu data missing): "—" */
   total_minor: number | null;
   ready_by: number | null;
@@ -247,8 +250,15 @@ export function Cart(p: CartProps) {
           {t(p.newBill === true ? 'cart.title_new_bill' : 'cart.title')}
           {p.round !== null && <span className="rnd2">· {fill(t('order.round'), { n: String(p.round) })}</span>}
         </h2>
+        {p.itemsLabel !== true && <TypePrices text={p.typePrices} />}
         <span>{fill(t('cart.items'), { n: String(p.count) })}</span>
       </div>
+      {/* the takeaway and delivery cart has no head of its own (02b-TK) */}
+      {p.itemsLabel === true && p.typePrices != null && (
+        <div className="cart__types">
+          <TypePrices text={p.typePrices} />
+        </div>
+      )}
       {p.customer}
       {p.info !== null && (
         <div className="msg cart__msg c-info" role="status">

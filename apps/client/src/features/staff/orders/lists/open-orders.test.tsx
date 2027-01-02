@@ -106,6 +106,13 @@ async function show(s: ReturnType<typeof setup>, node = <OpenOrders />, drafts?:
 const rowsOf = (v: Mounted) => [...v.container.querySelectorAll<HTMLElement>('.oo')];
 
 describe('[02b §8 Open orders] open orders list', () => {
+  it('[20 QA T-5] a delivery is "D2 Delivery", not the takeaway with token 2', async () => {
+    const v = await show(setup({ rows: [row({ order_id: 'DLV', order_type: 'delivery', table_key: 'delivery', token: 2 }), row({ order_id: 'T2', token: 2, promise_ms: at(20, 40) })] }));
+    const [delivery, takeaway] = rowsOf(v) as [HTMLElement, HTMLElement];
+    expect([delivery.querySelector('.oo__id')!.textContent, delivery.querySelector('.oo__m b')!.textContent]).toEqual(['D2', 'Delivery']);
+    expect([takeaway.querySelector('.oo__id')!.textContent, takeaway.querySelector('.oo__m b')!.textContent]).toEqual(['2', 'Takeaway']);
+  });
+
   it('[02b §8 Open orders] takeaway by token, parking by plate; Ready n/m highlighted; by promise', async () => {
     const v = await show(setup());
     const rows = rowsOf(v);

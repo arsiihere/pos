@@ -121,6 +121,7 @@ export function entryRecord(e: QueueEntry): QueueEntry {
   if (e.log_reason !== undefined) out.log_reason = e.log_reason;
   // ⚠️ 02b v1.0.44 DN-B34: the link is stored with the entry (kept across a reload)
   if (e.depends_on !== undefined) out.depends_on = e.depends_on;
+  if (e.cart_sum !== undefined) out.cart_sum = { food_minor: e.cart_sum.food_minor, place: e.cart_sum.place }; // 20 P-12
   if (e.log_details !== undefined) {
     const kept = logDetailsRecord(e.log_details);
     if (kept !== undefined) out.log_details = kept;

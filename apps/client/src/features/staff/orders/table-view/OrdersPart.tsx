@@ -1,4 +1,5 @@
 // owned by lane T, task 27a3 (was the W0.6 stub)
+import { configForType } from '@pos/events';
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { currentBillOrders, paidStillCooking, sheetRounds } from './current-bill';
 import { t } from '../../../../i18n';
@@ -194,6 +195,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   // the hub's RemoveItems needs take-order; the lock is the holder's, or take-order-anywhere's
   const canTakeOrder = may('take-order') && (mine || may('take-order-anywhere'));
   const offset = shell.clock.utcOffsetMs;
+  const menu = shell.config.snapshot();
+  const dineInMenu = menu === null ? null : configForType(menu, 'dine_in'); // 20 §4: a waiting round at the table's prices
   const lineOrderOf = (o: SeatingOrder): LineOrder => ({
     order_id: o.order_id,
     order_type: 'dine_in',
@@ -346,7 +349,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           payload={e.payload as SubmitOrderPayload}
           queuedAt={e.queued_at}
           by={e.staff_id === shell.me?.staff_id ? shell.me.name : (orders.find((o) => o.placed_by.staff_id === e.staff_id)?.placed_by.name ?? null)}
-          config={shell.config.snapshot()}
+          config={dineInMenu}
           utcOffsetMs={offset}
         />
       ))}

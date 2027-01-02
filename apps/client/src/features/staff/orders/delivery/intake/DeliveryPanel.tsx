@@ -10,7 +10,7 @@ import { phoneBad } from '../../order-screen/contact';
 import { DELIVERY_SLOW_KITCHEN_MS_DEFAULT } from '@pos/events';
 import { useEffect, useState } from 'react';
 import '../../../../../../../../packages/ui-kit/components/staff-12-delivery-intake.css';
-import { ADDRESS_MAX, areaMatches, changeToBring, chargeOf, deliveryMissing, LANDMARK_MAX, longerThanUsual, minOrderShortOf, NOTE_MAX, notPrintable, openDeliveryAction, payFirstOf, readBackOf, tenderPresets, tenderProblem, type CartAddress, type CartDelivery } from '../shared/intake-model';
+import { ADDRESS_MAX, areaMatches, changeToBring, chargeOf, deliveryMissing, LANDMARK_MAX, longerThanUsual, minOrderShortOf, NOTE_MAX, notPrintable, openDeliveryAction, payFirstOf, readBackOf, tenderPresets, tenderProblem, type CartAddress, type CartDelivery, type ReadBackLine } from '../shared/intake-model';
 
 // ⚠️ 12 v1.4 §8 "Delivery — New order" (task 11; frames OrderNew, OrderRegular, OrderNewCustomer, OrderPayFirst,
 // OrderPermitWait, OrderMasked; docs/design/handoff/12/GAPS-call.md rows marked exists / client-only): the delivery part
@@ -66,7 +66,7 @@ export interface DeliveryPanelProps {
   /** ⚠️ 12 v1.6 §8 (QA item 8; DR-5 Q1 `paused_areas`): area id → paused until (ms); such an area can't be picked */
   paused?: ReadonlyMap<string, number> | undefined;
   /** ⚠️ 12 v1.6 §8 (QA item 2): the cart's lines for the read-back ("2× Naan") */
-  lines?: ReadonlyArray<{ qty: number; name: string }> | undefined;
+  lines?: readonly ReadBackLine[] | undefined;
 }
 
 const LABELS = ['home', 'office', 'other'] as const;

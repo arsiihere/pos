@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BranchConfig, ConfigItem } from '@pos/events';
+import { configForType, type BranchConfig, type ConfigItem } from '@pos/events';
 import { newUlid } from '../../../../app/ulid';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -165,7 +165,8 @@ export function QuickAdd({ code, floorName, guests, billAsked, seating, orders, 
     };
   }, []);
 
-  const config = shell.config.snapshot();
+  const menu = shell.config.snapshot();
+  const config = menu === null ? null : configForType(menu, 'dine_in'); // 20 §4
   const rows = config === null ? [] : quickAddRows(config, orders, top);
   const lines = rows.flatMap((r) => {
     const q = chosen.get(r.item_id);
@@ -198,7 +199,7 @@ export function QuickAdd({ code, floorName, guests, billAsked, seating, orders, 
     const open = orders.find((o) => !o.cancelled && !o.billed);
     const payload = freezeSubmit(cartOf(newUlid), { order_type: 'dine_in', table_id: seating.table_id, seating_id: seating.seating_id }, newUlid(), open === undefined ? {} : { bill_order_id: open.order_id });
     const s = shellRef.current;
-    const outcome = await sendOrder(s.enqueue, payload, fill(t('send.label_table'), { table: code })).catch(() => null);
+    const outcome = await sendOrder(s.enqueue, payload, fill(t('send.label_table'), { table: code }), undefined, total === null ? undefined : { food_minor: total, place: code }).catch(() => null);
     sending.current = false;
     setBusy(false);
     if (outcome === null) return s.toasts.show({ text: t('send.failed'), tone: 'warn' });

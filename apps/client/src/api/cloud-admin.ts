@@ -132,6 +132,8 @@ import type {
   DeliverySettingsWire,
   PutTableQrBody,
   TableQrWire,
+  TypePricesData,
+  PutTypePricesBody,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -763,6 +765,9 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     // tenant. Each PUT sends the whole document / list (a branch write, no Idempotency-Key).
     // 02q §6.6: the whole document each time, with the version it was read at
     getTableQr: (branchId: string) => call<{ table_qr: TableQrWire }>('GET', `${branch(branchId)}/table-qr`),
+    // 20 §4: one branch's prices by order type, the whole set every time
+    getTypePrices: (branchId: string) => call<TypePricesData>('GET', `/v1/admin/type-prices${queryString({ branch_id: branchId })}`),
+    putTypePrices: (body: PutTypePricesBody, key: string) => call<{ branch_id: string; version: string }>('PUT', '/v1/admin/type-prices', body, key),
     putTableQr: (branchId: string, body: PutTableQrBody) => call<{ table_qr: TableQrWire }>('PUT', `${branch(branchId)}/table-qr`, body),
     getDeliverySettings: (branchId: string) => call<{ settings: DeliverySettingsWire }>('GET', `${branch(branchId)}/delivery-settings`),
     putDeliverySettings: (branchId: string, body: DeliverySettingsBody) =>
