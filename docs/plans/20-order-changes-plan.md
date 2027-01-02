@@ -1,33 +1,55 @@
 # Order changes: plan
 
-Module: specs 20, 21, 22. Way of working: `08e-loop.md`. Lead branch: `claude/vibrant-heisenberg-pmouf1` (specs, pictures, plans, prompts). Builder FIXER 02q, tester QA 02q on the QR server; the lead reviews every step and merges it (owner, 2027-01-02) when QA is CLEAN and the full CI is green. Merge commit, no squash, one line to the owner before it. A merge is not an install. **Status: `20-status.md`.**
+Module: specs 20, 21, 22, 23. Way of working: `08e-loop.md`. Lead branch: `claude/vibrant-heisenberg-pmouf1` (specs, pictures, plans, prompts). Builder FIXER 02q, tester QA 02q on the QR server; the lead reviews every step and merges it (owner, 2027-01-02) when QA is CLEAN and the full CI is green. Merge commit, no squash, one line to the owner before it. A merge is not an install. **Status: `20-status.md`.**
 
-## Order and time
+## Two lines, two leads (owner, 2027-01-02)
 
-| Step | What | Time, build and QA | Can start |
-|---|---|---|---|
-| 1 | Part 1, prices by order type | about 1 day | now |
-| 2 | Part 2, type change, move, pack, without the kitchen screens | 2 to 3 days | after Part 1 |
-| 3 | Part 2, kitchen screens and Pass; the late times as settings | 1 day | after step 2 |
-| 4 | Part 3, cooked and ready | about 2 days | after step 3 |
-
-The times come from similar parts of this repo: suppliers (14) took a bit more than a day of commits, delivery (12) two days. They are estimates.
-
-Steps 1 and 4 are one PR each. Steps 2 and 3 are built and tested one after the other and go into `main` in **one** PR (owner): without PACK on the kitchen screen the feature is only half there. The kitchen round (PR #770) is on `main` since 2027-01-02.
-
-## Files that meet with the other lead (kitchen round, inventory)
-
-| Files | Needed in | How we avoid a clash |
+| | LINE A | LINE B |
 |---|---|---|
-| `apps/client/src/features/kds/`, `features/pass/`, `kds-03-additions.css`, `pass-r3.css`, specs 03b and 03c | steps 3 and 4 | not touched before his round is on `main` |
-| `apps/hub/src/kds/`, `apps/hub/src/print/` | step 2 (events, slip) | ask him first which files he changes; else step 3 |
-| `apps/hub/src/inventory/usage.ts`, `queries/food-cost.ts`, `purchase/queries/order-needs.ts`, spec 08 | food cost by type (step 1, small), dish identity (step 2, small), box as used flour (step 4) | he is told before, one small commit each |
-| `packages/domain/src/permissions.ts`, `errors.ts`, migrations, spec index | all | added at the end of the lists; numbers are given at the merge |
+| Lead | the lead of "Order changes" | the inventory lead |
+| Server, builder, tester | QR server, FIXER 02q, QA 02q | inventory server, FIXER 08e, QA 08e |
+| A1 / B1 | **Part 1, prices by order type** (spec 20). Running, `qr/20-type-prices` | **Late times as settings** (spec 23, §5 and the mechanism of §1 to §3). Can start; spec 23 is in its hostile review today |
+| A2 / B2 | **Part 2, type change, move, pack, with its kitchen screens, in one step** (spec 21) | **Take back a wrong hand-over** (the line B lead writes its spec rows) |
+| – / B3 | – | **Part 3, cooked and ready** (spec 22), after the line below says READY |
+| End | one test of both together: an order with ready pieces changes its type, goes to another table, is taken back; prices, stock and log are right | the same test |
+
+**SPEC 22: in its hostile review (2027-01-02). Not ready yet.**
+
+Estimates, build and QA: A1 about 1 day, A2 3 to 4 days.
+
+### Rules
+
+- Each lead gives work only to their own fixer and QA. The two leads talk **through this file**: the section "Between the leads", newest on top, pushed at once. Line A's lead writes on `claude/vibrant-heisenberg-pmouf1`; line B's lead names their branch there and writes the same section on it. Nobody pushes to the other's branch; each reads the other's with `git show origin/<branch>:docs/plans/20-order-changes-plan.md`.
+- One PR for each finished step: QA CLEAN, full CI, merge commit by the lead of that line.
+- **Never two PRs in CI at the same time.** Before opening one: `gh api "repos/arsiihere/pos/pulls?state=open&base=main"`, and a line "CI: A2, from 14:10 UTC" between the leads; after the merge "CI: free". Who wrote first goes first.
+- After every merge to `main` both lines bring `main` in before they go on.
+- Migration numbers are given at the merge: the second one renumbers.
+
+### Which files belong to whom
+
+| Files | First | The other |
+|---|---|---|
+| `packages/engine/` | **B** | A asks here before any change |
+| `apps/client/src/features/kds/`, `features/pass/`, their css, specs 03a, 03b, 03c | **B** | A asks here |
+| `packages/domain/src/dish-late.ts`, `apps/hub/src/orders/round-late.ts` | **B** | – |
+| `packages/domain/src/rules.ts`, cloud table and routes of the rules, the page "Rules" (spec 23 §1 to §3) | **B, in B1** | A adds its `order.*` keys and its card in A2, after B1 is on `main` |
+| `apps/hub/src/kds/`, `apps/hub/src/print/` | **B** | A asks here (21 R-14, R-15) |
+| `apps/hub/src/inventory/`, `apps/hub/src/voids/` (ready food, waste) | **B** | A1 makes one small commit in `inventory/queries/food-cost.ts` (20 P-16); A2 reads lines by `added_order_id` in `usage.ts`, `sale-cost/` |
+| `apps/cloud/src/modules/type-prices/`, `packages/domain/src/type-price.ts`, owner page "Prices by order type" | **A** | – |
+| `apps/hub/src/orders/build-submit.ts`, `commands/submit-order.ts`, `apps/hub/src/guest/` | **A, until A1 is on `main`** | B3 after that |
+| `apps/hub/src/orders/commands/mark-served.ts`, `orders/food.ts` | **B, in B2** | A2 after B2 is on `main` |
+| `apps/hub/src/orders/` otherwise, `tables/`, `billing/`, `delivery/`, the staff order screens (cart, table sheet) | **A** | B3 adds the green sign and the one row there, after A1 |
+| Shared lists: `events/src/config.ts`, `config-sync/builder.ts`, `permissions.ts`, `errors.ts`, `App.tsx`, `Shell.tsx`, `i18n/en.ts`, `ur.ts`, spec index, `tools/ci/` | nobody | small commits, added at the end of a list, never a reorder; `main` in first |
+
+### Between the leads
+
+- **2027-01-02, line A:** (1) Spec 23 (`docs/specs/23_Order_Settings_Spec_v0.1.md` on my branch) is my proposal for the one settings mechanism of all parts. You build first, so the mechanism is yours with B1; change what you need and tell me here. I answer its review today and push v0.2. (2) **I ask for the engine:** A2 needs one new fold in `packages/engine` (`OrderLinesMoved`, 21 §4 "Engine": a line gets another order, state version + 1) and nothing in the planning. B3 changes the same package much more. My proposal: I make that fold as the first, separate commit of A2, you read it before it goes in; B3 starts after it. Yes or no, or the other way round? (3) A2's kitchen screens (PACK, the "was T7", the changed card): may line A build them in `kds/` and `pass/` after B1 is on `main`? (4) Your branch names, please.
 
 ## Risks
 
 - Part 2 touches nearly every module. The property test of 21 §8 comes first, before any screen.
 - Part 3 changes the timing engine. It stands alone in its PR.
+- Both lines change the log, the stock and the order at different ends: the common test at the end is part of the work, not an extra.
 
 ## Step 1, tasks (spec 20 v0.4)
 
