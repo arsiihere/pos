@@ -1,5 +1,4 @@
 import { DomainError } from '@pos/domain';
-import { canonicalJson, sha256hex } from '@pos/domain/hash';
 import type { PutTypePricesBody, TypeFixedPrice, TypePercent, TypePricesData } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
 import type pg from 'pg';
@@ -13,6 +12,7 @@ import type { IdGen } from '../../lib/ids.js';
 import type { CloudTestHooks } from '../../server.js';
 import { assertBranchAllowed } from '../restaurant/service.js';
 import { replaceTypePrices, selectBranch, selectSoldMenu, selectTypePrices, type SoldMenu, type TypePriceRows } from './repository.js';
+import { versionOf } from './versions.js';
 
 // 20 §4: the owner reads and saves one branch's prices by order type. The prices themselves are worked out by
 // `typePricer` (@pos/domain), here for the snapshot and on the owner's page alike.
@@ -70,7 +70,6 @@ function split(stored: TypePriceRows, menu: SoldMenu): Split {
     isLive,
   };
 }
-const versionOf = (branchId: string, s: Pick<Split, 'live' | 'sleeping'>): string => sha256hex(canonicalJson([branchId, s.live, s.sleeping])).slice(0, 32);
 
 /** 7 statements, whatever the menu's size (§4 allows 8), in one snapshot of the database. */
 export async function readTypePrices(deps: TypePriceDeps, tenant: TenantContext, branchId: string): Promise<TypePricesData> {
