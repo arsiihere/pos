@@ -188,7 +188,7 @@ type SyncGroup = { order: EngineOrder; target: number; promise: number | null; l
 // promise (the takeaway pickup cap, L-8 H-2 (a): the token's ready-by). A group added after accept (open row O-2)
 // never moves it. So a lime group planned earlier than the karahi never alerts before the round's "Food at". Absent
 // group fields (a v1.2.16 snapshot) → EngineOrder.promise_ms.
-function orderPromise(order: EngineOrder): number {
+export function orderPromise(order: EngineOrder): number {
   let p: number | null = null;
   for (const gid in order.groups) {
     const v = order.groups[gid]!.promise_ms;

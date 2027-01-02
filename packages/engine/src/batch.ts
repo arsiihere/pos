@@ -180,8 +180,14 @@ export function slotEnd(line: Pick<EngineLine, 'deadline_ms' | 'prep_ms' | 'cook
 // §3.3 deterministic names: a load formed without a name takes the name of the stored load it was re-formed from
 // (`inherit`) when no other load takes it, else station_id + ':' + its earliest member (then the next member, a
 // fallback that never repeats a name). Stored loads keep their names.
-export function nameLoads(station_id: string, loads: readonly WorkLoad[]): WorkLoad[] {
+// 21 R-12: nor the name of a load on the fire (`lines`): a fired line planned again must not rejoin those it left there.
+export function nameLoads(station_id: string, loads: readonly WorkLoad[], lines: EngineState['lines']): WorkLoad[] {
+  if (loads.every((l) => l.load_id !== null)) return [...loads];
   const taken = new Set(loads.flatMap((l) => (l.load_id === null ? [] : [l.load_id])));
+  for (const id in lines) {
+    const l = lines[id]!;
+    if (l.station_id === station_id && l.load_id !== null && l.fired_at !== null && (l.stage === 'added' || l.stage === 'cooking' || l.stage === 'done')) taken.add(l.load_id);
+  }
   return loads.map((l) => {
     if (l.load_id !== null) return l;
     const tries = [...(l.inherit === null ? [] : [l.inherit]), ...[...l.members].sort().map((m) => `${station_id}:${m}`)];

@@ -426,6 +426,8 @@ function placeSequence(
   o: SequenceOptions,
   event_id = '',
   order_type: OrderType = 'dine_in',
+  // 21 R-12: a moved group keeps its T: no line planned again lands before it (absent = no such group)
+  floors?: ReadonlyMap<string, number>,
 ): { placements: Map<string, Routed>; targets: number[]; fifo: Set<string>; moves: Map<string, Move>; loads: Loads; fallbacks: Pass1Result['fallbacks']; lands: Pass1Result['lands']; base: EngineState; frozen: FrozenStep | null; observed: PlanObserved } {
   const stations = state.stations;
   const ctx = routeCtx(state);
@@ -466,7 +468,7 @@ function placeSequence(
   for (const group of syncGroups) {
     if (group.length === 0) continue;
     // AD-14: each FIFO line's land floors the group's T. PK-2 (v1.2.12): the pickup floor is p − the group's padding.
-    let g = pickupGroupLand(state, floor, group.map((l) => l.station_id), order_type) ?? Number.NEGATIVE_INFINITY;
+    let g = Math.max(pickupGroupLand(state, floor, group.map((l) => l.station_id), order_type) ?? Number.NEGATIVE_INFINITY, floors?.get(state.lines[group[0]!.order_item_id]?.group_id ?? '') ?? Number.NEGATIVE_INFINITY);
     for (const l of group) {
       const pl = placements.get(l.order_item_id);
       if (fifo.has(l.order_item_id)) g = Math.max(g, pl!.booked.end + pl!.carry_ms);
@@ -734,7 +736,7 @@ const sameBooking = (a: Load['booked'], b: Load['booked']): boolean => a.start =
 // and appends a profile_underflow diagnostic. Unchanged loads return state itself.
 export function storeLoads(state: EngineState, station_id: string, after: readonly WorkLoad[], event_id: string, strict: boolean): EngineState {
   const station = state.stations[station_id]!;
-  const named = nameLoads(station_id, after);
+  const named = nameLoads(station_id, after, state.lines);
   const before = station.loads;
   const unchanged =
     named.length === Object.keys(before).length &&
@@ -1011,7 +1013,7 @@ function bookNew(
 // for a batch planned by planOrder at now = recorded_at against the same state it lands every group exactly at
 // its stored T; a line that no longer fits by the append gap lands at its earliest fit (the whole group moves
 // with the loop) and the tick slips it (§3.5.3, test 91). Copy-on-write: only touched stations and lines.
-export function planNewLines(state: EngineState, order_id: string, t: number, event_id: string, o: SequenceOptions): EngineState {
+export function planNewLines(state: EngineState, order_id: string, t: number, event_id: string, o: SequenceOptions, floors?: ReadonlyMap<string, number>): EngineState {
   const order = state.orders[order_id];
   // ⚠️ 03a v1.2.14 §3.3 S6b: a held round is never planned (its lines wait for HeldOrderSent or the bill's Paid)
   if (order === undefined || order.held === true) return state;
@@ -1036,6 +1038,7 @@ export function planNewLines(state: EngineState, order_id: string, t: number, ev
     o,
     event_id,
     order.order_type,
+    floors,
   );
   // AD-12: each new line's queued deadline, from the stored group T and the loop result that placed it.
   const loopT = new Map<string, number>();
@@ -1333,17 +1336,24 @@ export function planOrder(
 export function planHeldSend(state: EngineState, order_id: string, now: number): PlanResult['groups'] | null {
   const order = state.orders[order_id];
   if (order === undefined || order.held !== true) return null;
+  const sent: EngineState = { ...state, orders: { ...state.orders, [order_id]: { ...order, held: false } } };
+  return planPending(sent, order_id, now);
+}
+
+// The plan of an order's not-yet-planned lines as planNewLines places them: one entry per sync group and per immediate
+// line, or null with no line to plan. Shared by planHeldSend and planMove (21 §4; `floors` as in placeSequence).
+export function planPending(sent: EngineState, order_id: string, now: number, floors?: ReadonlyMap<string, number>): PlanResult['groups'] | null {
+  const order = sent.orders[order_id]!;
   const pending = order.line_ids
-    .map((id) => state.lines[id])
+    .map((id) => sent.lines[id])
     .filter((l): l is EngineLine => l !== undefined && l.stage === 'added' && l.fire_ms === null && l.booked === null);
   if (pending.length === 0) return null;
-  const sent: EngineState = { ...state, orders: { ...state.orders, [order_id]: { ...order, held: false } } };
   const immediates = pending.filter((l) => l.serve_mode === 'immediate');
   const syncGroups = new Map<string, EngineLine[]>();
   for (const l of pending) if (l.serve_mode === 'sync') syncGroups.set(l.group_id, [...(syncGroups.get(l.group_id) ?? []), l]);
   const groups = [...syncGroups.values()];
   const pickup = order.boosted ? null : order.pickup_at_ms;
-  const placed = placeSequence(sent, immediates, groups, pending.map((l) => l.order_item_id), now, pickup, { prune: true, strict: false }, '', order.order_type);
+  const placed = placeSequence(sent, immediates, groups, pending.map((l) => l.order_item_id), now, pickup, { prune: true, strict: false }, '', order.order_type, floors);
   const placementOf = (l: EngineLine): Routed => placed.placements.get(l.order_item_id)!;
   const out: PlanResult['groups'] = [];
   groups.forEach((g, i) => {

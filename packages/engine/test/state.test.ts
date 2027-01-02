@@ -135,13 +135,15 @@ const historicalKeySets = {
 
 // ⚠️ 03a v1.2.11 §3.3 D7 (run 3 reconcile (a); v6 unreleased, owner 2026-11-26): v6 = v5's key set + EngineLine
 // from_point_id, from_point_name (the recorded PassPointLinesMoved source).
-const KEY_SETS = {
+const keySetsTo6 = {
   ...historicalKeySets,
   // ⚠️ 03a v1.2.14 §3.3 S6b (v6 still unreleased): + EngineOrder.held (optional; absent = not held)
   // ⚠️ 03a v1.2.16 EQ1-8 (v6 still unreleased): + EngineLine.weight_pending (optional; absent = not pending)
   // ⚠️ 03a v1.2.17 L-8 (v6 still unreleased): + EngineOrderGroup.promise_ms (optional; absent = the R6 reading)
   6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name', 'weight_pending'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'], EngineOrderGroup: [...historicalKeySets[5].EngineOrderGroup, 'promise_ms'] },
 } as const;
+// 21 §4: v7 folds OrderLinesMoved; no interface gains a key.
+const KEY_SETS = { ...keySetsTo6, 7: keySetsTo6[6] } as const;
 
 type Current = (typeof KEY_SETS)[typeof ENGINE_STATE_VERSION];
 type SameKeys<T, K extends readonly PropertyKey[]> = [Exclude<keyof T, K[number]>, Exclude<K[number], keyof T>] extends [
@@ -198,12 +200,32 @@ function configEvent(stations: Array<Partial<EngineConfig['stations'][number]>>,
   return anEngineConfigApplied({ recorded_at, occurred_at: recorded_at, payload: { stations: stations.map((s) => ({ ...S1, ...s })) } });
 }
 
+describe('@pos/engine EngineState v7 (21 §4)', () => {
+  // The v6 log, then two moves: O2 (boosted; one dish done, one cooking) goes whole to a delivery; of O1 (a pickup at +60)
+  // the karahi and the kebab go to table T9, the karahi planned again (R-12), the kebab as it is.
+  it('buildEngineState(engine-log.v7.json) deep-equals engine-state.v7.json; the v6 log folds to the v6 state unchanged', () => {
+    const log = (fixture('engine-log.v7.json') as unknown[]).map((e) => parseEvent(e));
+    expect(log.slice(0, -2)).toEqual((fixture('engine-log.v6.json') as unknown[]).map((e) => parseEvent(e)));
+    expect(log.slice(-2).map((e) => e.event_type)).toEqual(['OrderLinesMoved', 'OrderLinesMoved']);
+    const { diagnostics, ...state } = buildEngineState(deepFreeze(log));
+    expect(diagnostics).toEqual([]);
+    expect(state).toEqual(fixture('engine-state.v7.json'));
+    expect(state.orders.N1).toMatchObject({ order_type: 'delivery', boosted: true, line_ids: ['B1', 'D1'] });
+    expect([state.lines.B1!.stage, state.lines.D1!.stage]).toEqual(['done', 'cooking']);
+    expect(state.orders.N2).toMatchObject({ order_type: 'dine_in', table_key: 'dine_in:T9', pickup_at_ms: null, line_ids: ['K1', 'K2'] });
+    expect(state.orders.O1!.line_ids).toEqual(['K3', 'K4', 'K5']);
+    const keys = KEY_SETS[ENGINE_STATE_VERSION];
+    for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...keys.EngineLine].filter((k) => k !== 'weight_pending').sort());
+    for (const o of Object.values(state.orders)) expect(Object.keys(o).sort()).toEqual([...keys.EngineOrder].filter((k) => k !== 'held').sort());
+  });
+});
+
 describe('@pos/engine EngineState v6', () => {
   it('[03a #56, #160] buildEngineState(engine-log.v6.json) deep-equals engine-state.v6.json; the key set is snapshotted per ENGINE_STATE_VERSION', () => {
     // ⚠️ 03a v1.2.10 §3.3 (STAB-6, STAB-7): v5 (was 4) adds max_delay_ms, priority_at, arrived_at on a line, the two
     // priority fields on a group and EngineState.priority_due. 03a v1.2.2 (B2-2): v4 (was 3) added done_undone.
-    expect(ENGINE_STATE_VERSION).toBe(6);
-    const log = (fixture(`engine-log.v${ENGINE_STATE_VERSION}.json`) as unknown[]).map((e) => parseEvent(e));
+    expect(ENGINE_STATE_VERSION).toBe(7);
+    const log = (fixture('engine-log.v6.json') as unknown[]).map((e) => parseEvent(e));
     // ⚠️ 03a v1.2.11 §3.5.8 PK-11, test 189 (M-7, m-13, R2-m-4): the v6 log holds pickup orders. O1 (pickup +60) has
     // a sync karahi and four held lines: a from-stock kebab (immediate), fries on the batch fryer, a drink on the FIFO
     // counter and a ready item (cook 0); O2 (pickup +40) is boosted at +1, its burger done and its drink cooking
@@ -216,7 +238,7 @@ describe('@pos/engine EngineState v6', () => {
     ]);
     const { diagnostics, ...state } = buildEngineState(deepFreeze(log));
     expect(diagnostics).toEqual([]);
-    expect(state).toEqual(fixture(`engine-state.v${ENGINE_STATE_VERSION}.json`));
+    expect(state).toEqual(fixture('engine-state.v6.json'));
     const p1 = T0 + 3_600_000;
     expect(state.orders.O1).toMatchObject({ pickup_at_ms: p1, boosted: false });
     expect(Object.values(state.orders.O1!.groups).map((g) => g.target_land_ms)).toEqual([p1, p1, p1, p1, p1]);
@@ -289,7 +311,7 @@ describe('@pos/engine EngineState v6', () => {
   });
 
   it('[03a #189 R3-B-1] the boosted burger-done / drink-waiting state: original pickup, boosted, unready in live, full replay and v6 snapshot recovery; drink Done makes it Ready', () => {
-    const log = (fixture(`engine-log.v${ENGINE_STATE_VERSION}.json`) as unknown[]).map((e) => deepFreeze(parseEvent(e)));
+    const log = (fixture('engine-log.v6.json') as unknown[]).map((e) => deepFreeze(parseEvent(e)));
     let live = initialEngineState();
     for (const e of log) live = applyEvent(live, e);
     const cut = log.findIndex((e) => e.event_type === 'OrderBoosted') + 1;
@@ -316,7 +338,7 @@ describe('@pos/engine EngineState v6', () => {
   });
 
   it('[03a #189] OrderPlaced v1 fixtures: a pickup timestamp and null parse unchanged; an omitted pickup_at_ms is rejected (03a §4.2: required, nullable)', () => {
-    const log = fixture(`engine-log.v${ENGINE_STATE_VERSION}.json`) as Array<{ event_type: string; payload: Record<string, unknown> }>;
+    const log = fixture('engine-log.v6.json') as Array<{ event_type: string; payload: Record<string, unknown> }>;
     const placed = log.filter((e) => e.event_type === 'OrderPlaced');
     expect(placed.map((e) => e.payload.pickup_at_ms)).toEqual([T0 + 3_600_000, T0 + 2_400_000, null]);
     for (const raw of placed) expect(parseEvent(raw).payload).toEqual(raw.payload);
@@ -333,11 +355,11 @@ describe('@pos/engine EngineState v6', () => {
     // @ts-expect-error diagnostics is not in the current EngineState key set
     const full: SameKeys<EngineState, Current['EngineState']> = true;
     expect([added, full]).toEqual([true, true]);
-    expect(fixture(`engine-state.v${ENGINE_STATE_VERSION}.json`)).not.toHaveProperty('diagnostics');
+    expect(fixture('engine-state.v6.json')).not.toHaveProperty('diagnostics');
   });
 
   it('[03a AD-6] applyEvent defaults to strict and accepts { strict: false }; both fold the v3 log to the same state', () => {
-    const log = (fixture(`engine-log.v${ENGINE_STATE_VERSION}.json`) as unknown[]).map((e) => deepFreeze(parseEvent(e)));
+    const log = (fixture('engine-log.v6.json') as unknown[]).map((e) => deepFreeze(parseEvent(e)));
     const strict = buildEngineState(log);
     expect(buildEngineState(log, { strict: true })).toEqual(strict);
     expect(buildEngineState(log, { strict: false })).toEqual(strict);
@@ -390,6 +412,7 @@ describe('@pos/engine EngineState v6', () => {
         'ItemRemoved', 'ItemVoided', 'ItemMovedToStock', 'ItemReturned', 'OrderBoosted', 'OrderHeld', 'HeldOrderSent', 'ItemsReleased', // ⚠️ 03a v1.2.14 S6b
         'SlipWarned',
         'AlertClosed', 'LinePrioritized', 'PassPointLinesMoved', // ⚠️ 03a v1.2.11 §3.12 D7
+        'OrderLinesMoved', // 21 §4
         'LineWeightSet', // ⚠️ 03a v1.2.16 EQ1-8
       ],
       station: ['FireDispatched', 'ReservationsShifted', 'EngineConfigApplied', 'StationCapacitySet', 'StationPauseSet'],

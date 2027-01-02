@@ -15,6 +15,7 @@ import type {
   OrderLinePayload,
   OrderLinesAddedLinePayload,
   OrderLinesAddedPayload,
+  OrderLinesMovedPayload,
   OrderPlacedPayload,
   PosEvent,
   ReservationsShiftedPayload,
@@ -39,6 +40,7 @@ import {
   lineUnits,
   pass1P,
   planNewLines,
+  planPending,
   placeExpedites,
   replanCapacity,
   replanEnded,
@@ -53,7 +55,7 @@ import { BatchMaps, closeExitIds, exitedOrderIds, FoldScope, isOpen, isPlacehold
 import { ENGINE_REPLAY_EVENTS, type ReplayEventType } from './replay-events.js';
 import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineOrderGroup, EngineState, Load, StationRuntime, StockEntry } from './state.js';
 import { initialEngineState } from './state.js';
-import { priorityTerms, upkeepSlips } from './slip.js';
+import { orderPromise, priorityTerms, upkeepSlips } from './slip.js';
 import { isHiddenUnfired, stockOf } from './stock.js';
 
 // Payloads as validated by the @pos/events schemas (§4.2).
@@ -1452,6 +1454,201 @@ function foldPassPointLinesMoved(state: EngineState, event: PosEvent): EngineSta
   return lines === null ? state : { ...state, lines };
 }
 
+// 21 §4 "Engine": lines go from one order to a NEW order and keep their id. Carried as they are: stage, place in the
+// profile, load, reservation, times, marks, and of the order boosted, follow_up and the promise; the order's placed_at is
+// first_placed_at_ms, so a dish 20 minutes old does not fall behind newer ones. Only the order, the group id, the Pass
+// point and, with `station`, the way to it change. Nothing is planned again but the lines of `replan` (R-12: not
+// started; the target has its own time, or cooks them elsewhere): they leave the profile, lose their fire (a line on the
+// screen and not started goes back behind it) and are placed as new lines, a sync group's never before its T.
+// A source the engine does not hold, or no listed line in it (zone lines, deals, a divided line): a no-op. Writer bugs
+// (AD-8, InvalidEvent): the new order exists; the source still awaits lines; a line of another order, in no group or in
+// two; a group whose lines come from another one than from_group_id; a divided engine line; a started line in `replan`;
+// another station without `replan`; a return without its served line, or the other way round; a hold that begins here.
+// The source keeps its T, its promise and its other lines' deadlines; a group left with no line goes, with its
+// priority_due. The source's slip resolves by R4; the new key slips afresh.
+function moveLines(state: EngineState, p: OrderLinesMovedPayload, event: PosEvent, o: FoldOptions): EngineState {
+  const t = event.recorded_at;
+  const from = state.orders[p.from_order_id];
+  if (from === undefined || !orderInEngine(state, from, t)) return state;
+  const first = p.lines[0]!.order_item_id;
+  if (state.orders[p.order_id] !== undefined) throw new InvalidEvent('order_exists', first);
+  if (from.awaiting > 0) throw new InvalidEvent('order_awaiting', first);
+  const moving = new Map<string, EngineLine>();
+  for (const m of p.lines) {
+    const line = lineOf(state, m.order_item_id);
+    if (line === undefined) continue;
+    if (line.order_id !== p.from_order_id) throw new InvalidEvent('line_not_in_order', m.order_item_id, line.station_id);
+    if (m.new_order_item_id !== undefined) throw new InvalidEvent('engine_line_divided', m.order_item_id, line.station_id);
+    moving.set(m.order_item_id, line);
+  }
+  if (moving.size === 0) return state;
+  if (p.order.held && from.held !== true) throw new InvalidEvent('hold_begins_at_move', first);
+  for (const id of from.line_ids) {
+    const ret = state.lines[id]?.return_of ?? null;
+    if (ret !== null && moving.has(id) !== moving.has(ret.order_item_id)) throw new InvalidEvent('return_chain_split', id);
+  }
+
+  // A round on hold that the move sends (R-18) is planned for the first time: its lines count as R-12's.
+  const replan = new Set(p.replan.filter((id) => moving.has(id)));
+  if (from.held === true && !p.order.held) for (const [id, l] of moving) if (l.stage === 'added' && l.fire_ms === null) replan.add(id);
+  const groupOf = new Map<string, string>();
+  const groups: EngineOrder['groups'] = {};
+  p.groups.forEach((g, i) => {
+    if (g.group_id !== `${p.order_id}:${i}`) throw new InvalidEvent('group_id_invalid', g.order_item_ids[0]!);
+    const ids = g.order_item_ids.filter((id) => moving.has(id));
+    if (ids.length === 0) return;
+    for (const id of ids) {
+      if (groupOf.has(id)) throw new InvalidEvent('line_in_two_groups', id);
+      if (moving.get(id)!.group_id !== g.from_group_id) throw new InvalidEvent('group_source_invalid', id);
+      groupOf.set(id, g.group_id);
+    }
+    // §3.5.7 PR-4 "Sticky" goes with the lines; a group planned whole starts without one.
+    const src = from.groups[g.from_group_id];
+    const fresh = ids.every((id) => replan.has(id));
+    groups[g.group_id] = {
+      target_land_ms: g.target_land_ms,
+      line_ids: ids,
+      priority_land_ms: fresh ? null : (src?.priority_land_ms ?? null),
+      priority_delay_ms: fresh ? null : (src?.priority_delay_ms ?? null),
+      promise_ms: g.promise_ms,
+    };
+  });
+
+  let next = state;
+  for (const m of p.lines) {
+    const before = moving.get(m.order_item_id);
+    if (before === undefined) continue;
+    const id = m.order_item_id;
+    const group_id = groupOf.get(id);
+    if (group_id === undefined) throw new InvalidEvent('line_in_no_group', id, before.station_id);
+    const again = replan.has(id);
+    if (again && before.stage !== 'added') throw new InvalidEvent('replan_line_started', id, before.station_id);
+    if (!again && m.station !== undefined && m.station.station_id !== before.station_id) throw new InvalidEvent('station_without_replan', id, before.station_id);
+    if (again) next = unbook(next, before, event, o);
+    const place: Partial<EngineLine> =
+      m.station === undefined
+        ? {}
+        : {
+            carry_ms: m.station.carry_ms,
+            alternates: m.station.alternates.map((a) => ({ ...a })),
+            ...(m.station.station_id === before.station_id ? {} : { station_id: m.station.station_id, routed_station_id: m.station.station_id }),
+          };
+    const unplaced: Partial<EngineLine> = again
+      ? {
+          fire_ms: null,
+          booked: null,
+          load_id: null,
+          fired_at: null,
+          rounds: null,
+          capped: false,
+          priority_at: null,
+          deadline_ms: groups[group_id]!.target_land_ms,
+          mark: before.mark === 'pulled' || before.mark === 'paid' ? null : before.mark, // they said why it fired
+        }
+      : {};
+    next = patchLine(next, id, { order_id: p.order_id, group_id, point_id: m.point_id, ...place, ...unplaced }, o);
+  }
+
+  const left = { ...from.groups };
+  let priority_due = next.priority_due;
+  for (const gid of new Set([...moving.values()].map((l) => l.group_id))) {
+    const g = left[gid];
+    if (g === undefined) continue;
+    const rest = g.line_ids.filter((id) => !moving.has(id));
+    if (rest.length > 0) {
+      left[gid] = { ...g, line_ids: rest };
+      continue;
+    }
+    delete left[gid];
+    if (priority_due[gid] !== undefined) {
+      priority_due = { ...priority_due };
+      delete priority_due[gid];
+    }
+  }
+  // One promise per round (slip.ts orderPromise: the latest group's may cap it), so neither side loses it with a group.
+  const promised = orderPromise(from);
+  next = setOrder({ ...next, priority_due }, { ...from, line_ids: from.line_ids.filter((id) => !moving.has(id)), groups: keepPromise(left, promised) }, o);
+
+  const own = Object.values(groups);
+  const carried = own.some((g) => g.line_ids.some((id) => !replan.has(id)));
+  const planned = own.filter((g) => g.line_ids.some((id) => replan.has(id)));
+  const promises = [...planned.flatMap((g) => (g.promise_ms == null ? [] : [g.promise_ms])), ...(carried ? [from.promise_ms] : [])];
+  const pickup = p.order.pickup_at_ms;
+  const own_time = planned.length > 0 && pickup !== null && pickup !== from.pickup_at_ms && pickup > t;
+  next = setOrder(
+    next,
+    {
+      order_id: p.order_id,
+      order_type: p.order.order_type,
+      table_key: p.order.table_key,
+      table_id: p.order.table_id ?? null,
+      follow_up: from.follow_up,
+      pickup_at_ms: pickup === from.pickup_at_ms ? pickup : futurePickup(pickup, t),
+      placed_at: p.order.first_placed_at_ms,
+      placed_by: p.order.first_placed_by,
+      target_land_ms: planned.length === 0 ? from.target_land_ms : Math.max(...own.map((g) => g.target_land_ms)),
+      promise_ms: promises.length === 0 ? from.promise_ms : Math.max(...promises),
+      boosted: from.boosted && !own_time, // R-12: planned for the target's time, so "cook it now" is over
+      line_ids: from.line_ids.filter((id) => moving.has(id)),
+      awaiting: 0,
+      last_served_at: from.last_served_at,
+      last_line_fold_at: t,
+      next_group_index: p.groups.length,
+      groups: carried ? keepPromise(groups, promised) : groups,
+      ...(from.held === undefined && !p.order.held ? {} : { held: p.order.held }),
+    },
+    o,
+  );
+  return next;
+}
+
+// The groups with their latest promise at `promised` at least (a null one, a round on hold, stays null).
+function keepPromise(groups: EngineOrder['groups'], promised: number): EngineOrder['groups'] {
+  const given = Object.entries(groups).filter(([, g]) => g.promise_ms != null);
+  if (given.length === 0 || given.some(([, g]) => g.promise_ms! >= promised)) return groups;
+  return { ...groups, ...Object.fromEntries(given.map(([gid, g]) => [gid, { ...g, promise_ms: promised }])) };
+}
+
+function foldOrderLinesMoved(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
+  const p = event.payload as unknown as OrderLinesMovedPayload;
+  checkStream(event, p.order_id, p.lines[0]?.order_item_id ?? '');
+  const t = event.recorded_at;
+  let next = moveLines(state, p, event, o);
+  if (next === state) return state;
+  const order = next.orders[p.order_id]!;
+  // Not held and with lines that have no place: R-12's, or a held round that is sent by the move (R-18).
+  if (order.held !== true && order.line_ids.some((id) => next.lines[id]!.stage === 'added' && next.lines[id]!.fire_ms === null)) {
+    o.scope.whole = true;
+    next = planNewLines(next, p.order_id, t, event.event_id, o, floorsOf(order));
+  }
+  return touchOrder(touchOrder(next, p.order_id, t, o.scope), p.from_order_id, t, o.scope);
+}
+
+const floorsOf = (order: EngineOrder): Map<string, number> => new Map(Object.entries(order.groups).map(([gid, g]) => [gid, g.target_land_ms]));
+
+// 21 §4, R-12: the groups of a move with the times the fold will give its lines without a place, for the writer's event.
+// In the draft a group's target_land_ms is the earliest land allowed (its old T when only the station changes; `now` when
+// the target has a time of its own, which the order's pickup_at_ms says). A group that keeps its T keeps its promise; a
+// later one is T + padding, for a takeaway never after its pickup when the kitchen makes that (as tokenPromises). Pure:
+// nothing is folded. Groups with no such line come back as they are.
+export function planMove(state: EngineState, draft: OrderLinesMovedPayload, now: number): OrderLinesMovedPayload['groups'] {
+  const event = { stream_id: draft.order_id, event_id: '', recorded_at: now, payload: draft } as unknown as PosEvent;
+  const moved = moveLines(state, draft, event, { strict: false, prune: true, scope: new FoldScope() });
+  const order = moved.orders[draft.order_id];
+  if (moved === state || order === undefined || order.held === true) return draft.groups;
+  const plan = planPending(moved, draft.order_id, now, floorsOf(order));
+  if (plan === null) return draft.groups;
+  const pickup = order.order_type === 'takeaway' ? order.pickup_at_ms : null;
+  return draft.groups.map((g) => {
+    const mine = plan.filter((x) => x.group_id === g.group_id);
+    if (mine.length === 0) return g;
+    const T = Math.max(g.target_land_ms, ...mine.map((x) => x.target_land_ms));
+    if (T === g.target_land_ms && g.promise_ms !== null) return g;
+    const P = Math.max(g.promise_ms ?? Number.NEGATIVE_INFINITY, ...mine.map((x) => x.promise_ms));
+    return { ...g, target_land_ms: T, promise_ms: pickup !== null && T <= pickup ? Math.min(P, pickup) : P };
+  });
+}
+
 function foldLinePrioritized(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as unknown as LinePrioritizedPayload;
   const t = event.recorded_at;
@@ -1654,6 +1851,8 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldLinePrioritized(state, event, o);
     case 'PassPointLinesMoved':
       return foldPassPointLinesMoved(state, event);
+    case 'OrderLinesMoved':
+      return foldOrderLinesMoved(state, event, o);
     case 'LineWeightSet':
       return foldLineWeightSet(state, event, o);
     default:

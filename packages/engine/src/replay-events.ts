@@ -20,6 +20,7 @@ export const ENGINE_REPLAY_EVENTS = {
     'AlertClosed',
     'LinePrioritized', // ⚠️ 03a v1.2.10 §3.5.7 PR-4, §3.12 (STAB-7)
     'PassPointLinesMoved', // ⚠️ 03a v1.2.11 §3.12, §3.3 D7 (run 3 reconcile (a))
+    'OrderLinesMoved', // 21 §4: lines go to a new order as they are; R-12's get a new plan
     'LineWeightSet', // ⚠️ 03a v1.2.16 EQ1-8 (D1-9): clears EngineLine.weight_pending
   ],
   station: ['FireDispatched', 'ReservationsShifted', 'EngineConfigApplied', 'StationCapacitySet', 'StationPauseSet'],
