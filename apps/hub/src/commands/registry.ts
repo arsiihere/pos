@@ -32,6 +32,8 @@ export interface CommandCtx {
   config: HubConfig;
   /** 00 v1.8 H-1 (b): `X-Queued-At` clamped to `[started_at - 120 000, now]`; null unless the command is queueable with a valid header. */
   queuedAt: number | null;
+  /** 24 v0.3 T-12: the time the tablet noted, min(now, X-Queued-At), not lifted to the session's start; null as `queuedAt`. */
+  notedAt?: number | null;
 }
 
 /** 00 v1.6 §3.7 H-3: the only commands that may declare `permission: 'checked-in-handler'`. */
@@ -39,7 +41,7 @@ export interface CommandCtx {
 // dispatcher in the handler (MarkDeliveryDelivered, MarkDeliveryCameBack task 8; RecordDoorPayment L)
 // ⚠️ Changed by 00 v1.25 (row H-B2, owner 12-Q49): + ReprintRiderSlip — the Delivery screen's permissions, `take-order`
 // or `dispatch-delivery`, checked by its handler. (00 v1.25 H-B1 withdrew v1.24's `'any-staff'` / ANY_STAFF_COMMANDS.)
-export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'ConfirmBag', 'RecordDoorPayment', 'ReprintRiderSlip', /* ⚠️ 14 v0.3 H-1 */ 'AddSupplier', 'UndoSupplierEntry', /* ⚠️ 17 v0.4 C-28 */ 'AnswerFormField', 'SubmitForm'] as const;
+export const HANDLER_CHECKED_COMMANDS = ['AnswerRequest', 'WithdrawRequest', 'MarkAlertsSeen', 'MarkDeliveryDelivered', 'MarkDeliveryCameBack', 'ConfirmBag', 'RecordDoorPayment', 'ReprintRiderSlip', /* ⚠️ 14 v0.3 H-1 */ 'AddSupplier', 'UndoSupplierEntry', /* ⚠️ 17 v0.4 C-28 */ 'AnswerFormField', 'SubmitForm', /* 24 v0.3 §3 */ 'TakeBack'] as const;
 
 /** 00 v1.6 §3.5 H-3: read-only context for `preRead` / `pinCheck` (built by the pipeline in 01d task 6). */
 export interface PreReadCtx {

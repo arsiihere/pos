@@ -11,6 +11,7 @@ import './unpaid-audit-map.js';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectionRegistry } from '../projections/registry.js';
 import { registerMarkServed } from './commands/mark-served.js';
+import { registerTakeBack } from './commands/take-back.js';
 import { registerReleaseBoost } from './commands/release-boost.js';
 import { registerReturnToKitchen } from './commands/return-to-kitchen.js';
 import { ordersProjection } from './projection.js';
@@ -59,6 +60,7 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
 
   // wave 2 lane C (MarkServed, ReleaseItems, BoostOrder, ReturnToKitchen)
   registerMarkServed(app);
+  registerTakeBack(app); // 24 §3 (not queueable)
   registerReleaseBoost(app);
   // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round
   registerSendHeldOrder(app);

@@ -56,6 +56,8 @@ export interface LineView {
   /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1; additive, R29): closed by a return (`ItemServed { reason: 'refunded' }`,
    *  migration 0044) — the tablet reads "Refunded"; absent otherwise (and from reads that do not select it) */
   refunded?: true;
+  /** 24 v0.3 §3 (additive, R29): who took the row back last and when; stays after the next serving (T-6a) */
+  taken_back?: { at: number; by: string | null };
   /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6; additive, R29): the line's kitchen ticket printed — `TICKET_PRINTED`, the rule
    *  RemoveItems' stage check reads (`readOrder`), in the same statement; a printed line is never removed free */
   ticket_printed?: boolean;

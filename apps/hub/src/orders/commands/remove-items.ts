@@ -105,10 +105,13 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   const undoMs = branchConfig()?.engine_settings.zone_undo_ms ?? 0;
   // §3.5 stage 1: the engine line at `added` (fired or not, O16); an order out of the engine → out_of_engine.
   const stageCheck = (l: Line): void => {
+    // 24 T-6a: once given out and taken back, a row leaves the bill only by 04's cancel with its approval
+    if (l.taken_back !== undefined) throw wrongStage(l.order_item_id, 'taken_back');
     if (!inEngine) throw wrongStage(l.order_item_id, 'out_of_engine');
     const engineLine = state.lines[l.order_item_id];
     if (engineLine === undefined) {
       if (l.served_at !== null) throw wrongStage(l.order_item_id, 'served'); // a line the engine never held
+      if (l.station_id !== null && !l.zone_served) throw wrongStage(l.order_item_id, 'out_of_engine'); // 24 T-6a: one it let go
       return;
     }
     if (engineLine.stage !== 'added') throw wrongStage(l.order_item_id, engineLine.stage);

@@ -121,7 +121,9 @@ async function runCommand(
   const omit = hashOmitOf(commandDef, pin?.field);
   await deps.testHooks?.betweenGuardAndWriter?.();
 
-  const queuedAt = queuedAtOf(request, commandDef, session, deps.clock.branchNow());
+  const notedAt = notedAtOf(request, commandDef, deps.clock.branchNow());
+  // 00 v1.8 H-1 (b): clamped to [started_at - 120 000, now]; ⚠️ 12r v0.9 row H-1: 'handler' sets its own lower bound
+  const queuedAt = notedAt === null || commandDef.queuedFloor === 'handler' ? notedAt : Math.max(session.started_at - 120_000, notedAt);
   const commandCtx = (tx: WriterTx, permission: Resolution | null, directory: SessionDirectory): CommandCtx => ({
     tx,
     // R8: the writer's tx.state is the hub's EngineState (HubDeps.state).
@@ -135,6 +137,7 @@ async function runCommand(
     directory,
     config: deps.config,
     queuedAt,
+    notedAt,
   });
   // Idempotency re-check, M39 re-check, permission, `handle`: drafts only (00 §3.7).
   type Prepared = { beforeSeq: number; handled: { events: EventDraft[]; result: unknown } };
@@ -252,14 +255,13 @@ function peekSession(request: FastifyRequest, deps: CommandRouteDeps, routeKind:
   return session?.device_id === request.device?.device_id ? session : undefined;
 }
 
-// 00 v1.8 H-1 (b): `X-Queued-At` (ms, hub time) on a queueable command, clamped to [started_at - 120 000, now];
-// ignored (null) on other commands, and when the header is missing or not an integer.
-function queuedAtOf(request: FastifyRequest, def: CommandDef, session: SessionRow, now: number): number | null {
+// 00 v1.8 H-1 (b): `X-Queued-At` (ms, hub time) on a queueable command, never after now; ignored (null) on other
+// commands, and when the header is missing or not an integer.
+function notedAtOf(request: FastifyRequest, def: CommandDef, now: number): number | null {
   if (def.queueable !== true) return null;
   const raw = headerValue(request, 'x-queued-at');
   if (raw === undefined || !/^\d{1,15}$/.test(raw)) return null;
-  if (def.queuedFloor === 'handler') return Math.min(now, Number(raw)); // ⚠️ 12r v0.9 row H-1
-  return Math.min(now, Math.max(session.started_at - 120_000, Number(raw)));
+  return Math.min(now, Number(raw));
 }
 
 function actorOf(session: SessionRow, deviceId: string, deviceType: DeviceType | undefined): CommandCtx['actor'] {

@@ -216,6 +216,11 @@ function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; 
         skipped.push(id);
         return;
       }
+      // 24 T-12: "Served" noted on a tablet without the hub before the dish was taken back does not serve it again
+      if (line.taken_back !== undefined && ctx.notedAt != null && ctx.notedAt <= line.taken_back.at) {
+        skipped.push(id);
+        return;
+      }
       if (line.live_units === 0) {
         throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: line.voided_units > 0 ? 'voided' : 'removed' });
       }

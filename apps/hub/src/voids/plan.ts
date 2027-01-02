@@ -121,13 +121,14 @@ export function planVoidEntries(input: PlanInput): PlannedEntry[] {
     if (engine(l.order_item_id)) return stageOf(l.order_item_id) === 'added'; // an engine line at added; absent from state → started
     const parent = l.parent_order_item_id === null ? undefined : read.get(l.parent_order_item_id);
     if (l.line_kind === 'option_child' && parent !== undefined && engine(parent.order_item_id)) return notStarted(parent);
-    return l.served_at === null;
+    return l.served_at === null && l.taken_back === undefined; // 24 T-6a: given out once
   };
 
   /** V1 for one line on its own: (a), (b), (c), (d), (f). */
   const pastLine = (l: ReadOrderLine): boolean => {
     if (l.zone_served) return !zoneInUndo(l); // (f), before any engine-stage check (02b's zone rule)
     if (!inEngine) return true; // (b)
+    if (l.taken_back !== undefined) return true; // 24 T-6a: a row ever taken back goes by 04's cancel only
     // ⚠️ 02b QA19-7 (lead ruling): a line whose kitchen ticket printed is past stage 1 (RemoveItems refuses it), so a
     // void — approval, Money trail, the cancel slip — even when nobody tapped Start (readOrder's `ticket_printed`)
     if (l.ticket_printed) return true;
