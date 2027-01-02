@@ -11,6 +11,13 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | A1. Prices by order type (spec 20 v0.4) | FIXER 02q builds since 2027-01-02 |
 | A2. Type change, move, pack, with its kitchen screens (spec 21) | the lead changes the spec to settings |
 
+## Tasks of step 1
+
+| # | Task | State |
+|---|---|---|
+| 0 | The "nothing set" proof | done: `apps/cloud/test/type-prices/nothing-set.int.test.ts`, the bytes of the demo restaurant's three branches (own prices at two of them) from before any change; golden files untouched |
+| 1 to 11 | | – |
+
 ## From the lead
 
 2027-01-02: start with task 0 of Step 1 in the plan. Questions for the lead: under "FOR THE LEAD" here, push, and go on with what does not depend on it.
