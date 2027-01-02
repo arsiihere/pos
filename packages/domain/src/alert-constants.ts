@@ -59,5 +59,9 @@ export const MANAGER_REQUEST_KINDS = [
   'fiscalize_later',
   // ⚠️ Changed by 12r v0.9 (row K-1; 01d v1.3.52): cash given back for a payment made at the door
   'door_payment_return',
+  // ⚠️ 24 v0.3 T-10: a dish given out by mistake; ends by itself at the day close, so it is not in BLOCKING_REQUEST_KINDS
+  'take_back_request',
 ] as const;
+/** 24 T-10: the manager requests that hold up the day close and the sending of a delivery. */
+export const BLOCKING_REQUEST_KINDS = MANAGER_REQUEST_KINDS.filter((k) => k !== 'take_back_request');
 export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

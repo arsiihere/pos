@@ -444,6 +444,11 @@ export class StaffDirectory {
     return max;
   }
 
+  /** 24 T-8: of these roles, the ones that are still there. */
+  rolesThere(roleIds: readonly string[]): string[] {
+    return roleIds.filter((id) => this.roles.has(id));
+  }
+
   // §6.18c: role names for the admin staff list.
   roleNames(staffId: string): string[] {
     return (this.staffById.get(staffId)?.role_ids ?? []).flatMap((roleId) => {

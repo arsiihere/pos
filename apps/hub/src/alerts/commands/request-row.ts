@@ -106,7 +106,7 @@ export function recordOf(row: RequestRow, part: AlertRequestPart): AlertRecord {
 /** §3.5: every draft a kind's `apply` / `onWithdraw` returns carries this alert's id (else a bug → 500). */
 export function checkAlertIds(command: string, hook: 'apply' | 'onWithdraw', record: AlertRecord, drafts: EventDraft[]): EventDraft[] {
   for (const draft of drafts) {
-    if (draft.payload.alert_id !== record.alert_id) {
+    if ((draft.payload.alert_id ?? draft.payload.ok_alert_id /* 24 T-10: ItemsTakenBack */) !== record.alert_id) {
       // kind and event type only: never the payload (§7)
       throw new Error(`${command}: kind '${record.kind}' ${hook} returned ${draft.event_type} without this alert's alert_id`);
     }

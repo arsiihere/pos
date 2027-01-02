@@ -22,15 +22,17 @@ export function selectRuleBranches(db: TenantSql, branchId: string | null, lock:
 }
 
 /** Which of these ids this tenant has: 1 statement. */
-export async function selectKnownIds(db: TenantSql, categories: readonly string[], items: readonly string[]): Promise<{ categories: Set<string>; items: Set<string> }> {
-  const rows = await db.query<{ kind: 'c' | 'i'; id: string }>(
+export async function selectKnownIds(db: TenantSql, categories: readonly string[], items: readonly string[], roles: readonly string[]): Promise<{ categories: Set<string>; items: Set<string>; roles: Set<string> }> {
+  const rows = await db.query<{ kind: 'c' | 'i' | 'r'; id: string }>(
     `SELECT 'c' AS kind, category_id AS id FROM categories WHERE tenant_id = $1 AND category_id = ANY($2)
      UNION ALL
-     SELECT 'i', item_id FROM menu_items WHERE tenant_id = $1 AND item_id = ANY($3)`,
-    [categories, items],
+     SELECT 'i', item_id FROM menu_items WHERE tenant_id = $1 AND item_id = ANY($3)
+     UNION ALL
+     SELECT 'r', role_id FROM roles WHERE tenant_id = $1 AND role_id = ANY($4)`,
+    [categories, items, roles],
   );
-  const of = (kind: 'c' | 'i') => new Set(rows.filter((r) => r.kind === kind).map((r) => r.id));
-  return { categories: of('c'), items: of('i') };
+  const of = (kind: 'c' | 'i' | 'r') => new Set(rows.filter((r) => r.kind === kind).map((r) => r.id));
+  return { categories: of('c'), items: of('i'), roles: of('r') };
 }
 
 /** Each row written, or deleted when its value is null: 1 statement, whatever their number. */

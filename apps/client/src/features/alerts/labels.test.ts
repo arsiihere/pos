@@ -416,6 +416,35 @@ describe('[02b-TK L-CLIENT-2 item 4; 02b §6.12a] hand_over_unpaid labels', () =
 });
 
 
+describe('[24 T-10] take_back_request', () => {
+  const row = (table_code: string | null, identifier: string) =>
+    view({
+      alert_id: 'AL1',
+      kind: 'take_back_request',
+      answers: ['approve', 'reject'],
+      lock: { kind_label_key: 'alert.take_back_request.lock', table_code, point_code: null, requester_name: 'Ali' },
+      card: { kind_label_key: 'alert.take_back_request.card', table_code, point_code: null, requester_name: 'Ali', details: { item: '1 Karahi, 2 Naan', identifier } },
+    });
+  it('the card names the dishes and the order, the lock screen no dish; English and Urdu', () => {
+    expect(titleText(row('T7', 'T7')), 'the table is its chip').toBe('Take back 1 Karahi, 2 Naan');
+    expect(alertText(row('T7', 'T7'))).toBe('Take back 1 Karahi, 2 Naan · T7');
+    expect(titleText(row(null, '#48'))).toBe('Take back 1 Karahi, 2 Naan · Token 48');
+    expect(lockText(row('T7', 'T7'))).toBe('T7 · Take back · Ali');
+    expect(lockText(row(null, '#48'))).toBe('Take back · Ali');
+    setLanguage('ur');
+    expect(titleText(row('T7', 'T7'))).toContain('واپس لیں');
+  });
+  it('the dishes stand in the title only', () => {
+    const r = row('T7', 'T7');
+    expect(detailsText(r.card!.details, r.card)).toBeNull();
+  });
+  it('why it ended by itself', () => {
+    expect(closedText({ close_reason: 'obsolete', kind: 'take_back_request', note: 'left' }, PKT)).toBe('It has left with the rider.');
+    expect(closedText({ close_reason: 'obsolete', kind: 'take_back_request' }, PKT)).toBe('No longer needed');
+    expect(reasonText('not_given_out', { kind_label_key: 'alert.take_back_request.card' })).toBe('Nothing of it is given out any more');
+  });
+});
+
 // ⚠️ 02b v1.0.27 §6.12a, 01d v1.3.8 (owner 2026-11-28 Q10): the manager's card names an addition-only bill "(addition)",
 // and a closed request row carries the alert_closed frame's note into the line that says why.
 describe('[01d v1.3.8 owner 2026-11-28 Q10] hand_over_unpaid manager card', () => {

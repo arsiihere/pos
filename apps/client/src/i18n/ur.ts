@@ -3613,6 +3613,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.hand_over_unpaid.why.order_cancelled': 'آرڈر منسوخ ہو گیا', // not in strings-table.md; Urdu to confirm
   'alert.hand_over_unpaid.why.bill_closed': 'بل ادا ہو گیا', // not in strings-table.md; Urdu to confirm
   'alert.hand_over_unpaid.why.day_closed': 'دن بند ہو گیا', // not in strings-table.md; Urdu to confirm
+  // 24 v0.3 T-10
+  'alert.take_back_request.card': '{dishes} واپس لیں · {identifier}',
+  'alert.take_back_request.lock': '{table} · واپس لیں · {requester}',
+  'alert.take_back_request.name': 'واپس لیں',
+  'alert.take_back_request.closed': 'اب ضرورت نہیں',
+  'alert.take_back_request.why.replaced': 'زیادہ کھانوں کے ساتھ دوبارہ پوچھا گیا',
+  'alert.take_back_request.why.not_given_out': 'اس میں سے اب کچھ دیا ہوا نہیں',
+  'alert.take_back_request.why.order_cancelled': 'آرڈر منسوخ ہو گیا',
+  'alert.take_back_request.why.bill_paid': 'بل ادا ہو گیا',
+  'alert.take_back_request.why.left': 'یہ رائیڈر کے ساتھ جا چکا ہے۔',
+  'alert.take_back_request.why.day_closed': 'دن بند ہو گیا',
   // ---- 02b-TK L-CLIENT-3 item 1 (05 v1.0.35 §6.3, §6.3a, §8; 02b v1.0.25 §8 OR-5 / R6; D9): cart / Due check bill — gross and remaining payable, the cart's refusals, Print receipt again ----
   'billing.check_amounts': 'کل رقم {gross} · باقی قابلِ ادائیگی {due}', // not in strings-table.md; Urdu to confirm
   'billing.check_not_printed': 'چیک بل پرنٹ نہیں ہوا — {why}', // not in strings-table.md; Urdu to confirm

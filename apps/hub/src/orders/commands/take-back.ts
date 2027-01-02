@@ -2,7 +2,9 @@
 // done. Only where the food is changes: no amount, no stock, no slip (T-1a, T-6). Not queueable (T-12). The right is
 // checked here (HANDLER_CHECKED_COMMANDS, T-8).
 // Order of checks: payload → order (404) → who may hand over this order (403) → cancelled → day closed for it → a delivery
-// that is not `waiting` → each named row. A row nobody has given out (any more) is skipped, so two people tapping at once
+// Order of checks: payload → order (404) → who may hand over this order, and has one of the roles set (403, T-8) → cancelled
+// → day closed for it → a delivery that is not `waiting` → a paid bill when that is switched off → each named row → the OK
+// (T-10): given at once by who holds `approve-void` (on a device that is not listed with their own PIN), else one request. A row nobody has given out (any more) is skipped, so two people tapping at once
 // make one take-back.
 // Statements: 1 order, 1 lines, + 1 `currentTableOf` (only floors), + 1 a delivery's state, 1 refunds of the rows (+ 1 the
 // invoices when there are any), 1 hand-overs, 1 the order's events, + 1 the table's mark (no food among the rows).
@@ -12,18 +14,19 @@ import { ItemAddedPayload, OrderLinePayload, type EventDraft, type ItemsTakenBac
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { alerts } from '../../alerts/raise.js';
 import { returnedLinesOfBills } from '../../billing/commands/return-items.js';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { orderRuleNow } from '../../sync/order-rules.js';
 import { currentTableOf } from '../../tables/reads.js';
 import { carryTo, routedPointOf } from '../build-submit.js';
 import type { LineView, OrderType } from '../contracts.js';
 import { orderLines } from '../exports.js';
 import { orderHistory, type OrderHistory, type RowHistory } from '../order-history.js';
-import { orderCovered, servingOrders, type ScopedOrder } from './mark-served.js';
+import { orderCovered, servingOrders, type HandoverFacts, type ScopedOrder } from './mark-served.js';
+import { askTakeBack } from '../take-back-request.js';
 
 export const TakeBackPayload = z
   .object({
@@ -33,6 +36,8 @@ export const TakeBackPayload = z
       .min(1)
       .max(100)
       .refine((ids) => new Set(ids).size === ids.length, { message: 'duplicate order_item_id' }),
+    /** the caller's own PIN, where their OK needs it (T-10); never stored */
+    pin: z.string().min(1).max(12).optional(),
   })
   .strict();
 type Payload = z.infer<typeof TakeBackPayload>;
@@ -55,23 +60,35 @@ function requireHandsOver(ctx: CommandCtx, order: ScopedOrder): void {
   throw new DomainError('PERMISSION_DENIED', { permission: 'mark-served', grant: served?.grant ?? 'not_granted' });
 }
 
+/** T-8 `handover.back_who`: one of the roles set, too. A role that is gone falls out; none left = everybody. */
+function requireRole(ctx: CommandCtx): void {
+  const set = orderRuleNow('handover.back_who');
+  if (set === 'all') return;
+  const roles = ctx.directory.rolesThere(set);
+  const mine = ctx.directory.get(ctx.actor.staffId!)?.role_ids ?? [];
+  if (roles.length > 0 && !mine.some((id) => roles.includes(id))) throw new DomainError('PERMISSION_DENIED', { reason: 'not_in_roles' });
+}
+
+/** T-10: is an OK needed, and who gives it: the caller themself, or somebody who is asked. */
+function okOf(ctx: CommandCtx, pin: string | undefined): 'not_needed' | 'own' | 'ask' {
+  if (orderRuleNow('handover.back_ok') === 'no') return 'not_needed';
+  const held = ctx.directory.resolve(ctx.actor.staffId!, 'approve-void');
+  // a device that is not on the list hides the right (05a L-1): there it counts with the person's own PIN, already checked
+  return held.grant === 'allowed' || (held.masked === 'listed_only' && pin !== undefined) ? 'own' : 'ask';
+}
+
 interface HandedRow {
   order_item_id: string;
   handover_id: string;
   handed_at: number;
   receiver_staff_id: string;
-  settled: 0 | 1;
-  open_lines: number;
-  /** the receiver's card "Served?", null = closed */
-  card: string | null;
 }
 
 /** 1 statement: the hand-overs the rows are in. */
 function handedRows(db: Database.Database, ids: readonly string[]): Map<string, HandedRow> {
   const rows = db
     .prepare(
-      `SELECT l.order_item_id, l.handover_id, h.handed_at, h.receiver_staff_id, l.settled_at IS NOT NULL AS settled, h.open_lines,
-              CASE WHEN h.card_closed_at IS NULL THEN h.served_card_alert_id END AS card
+      `SELECT l.order_item_id, l.handover_id, h.handed_at, h.receiver_staff_id
          FROM handover_lines l JOIN handovers h ON h.handover_id = l.handover_id
         WHERE l.order_item_id IN (SELECT value FROM json_each(?))`,
     )
@@ -133,44 +150,86 @@ function rowOf(history: OrderHistory, id: string): RowHistory {
   return row;
 }
 
-function takeBack(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { taken_back: string[]; skipped: string[]; request_id: string | null } } {
-  const db = ctx.tx.db;
-  const now = ctx.clock.branchNow();
-  const { order_id } = p;
-  const order = servingOrders(db, [order_id]).get(order_id);
-  if (order === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
-  requireHandsOver(ctx, order);
-  const first = p.order_item_ids[0]!;
-  if (order.cancelled_at !== null) throw wrongStage(first, 'cancelled');
-  if (order.day_closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN', { order_id });
+/** What is read of the order: `servingOrders` (mark-served.ts). */
+export type TakeableOrder = ScopedOrder & HandoverFacts;
+/** The part of a command's ctx the work below needs: the answer to a request has it too. */
+export type TakeBackCtx = Pick<CommandCtx, 'state' | 'clock'> & { tx: Pick<CommandCtx['tx'], 'db'> };
+
+/** T-7, for the whole order: why nothing of it can be taken back now, or null. */
+export function orderRefusal(db: Database.Database, order: TakeableOrder): 'cancelled' | 'day_closed' | 'on_trip' | 'billed' | null {
+  if (order.cancelled_at !== null) return 'cancelled';
+  if (order.day_closed_at !== null) return 'day_closed';
   if (order.order_type === 'delivery') {
     const state = db.prepare('SELECT state FROM delivery_keys WHERE bill_key = ?').pluck().get(order.bill_key) as string | undefined;
-    if (state !== undefined && state !== 'waiting') throw wrongStage(first, 'on_trip');
+    if (state !== undefined && state !== 'waiting') return 'on_trip';
   }
+  // T-1a: a split bill with one part paid is still open
+  return order.billed_at !== null && orderRuleNow('handover.back_paid') === 'no' ? 'billed' : null;
+}
 
+export function requireTakeable(db: Database.Database, order: TakeableOrder, order_item_id: string): void {
+  const why = orderRefusal(db, order);
+  if (why === 'cancelled' || why === 'on_trip') throw wrongStage(order_item_id, why);
+  if (why === 'day_closed') throw new DomainError('BUSINESS_DAY_NOT_OPEN', { order_id: order.order_id });
+  if (why === 'billed') throw new DomainError('ORDER_BILLED', { order_id: order.order_id });
+}
+
+export interface TakeBackRows {
+  order: TakeableOrder;
+  /** every row of the order */
+  lines: LineView[];
+  back: LineView[];
+  /** named and not given out (any more) */
+  skipped: string[];
+  handed: Map<string, HandedRow>;
+}
+export const givenAt = (l: LineView, handed: ReadonlyMap<string, { handed_at: number }>): number | null => handed.get(l.order_item_id)?.handed_at ?? l.served_at;
+
+/** Row by row, what can go back. `asked` = a request's rows with the time each was given out: what changed since is skipped. */
+export function rowsToTakeBack(db: Database.Database, order: TakeableOrder, ids: readonly string[], asked: ReadonlyMap<string, number> | null = null): TakeBackRows {
+  const { order_id } = order;
   const lines = orderLines(db, [order_id]).get(order_id)!;
   const byId = new Map(lines.map((l) => [l.order_item_id, l]));
-  const named = p.order_item_ids.map((id, i) => {
+  const named = ids.map((id, i) => {
     const line = byId.get(id);
     if (line === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
     if (line.line_kind === 'deal') throw new DomainError('VALIDATION_FAILED', { issues: [{ path: `order_item_ids.${i}`, message: 'deal header line' }] });
     return line;
   });
-  // T-2: the options cooked elsewhere go with their dish
-  const options = lines.filter((l) => l.line_kind === 'option_child' && p.order_item_ids.includes(l.parent_order_item_id ?? '') && !p.order_item_ids.includes(l.order_item_id));
+  // T-2: the options cooked elsewhere go with their dish (a request has them among its rows)
+  const options = asked !== null ? [] : lines.filter((l) => l.line_kind === 'option_child' && ids.includes(l.parent_order_item_id ?? '') && !ids.includes(l.order_item_id));
   const handed = handedRows(db, [...named, ...options].map((l) => l.order_item_id));
   const refunded = refundedRows(db, [...named, ...options]);
   const refusal = (l: LineView): string | null =>
     l.zone_served ? 'zone_served' : l.live_units === 0 ? (l.voided_units > 0 ? 'voided' : 'removed') : refunded.has(l.order_item_id) ? 'refunded' : sentBack(l, lines) ? 'returned' : null;
-  const given = (l: LineView): boolean => l.served_at !== null || handed.has(l.order_item_id);
-  for (const l of named) {
-    const stage = refusal(l);
-    if (stage !== null) throw wrongStage(l.order_item_id, stage);
+  const given = (l: LineView): boolean => {
+    const at = givenAt(l, handed);
+    return at !== null && (asked === null || (refusal(l) === null && asked.get(l.order_item_id) === at));
+  };
+  if (asked === null) {
+    for (const l of named) {
+      const stage = refusal(l);
+      if (stage !== null) throw wrongStage(l.order_item_id, stage);
+    }
   }
   const back = [...named, ...options.filter((l) => refusal(l) === null)].filter(given);
-  const skipped = named.filter((l) => !given(l)).map((l) => l.order_item_id);
-  if (back.length === 0) return { events: [], result: { taken_back: [], skipped, request_id: null } };
+  return { order, lines, back, skipped: named.filter((l) => !given(l)).map((l) => l.order_item_id), handed };
+}
 
+/** who takes it back, on which device, and whose OK it has */
+export interface TakenBy {
+  actor_id: string | null;
+  device_id: string;
+  ok_alert_id: string | null;
+  ok_by_staff_id: string | null;
+}
+
+/** The one event. The receiver's card "Served?" is closed after it (take-back-follow-up.ts). */
+export function takenBackDraft(ctx: TakeBackCtx, t: TakeBackRows, by: TakenBy): EventDraft {
+  const db = ctx.tx.db;
+  const now = ctx.clock.branchNow();
+  const { order, lines, back, handed } = t;
+  const { order_id } = order;
   const history = orderHistory(db, [order_id]);
   const inEngine = isOrderInEngine(ctx.state, order_id, now);
   const reentry: NonNullable<ItemsTakenBackPayload['reentry']>['lines'] = [];
@@ -201,37 +260,35 @@ function takeBack(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
   });
   if (reentry.length > 0 && history.header === null) throw new Error(`TakeBack: no OrderPlaced for ${order_id}`);
 
-  const taken = new Set(back.map((l) => l.order_item_id));
   const payload: ItemsTakenBackPayload = {
     order_id,
     lines: rows,
-    food_served_left: foodServedLeft(db, order, lines, taken),
-    ok_alert_id: null,
-    ok_by_staff_id: null,
+    food_served_left: foodServedLeft(db, order, lines, new Set(back.map((l) => l.order_item_id))),
+    ok_alert_id: by.ok_alert_id,
+    ok_by_staff_id: by.ok_by_staff_id,
     reentry: reentry.length === 0 ? null : { order_header: history.header!, lines: reentry },
   };
-  const event: EventDraft = {
-    stream_type: 'order',
-    stream_id: order_id,
-    event_type: 'ItemsTakenBack',
-    schema_version: 1,
-    payload,
-    occurred_at: now,
-    actor_id: ctx.actor.staffId,
-    device_id: ctx.actor.deviceId,
-  };
-  return { events: [event, ...closeCards(ctx, back, handed)], result: { taken_back: [...taken], skipped, request_id: null } };
+  return { stream_type: 'order', stream_id: order_id, event_type: 'ItemsTakenBack', schema_version: 1, payload, occurred_at: now, actor_id: by.actor_id, device_id: by.device_id };
 }
 
-/** T-4: the receiver's card "Served?" closes when nothing of that hand-over is on its way any more. */
-function closeCards(ctx: CommandCtx, back: readonly LineView[], handed: ReadonlyMap<string, HandedRow>): EventDraft[] {
-  const left = new Map<string, number>();
-  for (const l of back) {
-    const h = handed.get(l.order_item_id);
-    if (h !== undefined && h.card !== null) left.set(h.card, (left.get(h.card) ?? h.open_lines) - (h.settled === 1 ? 0 : 1));
+function takeBack(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { taken_back: string[]; skipped: string[]; request_id: string | null } } {
+  const db = ctx.tx.db;
+  const { order_id } = p;
+  const order = servingOrders(db, [order_id]).get(order_id);
+  if (order === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
+  requireHandsOver(ctx, order);
+  requireRole(ctx);
+  requireTakeable(db, order, p.order_item_ids[0]!);
+  const rows = rowsToTakeBack(db, order, p.order_item_ids);
+  const { skipped } = rows;
+  if (rows.back.length === 0) return { events: [], result: { taken_back: [], skipped, request_id: null } };
+  const okBy = okOf(ctx, p.pin);
+  if (okBy === 'ask') {
+    const asked = askTakeBack(ctx, rows);
+    return { events: asked.events, result: { taken_back: [], skipped, request_id: asked.alert_id } };
   }
-  const empty = [...left].filter(([, open]) => open <= 0).map(([alert_id]) => ({ alert_id, reason: 'obsolete' as const }));
-  return empty.length === 0 ? [] : alerts.closeMany(ctx, empty);
+  const by = { actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId, ok_alert_id: null, ok_by_staff_id: okBy === 'own' ? ctx.actor.staffId : null };
+  return { events: [takenBackDraft(ctx, rows, by)], result: { taken_back: rows.back.map((l) => l.order_item_id), skipped, request_id: null } };
 }
 
 export const takeBackCommand = defineCommand({
@@ -239,6 +296,7 @@ export const takeBackCommand = defineCommand({
   payloadSchema: TakeBackPayload,
   sessionKind: 'device',
   permission: 'checked-in-handler',
+  pinCheck: (p, pre) => (p.pin === undefined || pre.actor.staffId === null ? null : { staff_id: pre.actor.staffId, pin: p.pin, field: 'pin' }),
   handle: (ctx, payload) => takeBack(ctx, payload),
 });
 

@@ -6,7 +6,7 @@
 // 1, blacklist per came-back COD unpaid key 0–n, orderLines 1, shift 0–1; the rider slips (R-6, 03c P-1): the device's
 // bill printer 1 + its width 0–1, then — with a printer — texts 1, keyCashDue 0–2 (the unpaid keys), 2 per slip job.
 // No printer (none, or archived) → no job, `printed: false`, never a refusal (D3-M13).
-import { DomainError, MANAGER_REQUEST_KINDS, ULID_RE } from '@pos/domain';
+import { DomainError, BLOCKING_REQUEST_KINDS, ULID_RE } from '@pos/domain';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import { draftOf, TripDispatched, TripDispatchedPayload, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -45,7 +45,7 @@ export type NotDispatchable =
   | 'cod_blacklisted'
   | 'partly_returned';
 
-const BLOCKING_KINDS = MANAGER_REQUEST_KINDS.filter((k) => k !== 'close_without_buyer_id');
+const BLOCKING_KINDS = BLOCKING_REQUEST_KINDS.filter((k) => k !== 'close_without_buyer_id');
 const IN_KINDS = BLOCKING_KINDS.map((k) => `'${k}'`).join(', ');
 
 /** ⚠️ 12r v0.9 RC-9: an open blocking request (R-2) on an order or a bill of the key `k`; shared with #3 `after_came_back`. */

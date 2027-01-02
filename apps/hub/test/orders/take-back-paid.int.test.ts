@@ -8,7 +8,7 @@ import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signI
 import { startDoor, type DoorHub } from '../delivery/door-fixtures';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { handOver, kitchen, ok, PASS, serve, takeBack, takeBackDirectory, typesOf } from './take-back-fixtures';
+import { handOver, kitchen, ok, PASS, serve, setTakeBack, takeBack, takeBackDirectory, typesOf } from './take-back-fixtures';
 
 // 24 v0.3 T-1a, T-1b, §7: the owner's tests for paid bills, each on its own. Whatever the bill is, taking back moves the
 // food only: everything else in the whole database stays byte by byte (bill, payments, invoice, drawer, reports' rows,
@@ -145,6 +145,34 @@ describe('[24 T-1a] paid at the counter and at the table', () => {
     expect([k.engine().lines['A']!.stage, k.line('A')['served_refunded']]).toEqual(['served', 1]);
   });
 
+  it('(5) switched off for paid bills: a paid takeaway is refused with its reason; before it is paid it goes back', async () => {
+    setTakeBack(hub, { back_paid: 'no' });
+    takeaway();
+    await cookAndServe('O1', ['A', 'B']);
+    ok(await takeBack(hub, pass, 'O1', ['A']));
+    await pay({ order_id: 'O1' });
+    const was = state(k);
+    const r = await takeBack(hub, pass, 'O1', ['B']);
+    expect([r.status, r.error!.code]).toEqual([409, 'ORDER_BILLED']);
+    expect(state(k)).toEqual(was);
+  });
+
+  it('(5) a split bill with one part paid is still open: rows of both parts go back; refused once its last part is paid', async () => {
+    setTakeBack(hub, { back_paid: 'no' });
+    openSeating(hub, { table_id: VX.tables.T7, seating_id: 'SE' });
+    appendOrder(hub, { order_id: 'O1', order_type: 'dine_in', seating_id: 'SE', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'A', item_id: FX.naan }, { order_item_id: 'B', item_id: FX.piece }] });
+    const bill_ref = { seating_id: 'SE' };
+    ok(await post(hub, cashier, 'set-splits', 'SetSplits', { bill_ref, mode: 'items', splits: [{ split_no: 1, lines: [{ order_item_id: 'A', units: 1 }] }, { split_no: 2, lines: [{ order_item_id: 'B', units: 1 }] }] }));
+    await pay(bill_ref, 1);
+    await cookAndServe('O1', ['A', 'B']);
+    await moved('O1', ['A']);
+    await moved('O1', ['B']);
+    ok(await handOver(hub, pass, 'O1', ['A', 'B'], waiter));
+    ok(await serve(hub, waiter, 'O1', ['A', 'B']));
+    await pay(bill_ref, 2);
+    for (const id of ['A', 'B']) expect((await takeBack(hub, pass, 'O1', [id])).error!.code).toBe('ORDER_BILLED');
+  });
+
   it('(4) after the day close: refused, "The day is closed."', async () => {
     takeaway();
     await pay({ order_id: 'O1' });
@@ -191,5 +219,24 @@ describe('[24 T-1a, T-7] (2) a prepaid delivery', () => {
     await refused();
     ok(await d.done({ order_id, trip_id }));
     await refused();
+  });
+
+  it('(5) switched off for paid bills: refused before the rider leaves, too', async () => {
+    d = await startDoor({ float_minor: 1_000_000, more_grants: ['mark-served'] });
+    await d.shift();
+    const k = kitchen(d.h.hub);
+    const { order_id, line } = await d.placed({ pay_plan: 'prepaid', quantity: 2 });
+    const due = d.dues(order_id).cash_due_minor;
+    const desk = d.counter();
+    ok(await d.h.call(desk, 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due }));
+    ok(await d.h.call(desk, 'CloseSplit', { bill_ref: { order_id }, split_no: 1, expected_total_minor: due }));
+    k.fire(line);
+    k.start(line);
+    k.done(line);
+    ok(await d.h.call(desk, 'MarkServed', { lines: [{ order_id, order_item_ids: [line] }] }));
+    setTakeBack(d.h.hub, { back_paid: 'no' });
+    const was = state(k);
+    expect((await d.h.call(desk, 'TakeBack', { order_id, order_item_ids: [line] })).error).toMatchObject({ code: 'ORDER_BILLED' });
+    expect(state(k)).toEqual(was);
   });
 });

@@ -154,6 +154,30 @@ describe('[23 v0.2 §3] /v1/admin/rules', () => {
     expect(error(await get('BR-NOT-MINE'))[0]).toBeGreaterThanOrEqual(403);
   });
 
+  // 24 v0.3 T-8: settings with words and with roles, for the restaurant and a branch only
+  it('[24 T-8] roles and yes/no: saved, sent to the hub, the same roles again write nothing; a category, a dish, a strange role are refused', async () => {
+    const roles = (await q('SELECT role_id FROM roles WHERE tenant_id = $1 ORDER BY role_id', [f.tenantId])).rows.map((r) => r.role_id as string);
+    expect(roles.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = roles as [string, string];
+    const put1 = async (...changes: unknown[]) => put(null, (await read()).version, changes);
+    const row = (key: string, value: unknown, o: object = {}) => ({ key, category_id: null, item_id: null, value, ...o });
+    expect((await put1(row('handover.back_who', [a, b]), row('handover.back_ok', 'yes'), row('handover.back_paid', 'no'))).statusCode).toBe(200);
+    expect((await snapshot()).rules).toEqual({ 'handover.back_who': { base: [a, b] }, 'handover.back_ok': { base: 'yes' }, 'handover.back_paid': { base: 'no' } });
+    const [stood, rows] = [await versions(), (await audits()).length];
+    expect((await put1(row('handover.back_who', [b, a]), row('handover.back_ok', 'yes'))).statusCode).toBe(200);
+    expect([await versions(), (await audits()).length]).toEqual([stood, rows]);
+
+    expect(error(await put1(row('handover.back_ok', 'no', { category_id: 'c' })))).toEqual([400, 'VALIDATION_FAILED']);
+    expect(error(await put1(row('handover.back_who', [a], { item_id: 'i' })))).toEqual([400, 'VALIDATION_FAILED']);
+    for (const bad of [[], [a, a], 'off', 3]) expect(error(await put1(row('handover.back_who', bad))), JSON.stringify(bad)).toEqual([400, 'VALIDATION_FAILED']);
+    expect(error(await put1(row('handover.back_who', [a, 'nobody'])))).toEqual([422, 'CONFIG_REFERENCE_INVALID']);
+
+    // one branch goes back to "everybody" although all branches have roles
+    expect((await put(here, (await read(here)).version, [row('handover.back_who', 'all')])).statusCode).toBe(200);
+    expect(Object.keys((await snapshot(here)).rules as object)).not.toContain('handover.back_who');
+    expect((await snapshot(there)).rules).toMatchObject({ 'handover.back_who': { base: [a, b] } });
+  });
+
   it('[E-7] the hub says what it can with its config request; the page is told which hubs cannot', async () => {
     const ask = (raw: object) => syncConfig(cloud.pool, fixedClock(5), Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([here]) }), SyncConfigQuery.parse({ config_version: 0, directory_version: 0, ...raw }));
     expect((await read()).old_hubs.sort()).toEqual([...f.branches].sort());

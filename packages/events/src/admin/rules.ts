@@ -1,4 +1,4 @@
-import { isRuleKey, ruleValueOk } from '@pos/domain';
+import { isRuleKey, RULE_ROLES_MAX, ruleHasLevel, ruleValueOk } from '@pos/domain';
 import { z } from 'zod';
 
 // 23 v0.2 §3: the page "Rules" of the owner app. `value` is checked by the key's own range (rules.ts, @pos/domain).
@@ -11,13 +11,16 @@ const RuleChangeBody = z
     category_id: z.string().min(1).nullable(),
     item_id: z.string().min(1).nullable(),
     /** null = back to what it gets without this row */
-    value: z.union([z.number(), z.string()]).nullable(),
+    value: z.union([z.number(), z.string(), z.array(z.string()).max(RULE_ROLES_MAX)]).nullable(),
   })
   .strict()
   .superRefine((c, ctx) => {
     const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
     if (!isRuleKey(c.key)) return issue('key', 'unknown setting');
     if (c.category_id !== null && c.item_id !== null) issue('item_id', 'a category or a dish, not both');
+    // 24 T-8: some settings are for the restaurant and a branch only
+    if (c.category_id !== null && !ruleHasLevel(c.key, 'category')) issue('category_id', 'not for a category');
+    if (c.item_id !== null && !ruleHasLevel(c.key, 'item')) issue('item_id', 'not for a dish');
     if (c.value !== null && !ruleValueOk(c.key, c.value)) issue('value', 'not allowed for this setting');
   });
 

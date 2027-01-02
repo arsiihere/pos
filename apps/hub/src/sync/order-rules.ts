@@ -1,4 +1,4 @@
-import { LATE_RULE_DEFAULTS, lateRuleOf, readRules, ruleValueOk, type LateRuleValues, type OrderRules, type RuleSubject } from '@pos/domain';
+import { LATE_RULE_DEFAULTS, lateRuleOf, readRules, resolveRule, ruleValueOk, type LateRuleValues, type OrderRules, type RuleKey, type RuleSubject, type RuleValue } from '@pos/domain';
 import type { BranchConfig, PosEvent } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
 import { lineItem } from '../kds/line-names.js';
@@ -50,6 +50,12 @@ function ruleIn(config: BranchConfig | null, item_id: string | null): LateRuleVa
 
 /** A dish's six late times as the applied settings say them now. A dish the snapshot no longer holds: its own, else the base. */
 export const lateRuleNow = (item_id: string | null): LateRuleValues => ruleIn(branchConfig(), item_id);
+
+/** A setting of the whole branch (24 T-8) as the applied settings say it now. */
+export function orderRuleNow<K extends RuleKey>(key: K): RuleValue<K> {
+  const config = branchConfig();
+  return resolveRule(config === null ? undefined : readOf(config).rules, key);
+}
 
 /** The same for a kitchen line. */
 export const lineLateRule = (order_item_id: string): LateRuleValues => lateRuleNow(lineItem(order_item_id));

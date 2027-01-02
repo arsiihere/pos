@@ -9,6 +9,7 @@ export type RuleOff = typeof RULE_OFF;
 export type RuleLevel = 'restaurant' | 'branch' | 'category' | 'item';
 
 interface NumberRule<O extends boolean> {
+  kind: 'number';
   default: number;
   min: number;
   max: number;
@@ -16,8 +17,26 @@ interface NumberRule<O extends boolean> {
   off: O;
   levels: readonly RuleLevel[];
 }
+interface ChoiceRule<C extends string> {
+  kind: 'choice';
+  default: C;
+  choices: readonly C[];
+  levels: readonly RuleLevel[];
+}
+/** 'all' (everybody the command itself lets), or the role ids */
+export type RuleRoles = 'all' | readonly string[];
+interface RolesRule {
+  kind: 'roles';
+  default: RuleRoles;
+  levels: readonly RuleLevel[];
+}
+export const RULE_ROLES_MAX = 50;
 const ALL_LEVELS: readonly RuleLevel[] = ['restaurant', 'branch', 'category', 'item'];
-const number = <O extends boolean>(def: number, min: number, max: number, off: O): NumberRule<O> => Object.freeze({ default: def, min, max, off, levels: ALL_LEVELS });
+const number = <O extends boolean>(def: number, min: number, max: number, off: O): NumberRule<O> => Object.freeze({ kind: 'number', default: def, min, max, off, levels: ALL_LEVELS });
+
+const BRANCH_LEVELS: readonly RuleLevel[] = ['restaurant', 'branch'];
+const yesNo = (def: 'yes' | 'no'): ChoiceRule<'yes' | 'no'> => Object.freeze({ kind: 'choice', default: def, choices: ['yes', 'no'] as const, levels: BRANCH_LEVELS });
+const roles = (): RolesRule => Object.freeze({ kind: 'roles', default: 'all', levels: BRANCH_LEVELS });
 
 export const RULES = Object.freeze({
   // 23 §5, late times (03b KR4-3, KR4-4, KR4-10)
@@ -27,14 +46,30 @@ export const RULES = Object.freeze({
   'late.alert_min': number(3, 0, 120, false),
   'late.press_start_min': number(2, 1, 60, true),
   'late.stands_min': number(5, 1, 240, true),
+  // 24 T-8, taking back a dish given out by mistake
+  'handover.back_who': roles(),
+  'handover.back_ok': yesNo('no'),
+  'handover.back_paid': yesNo('yes'),
 });
 
 export type RuleKey = keyof typeof RULES;
-export type RuleValue<K extends RuleKey = RuleKey> = (typeof RULES)[K] extends { off: infer O } ? (true extends O ? number | RuleOff : number) : never;
+export type RuleValue<K extends RuleKey = RuleKey> = (typeof RULES)[K] extends infer R
+  ? R extends { off: infer O }
+    ? true extends O
+      ? number | RuleOff
+      : number
+    : R extends ChoiceRule<infer C>
+      ? C
+      : R extends RolesRule
+        ? RuleRoles
+        : never
+  : never;
+/** the value of any setting */
+export type AnyRuleValue = RuleValue;
 export const RULE_KEYS = Object.keys(RULES) as RuleKey[];
 
 /** One key as a branch gets it (23 §3, snapshot): worked out for the branch, only what differs. */
-export interface BranchRule<V = number | RuleOff> {
+export interface BranchRule<V = AnyRuleValue> {
   base?: V;
   categories?: Record<string, V>;
   items?: Record<string, V>;
@@ -43,10 +78,22 @@ export type OrderRules = { [K in RuleKey]?: BranchRule<RuleValue<K>> };
 
 export const isRuleKey = (key: string): key is RuleKey => Object.hasOwn(RULES, key);
 
-export function ruleValueOk(key: RuleKey, value: unknown): value is number | RuleOff {
+export function ruleValueOk(key: RuleKey, value: unknown): value is AnyRuleValue {
   const r = RULES[key];
+  if (r.kind === 'choice') return (r.choices as readonly unknown[]).includes(value);
+  if (r.kind === 'roles') {
+    if (value === 'all') return true;
+    return Array.isArray(value) && value.length > 0 && value.length <= RULE_ROLES_MAX && value.every((id) => typeof id === 'string' && id !== '') && new Set(value).size === value.length;
+  }
   return value === RULE_OFF ? r.off : typeof value === 'number' && Number.isInteger(value) && value >= r.min && value <= r.max;
 }
+
+/** 23 E-3: may this setting be set there? */
+export const ruleHasLevel = (key: RuleKey, level: RuleLevel): boolean => RULES[key].levels.includes(level);
+
+const plain = (v: unknown): string => JSON.stringify(Array.isArray(v) ? [...(v as unknown[])].sort() : v);
+/** The same value? Roles are a set: their order says nothing. */
+export const sameRuleValue = (a: unknown, b: unknown): boolean => plain(a) === plain(b);
 
 export interface RuleSubject {
   item_id?: string | null | undefined;
@@ -81,20 +128,21 @@ export function branchRules(rows: readonly RuleRow[], branch_id: string, items: 
   const sorted = [...rows].filter((r) => r.branch_id === null || r.branch_id === branch_id).sort((a, b) => Number(a.branch_id !== null) - Number(b.branch_id !== null));
   const out: Record<string, BranchRule> = {};
   for (const key of RULE_KEYS) {
-    let base: number | RuleOff | undefined;
-    const byCategory = new Map<string, number | RuleOff>();
-    const byItem = new Map<string, number | RuleOff>();
+    let base: AnyRuleValue | undefined;
+    const byCategory = new Map<string, AnyRuleValue>();
+    const byItem = new Map<string, AnyRuleValue>();
     for (const r of sorted) {
       if (r.key !== key || !ruleValueOk(key, r.value)) continue;
+      if ((r.item_id !== null && !ruleHasLevel(key, 'item')) || (r.category_id !== null && !ruleHasLevel(key, 'category'))) continue;
       if (r.item_id !== null) byItem.set(r.item_id, r.value);
       else if (r.category_id !== null) byCategory.set(r.category_id, r.value);
       else base = r.value;
     }
     const rule: BranchRule = {};
     const top = base ?? RULES[key].default;
-    if (top !== RULES[key].default) rule.base = top;
-    const c = [...byCategory].filter(([id, v]) => categories.has(id) && v !== top).sort(byId);
-    const i = [...byItem].filter(([id, v]) => categoryOf.has(id) && v !== (byCategory.get(categoryOf.get(id)!) ?? top)).sort(byId);
+    if (!sameRuleValue(top, RULES[key].default)) rule.base = top;
+    const c = [...byCategory].filter(([id, v]) => categories.has(id) && !sameRuleValue(v, top)).sort(byId);
+    const i = [...byItem].filter(([id, v]) => categoryOf.has(id) && !sameRuleValue(v, byCategory.get(categoryOf.get(id)!) ?? top)).sort(byId);
     if (c.length > 0) rule.categories = Object.fromEntries(c);
     if (i.length > 0) rule.items = Object.fromEntries(i);
     if (Object.keys(rule).length > 0) out[key] = rule;
@@ -128,11 +176,11 @@ export function readRules(raw: unknown, onBad: (what: string) => void): OrderRul
     }
     for (const level of ['categories', 'items'] as const) {
       if (r[level] === undefined) continue;
-      if (!isObject(r[level])) {
+      if (!isObject(r[level]) || !ruleHasLevel(key, level === 'items' ? 'item' : 'category')) {
         onBad(`${key} ${level}`);
         continue;
       }
-      const good: Array<[string, number | RuleOff]> = [];
+      const good: Array<[string, AnyRuleValue]> = [];
       for (const [id, v] of Object.entries(r[level])) {
         if (ruleValueOk(key, v)) good.push([id, v]);
         else onBad(`${key} ${level} ${id}`);

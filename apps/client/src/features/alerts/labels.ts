@@ -55,8 +55,8 @@ const isKey = (key: string): key is MessageKey => key in en;
 
 /**
  * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests the desk strip and the bell count (open); the
- * kitchen screen never shows them. ⚠️ 05 v1.0.61 QA8-6 (01d DN-13): the list is @pos/domain's, the one the hub's day
- * close guard reads.
+ * kitchen screen never shows them. ⚠️ 05 v1.0.61 QA8-6 (01d DN-13): the list is @pos/domain's; the hub's day
+ * close guard reads it without the take-back request (24 T-10).
  */
 export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set(DOMAIN_MANAGER_REQUEST_KINDS);
 
@@ -95,6 +95,8 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     // ⚠️ 03a v1.2.20 EF-2: `{item}` — a card listing exactly one line names it ("T12 · Chicken Karahi not started");
     // ⚠️ 03a v1.2.21 NS-1 (QA19-8): with its count when more than one piece ("3 × Garlic Naan")
     item: 'details' in d && d.details?.lines?.length === 1 ? itemWithCount(d.details.lines[0]!) : null,
+    // 24 T-10: "Take back 1 Karahi, 2 Naan" (card details only)
+    dishes: 'details' in d ? (d.details?.item ?? null) : null,
     // ⚠️ 03a v1.2.20 EF-2: "Tandoor: 3 lines not started · 6 min" (station_not_started, card details only)
     station: 'details' in d ? (d.details?.station_name ?? null) : null,
     count: 'details' in d && d.details?.quantity !== undefined ? String(d.details.quantity) : null,
@@ -375,6 +377,12 @@ export function handOverUnpaidNoteText(note: string | null | undefined): string 
   return note != null && (HAND_OVER_UNPAID_NOTES as readonly string[]).includes(note) ? t(`alert.hand_over_unpaid.why.${note}` as MessageKey) : null;
 }
 
+/** 24 T-10: why a take-back request ended by itself (the hub's note) */
+const TAKE_BACK_NOTES = ['replaced', 'not_given_out', 'order_cancelled', 'bill_paid', 'left', 'day_closed'] as const;
+export function takeBackNoteText(note: string | null | undefined): string | null {
+  return note != null && (TAKE_BACK_NOTES as readonly string[]).includes(note) ? t(`alert.take_back_request.why.${note}` as MessageKey) : null;
+}
+
 /**
  * ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): a discount request's reason is one of the branch's owner-named discount
  * reasons (billing settings); the shell sets them from the branch config (`null` = the built-in defaults).
@@ -399,6 +407,7 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   }
   // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
+  if (card?.kind_label_key.startsWith('alert.take_back_request.') === true) return takeBackNoteText(reason) ?? reason;
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
@@ -468,7 +477,8 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
-  if (details.item !== undefined) parts.push(itemQty(shareWords(details.item), details.quantity)); // QA6 NIT: never "×6 ×1"
+  // 24 T-10: a take-back's title names its dishes
+  if (details.item !== undefined && card?.kind_label_key !== 'alert.take_back_request.card') parts.push(itemQty(shareWords(details.item), details.quantity)); // QA6 NIT: never "×6 ×1"
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
   else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));
@@ -580,6 +590,7 @@ export function closedText(
   if (own !== null) return own;
   // UX (02b v1.0.25 §3.7a Close, §6.19): an unpaid hand-over request closed by its owner says why, never bare "Closed"
   if (c.kind === 'hand_over_unpaid' && (c.close_reason === 'obsolete' || c.close_reason === 'done')) return handOverUnpaidNoteText(c.note) ?? t('alert.hand_over_unpaid.closed');
+  if (c.kind === 'take_back_request' && c.close_reason === 'obsolete') return takeBackNoteText(c.note) ?? t('alert.take_back_request.closed');
   switch (c.close_reason) {
     case 'answered': {
       const approved = c.decision === 'approve' || c.decision === 'accept';

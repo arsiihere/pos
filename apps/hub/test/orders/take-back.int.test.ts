@@ -73,8 +73,8 @@ describe('[24 T-1 to T-5] where it goes', () => {
     ok(await handOver(hub, pass, 'O1', ['A', 'B'], waiter));
     expect(typesOf(ok(await takeBack(hub, pass, 'O1', ['A'])))).toEqual(['ItemsTakenBack']);
     expect(card()).toMatchObject({ open_lines: 1, card_closed_at: null });
-    const last = ok(await takeBack(hub, pass, 'O1', ['B']));
-    expect(last.events.find((e) => e.event_type === 'AlertClosed')!.payload).toMatchObject({ alert_id: card()['id'], reason: 'obsolete' });
+    ok(await takeBack(hub, pass, 'O1', ['B']));
+    expect(k.one('SELECT state, close_reason FROM alerts WHERE alert_id = ?', card()['id'])).toEqual({ state: 'closed', close_reason: 'obsolete' });
     expect(card()).toMatchObject({ open_lines: 0, card_closed_at: expect.any(Number) });
   });
 

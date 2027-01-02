@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { branchRules, lateRuleOf, LATE_RULE_DEFAULTS, readRules, resolveRule, RULES, ruleValueOk, type RuleRow } from './rules.js';
+import { branchRules, lateRuleOf, LATE_RULE_DEFAULTS, readRules, resolveRule, ruleHasLevel, RULES, ruleValueOk, sameRuleValue, type RuleRow } from './rules.js';
 
 const KEY = 'late.alert_min' as const;
 const DISH = { item_id: 'karahi', category_id: 'mains' };
@@ -88,7 +88,7 @@ describe('[23 §5] the six late times', () => {
       ['late.press_start_min', 1, 60, true],
       ['late.stands_min', 1, 240, true],
     ];
-    expect(ends.map((e) => e[0]).sort()).toEqual(Object.keys(RULES).sort());
+    expect(ends.map((e) => e[0]).sort()).toEqual(Object.keys(RULES).filter((k) => k.startsWith('late.')).sort());
     for (const [key, min, max, off] of ends) {
       expect([min, max, min - 1, max + 1, min + 0.5, 'off', null, String(min)].map((v) => ruleValueOk(key, v)), key).toEqual([true, true, false, false, false, off, false, false]);
     }
@@ -118,4 +118,33 @@ it('[23 E-11] no late limit stands anywhere but in rules.ts; the old percent is 
   const all = SOURCES();
   expect(all.filter((s) => /\b(DISH_LATE|STANDS_ORANGE_MIN|NOT_STARTED_AFTER_MS|DISH_LATE_PCT_DEFAULT)\b/.test(s.text)).map((s) => s.file)).toEqual([]);
   expect(all.filter((s) => /^(hub|client)\//.test(s.file) && !/features\/owner\/|\/i18n\//.test(s.file) && s.text.includes('dish_late_pct')).map((s) => s.file)).toEqual(['hub/src/sync/order-rules.ts']);
+});
+
+// 24 v0.3 T-8: the first settings that are no number, and that only a restaurant and a branch have
+describe('[24 T-8] settings with words and with roles', () => {
+  const at = (key: string, value: unknown, o: Partial<RuleRow> = {}): RuleRow => ({ key, branch_id: null, category_id: null, item_id: null, value, ...o });
+  it('the defaults: everybody who can hand over, no OK, also on paid bills', () => {
+    expect([resolveRule(undefined, 'handover.back_who'), resolveRule(undefined, 'handover.back_ok'), resolveRule(undefined, 'handover.back_paid')]).toEqual(['all', 'no', 'yes']);
+  });
+  it('what each takes', () => {
+    for (const v of ['yes', 'no']) expect([ruleValueOk('handover.back_ok', v), ruleValueOk('handover.back_paid', v)], v).toEqual([true, true]);
+    for (const v of ['off', 'maybe', 1, true, null, ['yes']]) expect(ruleValueOk('handover.back_ok', v), String(v)).toBe(false);
+    for (const v of ['all', ['r1'], ['r1', 'r2']]) expect(ruleValueOk('handover.back_who', v), String(v)).toBe(true);
+    for (const v of [[], ['r1', 'r1'], [''], [1], 'off', 'r1', 5, null]) expect(ruleValueOk('handover.back_who', v), JSON.stringify(v)).toBe(false);
+    expect([ruleValueOk('late.alert_min', ['r1']), ruleValueOk('late.alert_min', 'yes')]).toEqual([false, false]);
+  });
+  it('the branch wins, also back to "everybody"; the same roles in another order are the same', () => {
+    const rows = [at('handover.back_who', ['r2', 'r1']), at('handover.back_who', 'all', { branch_id: 'B1' }), at('handover.back_ok', 'yes', { branch_id: 'B2' })];
+    expect(branchRules(rows, 'B1', ITEMS)).toBeUndefined();
+    expect(branchRules(rows, 'B2', ITEMS)).toEqual({ 'handover.back_who': { base: ['r2', 'r1'] }, 'handover.back_ok': { base: 'yes' } });
+    expect([sameRuleValue(['r2', 'r1'], ['r1', 'r2']), sameRuleValue(['r1'], ['r1', 'r2']), sameRuleValue(null, null), sameRuleValue('all', ['all']), sameRuleValue(5, 5), sameRuleValue(5, '5')]).toEqual([true, false, true, false, true, false]);
+  });
+  it('a category or a dish never counts for them, neither when sent out nor when read', () => {
+    expect([ruleHasLevel('handover.back_ok', 'branch'), ruleHasLevel('handover.back_ok', 'category'), ruleHasLevel('handover.back_who', 'item'), ruleHasLevel('late.alert_min', 'item')]).toEqual([true, false, false, true]);
+    expect(branchRules([at('handover.back_ok', 'yes', { category_id: 'mains' }), at('handover.back_ok', 'yes', { item_id: 'karahi' })], 'B1', ITEMS)).toBeUndefined();
+    const bad: string[] = [];
+    const rules = readRules({ 'handover.back_ok': { base: 'yes', items: { karahi: 'no' } }, 'handover.back_who': { base: [] }, 'handover.back_paid': { base: 'no' } }, (w) => bad.push(w));
+    expect(rules).toEqual({ 'handover.back_ok': { base: 'yes' }, 'handover.back_paid': { base: 'no' } });
+    expect(bad).toEqual(['handover.back_ok items', 'handover.back_who base']);
+  });
 });

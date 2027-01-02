@@ -1,6 +1,7 @@
 import type { EngineState } from '@pos/engine';
-import type { DirectoryInput } from '@pos/events';
+import type { BranchConfig, DirectoryInput } from '@pos/events';
 import { expect } from 'vitest';
+import { currentConfigEntry, runBranchConfigHooks, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { billingDirectory, post, signIn, type Reply, type Who } from '../billing/fixtures';
 import { append } from '../voids/fixtures';
@@ -33,7 +34,7 @@ export const typesOf = (r: Reply): string[] => r.events.map((e) => e.event_type)
 /** who holds the food may change with a take-back, and the log; nothing else in the whole database */
 const MAY_CHANGE = new Set([
   ...['order_lines', 'pass_orders', 'pass_ready_lines', 'handover_lines', 'handovers', 'seating_orders', 'seatings', 'ticket_lines', 'pass_bag_ready'],
-  ...['events', 'projection_checkpoints', 'audit_log', 'engine_snapshots', 'processed_commands', 'staff_sessions', 'alerts', 'alert_targets', 'alert_seen', 'alert_recipients', 'push_outbox', 'alert_inbox'],
+  ...['events', 'projection_checkpoints', 'audit_log', 'audit_requests', 'engine_snapshots', 'processed_commands', 'staff_sessions', 'alerts', 'alert_targets', 'alert_seen', 'alert_recipients', 'push_outbox', 'alert_inbox'],
 ]);
 
 export function kitchen(hub: TestHub) {
@@ -62,6 +63,17 @@ export function kitchen(hub: TestHub) {
   const money = () =>
     rows(`SELECT order_item_id, units, comped_units, removed_units, voided_units, returned_units, line_total_minor, refundable_minor, comp_minor, removed_minor, refund_minor, unit_price_minor, served_refunded FROM order_lines ORDER BY 1`);
   return { rows, one, engine, line, on, orderOf, fire, start, done, rest, money, stock: () => JSON.stringify(engine().stock) };
+}
+
+/** 24 T-8: the settings of taking back, as a config sync applies them */
+export function setTakeBack(hub: TestHub, rules: Partial<Record<'back_who' | 'back_ok' | 'back_paid', unknown>>): void {
+  const entry = currentConfigEntry()!;
+  const next = { ...entry.config, order_rules: Object.fromEntries(Object.entries(rules).map(([key, base]) => [`handover.${key}`, { base }])) } as BranchConfig;
+  hub.deps.writer.run((tx) => {
+    tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'BranchConfigApplied', schema_version: 1, payload: { config_version: entry.configVersion, snapshot_schema_version: 4, snapshot_hash: entry.snapshotHash, previous_config_version: entry.configVersion }, occurred_at: tx.clock.branchNow(), actor_id: null, device_id: 'hub' }]);
+    runBranchConfigHooks(entry.config, next, tx);
+    tx.onCommit(() => swapBranchConfig({ ...entry, config: next }));
+  });
 }
 
 export const takeBack = (hub: TestHub, who: Who, order_id: string, order_item_ids: string[], commandId?: string) => post(hub, who, 'take-back', 'TakeBack', { order_id, order_item_ids }, commandId);

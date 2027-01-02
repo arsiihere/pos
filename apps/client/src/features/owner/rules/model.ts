@@ -36,7 +36,7 @@ export function parse(key: RuleKey, text: string): number | RuleOff | null {
   return value !== null && ruleValueOk(key, value) ? value : null;
 }
 export const draftOf = (rows: readonly RuleRow[], scope: string | null): Draft =>
-  Object.fromEntries(rows.filter((r) => r.branch_id === scope && isRuleKey(r.key)).map((r) => [rowId(r.key, r.category_id, r.item_id), String(r.value)]));
+  Object.fromEntries(rows.filter((r) => r.branch_id === scope && (LATE_KEYS as readonly string[]).includes(r.key)).map((r) => [rowId(r.key, r.category_id, r.item_id), String(r.value)]));
 
 export interface Sold {
   items: Array<{ item_id: string; category_id: string }>;

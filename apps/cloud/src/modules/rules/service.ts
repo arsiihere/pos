@@ -1,4 +1,4 @@
-import { DomainError, RULES, type RuleKey, type RuleRow } from '@pos/domain';
+import { DomainError, RULES, sameRuleValue, type RuleKey, type RuleRow } from '@pos/domain';
 import type { PutRulesRequest, RulesData } from '@pos/events';
 import type { FastifyBaseLogger } from 'fastify';
 import type pg from 'pg';
@@ -58,7 +58,7 @@ export async function readRulesOf(deps: RulesDeps, tenant: TenantContext, branch
 
 /**
  * One scope per save. The branches it touches are locked first, in branch_id order (two first saves take turns too) → 409
- * CONFIG_STALE → 422 for a dish or category that is not there → nothing changes: nothing written → the rows, one audit row
+ * CONFIG_STALE → 422 for a dish, category or role that is not there → nothing changes: nothing written → the rows, one audit row
  * per setting in one insert, the config version of the branch or of every branch.
  */
 export async function putRules(deps: RulesDeps, req: RulesRequest, body: PutRulesRequest): Promise<IdempotentResult<{ version: string }>> {
@@ -74,13 +74,14 @@ export async function putRules(deps: RulesDeps, req: RulesRequest, body: PutRule
       const stored = await selectRules(db, branchId);
       if (body.expected_version !== versionOf(stored)) throw new DomainError('CONFIG_STALE', { entity: 'order_rules', id: branchId ?? 'all' });
       const named = (pick: (c: PutRulesRequest['changes'][number]) => string | null) => [...new Set(body.changes.flatMap((c) => pick(c) ?? []))];
-      const known = await selectKnownIds(db, named((c) => c.category_id), named((c) => c.item_id));
+      const known = await selectKnownIds(db, named((c) => c.category_id), named((c) => c.item_id), [...new Set(body.changes.flatMap((c) => (Array.isArray(c.value) ? c.value : [])))]);
       body.changes.forEach((c, i) => {
         if (c.category_id !== null && !known.categories.has(c.category_id)) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: `changes.${i}.category_id`, reason: 'not_found' });
         if (c.item_id !== null && !known.items.has(c.item_id)) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: `changes.${i}.item_id`, reason: 'not_found' });
+        if (Array.isArray(c.value) && !c.value.every((id) => known.roles.has(id))) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: `changes.${i}.value`, reason: 'not_found' });
       });
       const now = new Map(stored.map((r) => [idOf(r), r]));
-      const changed = body.changes.map((c): RuleRow => ({ ...c, branch_id: branchId })).filter((c) => (now.get(idOf(c))?.value ?? null) !== c.value);
+      const changed = body.changes.map((c): RuleRow => ({ ...c, branch_id: branchId })).filter((c) => !sameRuleValue(now.get(idOf(c))?.value ?? null, c.value));
       if (changed.length === 0) return { status: 200, body: { version: body.expected_version } };
       const audits = changed.map((c) => auditOf(req.ownerUserId, c, now.get(idOf(c))?.value, c.value));
       await writeRules(db, changed, deps.clock.branchNow());

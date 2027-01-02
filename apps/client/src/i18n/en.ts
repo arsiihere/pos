@@ -6563,6 +6563,17 @@ export const en = {
   'alert.hand_over_unpaid.why.order_cancelled': 'Order cancelled',
   'alert.hand_over_unpaid.why.bill_closed': 'Bill paid',
   'alert.hand_over_unpaid.why.day_closed': 'Day closed',
+  // 24 v0.3 T-10: the OK for taking back a dish given out by mistake, and why it ended by itself
+  'alert.take_back_request.card': 'Take back {dishes} · {identifier}',
+  'alert.take_back_request.lock': '{table} · Take back · {requester}',
+  'alert.take_back_request.name': 'Take back',
+  'alert.take_back_request.closed': 'No longer needed',
+  'alert.take_back_request.why.replaced': 'Asked again with more dishes',
+  'alert.take_back_request.why.not_given_out': 'Nothing of it is given out any more',
+  'alert.take_back_request.why.order_cancelled': 'Order cancelled',
+  'alert.take_back_request.why.bill_paid': 'Bill paid',
+  'alert.take_back_request.why.left': 'It has left with the rider.',
+  'alert.take_back_request.why.day_closed': 'Day closed',
   // ---- 02b-TK L-CLIENT-3 item 1 (05 v1.0.35 §6.3, §6.3a, §8; 02b v1.0.25 §8 OR-5 / R6; D9): cart / Due check bill — gross and remaining payable, the cart's refusals, Print receipt again ----
   'billing.check_amounts': 'Gross total {gross} · Remaining payable {due}',
   'billing.check_not_printed': 'Check bill not printed — {why}',
