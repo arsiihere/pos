@@ -42,7 +42,7 @@ export const DAY_CLOSE_READ = `
 WITH
 cand AS MATERIALIZED (
   SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_id, l.deal_id, l.sale_unit, l.units,
-         l.quantity, l.option_refs_json, l.return_of, l.added_seq, c.order_item_id IS NOT NULL AS recost
+         l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.added_order_id, c.order_item_id IS NOT NULL AS recost
     FROM orders o INDEXED BY orders_not_day_closed
     JOIN order_lines l ON l.order_id = o.order_id
     LEFT JOIN sale_line_costs c ON c.order_item_id = l.order_item_id
@@ -79,7 +79,7 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_
        l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.recost,
        CASE WHEN l.return_of IS NULL THEN 0 ELSE EXISTS (
          SELECT 1 FROM events r
-          WHERE r.stream_type = 'order' AND r.stream_id = l.order_id AND r.event_type = 'ItemReturned'
+          WHERE r.stream_type = 'order' AND r.stream_id = l.added_order_id AND r.event_type = 'ItemReturned'
             AND json_extract(r.payload, '$.replacement_order_item_id') = l.order_item_id) END AS is_remake,
        op.event_id AS business_day_id,
        CASE WHEN op.event_id IS NULL THEN 0 ELSE EXISTS (

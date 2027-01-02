@@ -291,6 +291,27 @@ function parseEvent(e: DayOrderEvent): Comp | Void | null {
   }
 }
 
+/** 21 §4: a part of a line has its comped pieces from the line it was ordered as: their reason and person go with them. */
+function compsOfParts(comps: readonly Comp[], lines: readonly DayLine[]): Comp[] {
+  const parts = lines.filter((l) => l.added_order_item_id !== undefined && l.added_order_item_id !== l.order_item_id && l.comped_units > 0);
+  if (parts.length === 0) return [...comps];
+  const out = comps.map((c) => ({ ...c }));
+  const named = (id: string) => out.reduce((n, c) => n + (c.order_item_id === id ? c.units : 0), 0);
+  for (const part of parts) {
+    const whole = lines.find((l) => l.order_item_id === part.added_order_item_id);
+    if (whole === undefined) continue;
+    let n = Math.min(part.comped_units - named(part.order_item_id), named(whole.order_item_id) - whole.comped_units);
+    for (const c of out.filter((x) => x.order_item_id === whole.order_item_id).reverse()) {
+      const units = Math.min(n, c.units);
+      if (units <= 0) break;
+      c.units -= units;
+      n -= units;
+      out.push({ ...c, order_item_id: part.order_item_id, units });
+    }
+  }
+  return out.filter((c) => c.units > 0);
+}
+
 /** The staff ids that ate a comped line of the day (statement 5's binding). Never throws. */
 function staffEaters(lines: readonly DayLine[], events: readonly DayOrderEvent[]): string[] {
   const ids = new Set(lines.map((l) => l.order_item_id));
@@ -383,7 +404,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
     const totalRevenue = BigInt(usage.revenue_minor);
 
     // the day's comp and void events, per line
-    const comps: Comp[] = [];
+    let comps: Comp[] = [];
     const voids: Void[] = [];
     for (const e of x.events) {
       const v = parseEvent(e);
@@ -391,6 +412,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
       if (e.event_type === 'LineComped') comps.push(v as Comp);
       else voids.push(v as Void);
     }
+    comps = compsOfParts(comps, lines);
     const compsOf = new Map<string, Comp[]>();
     for (const c of comps) compsOf.set(c.order_item_id, [...(compsOf.get(c.order_item_id) ?? []), c]);
     const voidsOf = new Map<string, { wastage: number; staff_meal: number; other: number }>();

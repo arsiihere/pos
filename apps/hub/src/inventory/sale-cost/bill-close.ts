@@ -46,7 +46,7 @@ export const BILL_CLOSE_READ = `
 WITH RECURSIVE
 lines AS (
   SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_id, l.deal_id, l.sale_unit, l.units,
-         l.quantity, l.option_refs_json, l.return_of, l.added_seq, c.order_item_id IS NOT NULL AS has_cost
+         l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.added_order_id, c.order_item_id IS NOT NULL AS has_cost
     FROM order_lines l
     LEFT JOIN sale_line_costs c ON c.order_item_id = l.order_item_id
    WHERE l.order_id IN (SELECT value FROM json_each(@order_ids))
@@ -73,7 +73,7 @@ SELECT L.order_item_id, L.order_id, L.line_kind, L.parent_order_item_id, L.item_
        L.quantity, L.option_refs_json, L.return_of,
        CASE WHEN L.return_of IS NULL THEN 0 ELSE EXISTS (
          SELECT 1 FROM events r
-          WHERE r.stream_type = 'order' AND r.stream_id = L.order_id AND r.event_type = 'ItemReturned'
+          WHERE r.stream_type = 'order' AND r.stream_id = L.added_order_id AND r.event_type = 'ItemReturned'
             AND json_extract(r.payload, '$.replacement_order_item_id') = L.order_item_id) END AS is_remake,
        L.added_seq,
        D.event_id AS business_day_id,

@@ -24,6 +24,7 @@ import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { currentConfigEntry } from '../sync/branch-config-holder.js';
 import { costInputsFor } from './inputs.js';
+import { orderTrailSql } from '../orders/order-trail.js';
 
 export interface UsageItem {
   /** each in the stock item's stock unit, an exact fraction */
@@ -86,6 +87,8 @@ export interface DayLine {
   added_seq: number;
   /** ⚠️ 15 v0.3 O-4: the moment it was entered */
   added_at?: number;
+  /** 21 §4: the line it was ordered as; another one = a part of that line, divided by a change */
+  added_order_item_id?: string;
   /** C14: 1 when an `ItemReturned` on the line's own order stream names it (return lines only); 0 otherwise */
   is_remake: number;
   /** the parent deal line's quantity, for a `deal_part` (its deal_qty, t-3) */
@@ -155,10 +158,10 @@ WITH RECURSIVE
       FROM walk w JOIN order_lines p ON p.order_item_id = w.cur AND p.order_id = w.order_id
      WHERE p.return_of IS NULL)
 SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_id, l.deal_id, l.name, l.sale_unit,
-       l.units, l.removed_units, l.voided_units, l.comped_units, l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.added_at,
+       l.units, l.removed_units, l.voided_units, l.comped_units, l.quantity, l.option_refs_json, l.return_of, l.added_seq, l.added_at, l.added_order_item_id,
        CASE WHEN l.return_of IS NULL THEN 0 ELSE EXISTS (
          SELECT 1 FROM events e
-          WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemReturned'
+          WHERE e.stream_type = 'order' AND e.stream_id = l.added_order_id AND e.event_type = 'ItemReturned'
             AND json_extract(e.payload, '$.replacement_order_item_id') = l.order_item_id) END AS is_remake,
        pd.quantity AS parent_deal_quantity,
        og.item_id AS orig_item_id, og.sale_unit AS orig_sale_unit, og.line_kind AS orig_line_kind,
@@ -187,11 +190,11 @@ SELECT i.invoice_id, i.bill_id, i.series, i.prices_include_tax,
   FROM invoices i, json_each(i.doc_json, '$.lines') j
  WHERE i.bill_id IN (SELECT DISTINCT bill_id FROM bill_orders WHERE order_id IN (SELECT value FROM json_each(:order_ids)))`;
 
-/** §6.4 read 3 (one statement): the day's orders' events of `:event_types` — the one event-store pass (C19). */
+/** §6.4 read 3 (one statement): the day's orders' events of `:event_types` — the one event-store pass (C19). 21 §4: and of the orders their dishes came from. */
 export const READ_DAY_ORDER_EVENTS = `
 SELECT seq, stream_id, event_type, payload
   FROM events
- WHERE stream_type = 'order' AND stream_id IN (SELECT value FROM json_each(:order_ids))
+ WHERE stream_type = 'order' AND stream_id IN (${orderTrailSql(':order_ids')})
    AND event_type IN (SELECT value FROM json_each(:event_types))
  ORDER BY seq`;
 
