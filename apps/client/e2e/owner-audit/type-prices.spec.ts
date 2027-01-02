@@ -114,6 +114,29 @@ for (const lang of ['en', 'ur'] as const) {
     expect(puts[0]).toMatchObject({ branch_id: 'B1', version: 'v1' });
   });
 
+  test(`[QA T-2] a wrong percentage or price: seen, in words, and the way to it · ${lang}`, async ({ page }, info) => {
+    const project = info.project.name;
+    await open(page, lang);
+    const words = pick('A percentage goes from', '90');
+    await page.locator('input[name="percent|delivery|"]').fill('250');
+    await expect(page.locator('.tp-error')).toBeVisible();
+    await expect(page.locator('.tp-error')).toContainText(words);
+    await page.locator('input[name="percent|delivery|"]').fill('10');
+    const last = page.locator('.tp-pct--cat[name^="percent|delivery|"]').last();
+    await last.fill('300');
+    await expect(page.locator('.tp-bad .tp-error')).toBeVisible();
+    await shown(page, project, '05-wrong');
+    await page.locator('.pos-content').first().evaluate((el) => el.scrollTo(0, 0));
+    await check(page).click();
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.locator('[data-cell="delivery|item|I_KARAHI"]').click();
+    await page.locator('input[name="fixed_price"]').fill('-5');
+    await expect(page.getByRole('dialog').locator('.tp-error')).toBeVisible();
+    await shown(page, project, '05-wrong-price');
+  });
+
   test(`picture 03b copy to another branch · ${lang}`, async ({ page }, info) => {
     await open(page, lang);
     await page.locator('.tp-foot .pos-btn').last().click();

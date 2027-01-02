@@ -77,7 +77,7 @@ export function OnePrice({ row, type, data, draft, onUse, onClose }: { row: Row;
               onChange={(e) => (setFixed(true), setText(e.target.value))}
             />
           </label>
-          {fixed && text.trim() !== '' && price === null && <span className="pos-field__error" role="alert">{t('tp.bad_price')}</span>}
+          {fixed && text.trim() !== '' && price === null && <span className="tp-error" role="alert">{t('tp.bad_price')}</span>}
           {fixed && price !== null && <small>{fill(t('tp.stays'), { p: `Rs ${shownRupees(price)}` })}</small>}
         </div>
       </div>

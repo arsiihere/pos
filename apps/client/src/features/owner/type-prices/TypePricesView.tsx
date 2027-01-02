@@ -1,5 +1,6 @@
 import type { PricedOrderType, TypePricesData } from '@pos/events';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { CloudAdmin } from '../../../api/cloud-admin';
 import { useMedia, usePhone } from '../../../app/phone';
 import { Banner } from '../../../components/Banner';
@@ -92,8 +93,15 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
   useDirtyForm(changed ? { name: t('tp.title'), fields: [t('tp.dirty')] } : null);
 
   const others = branchIds.filter((id) => id !== branchId);
+  /** the first wrong percentage of the page: a phone may have it under another type */
+  const toWrong = () => {
+    if (!bad.some((key) => key.startsWith(`${tab}|`))) flushSync(() => setTab(bad[0]!.split('|')[0] as PricedOrderType));
+    const field = document.querySelector<HTMLInputElement>('.tp-pct[aria-invalid]');
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: 'center' });
+  };
   const check = (wide: boolean) => (
-    <BusyButton primary busy={busy} disabled={!changed || bad.length > 0 || down} onClick={() => setStep('check')} {...(wide ? { size: 'lg block' as const } : {})}>
+    <BusyButton primary busy={busy} disabled={!changed || down} onClick={() => (bad.length > 0 ? toWrong() : setStep('check'))} {...(wide ? { size: 'lg block' as const } : {})}>
       {t('tp.check')}
     </BusyButton>
   );
@@ -247,7 +255,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
           ))}
         </div>
       )}
-      {bad.length > 0 && <p className="pos-field__error" role="alert">{t('tp.bad_percent')}</p>}
+      {shown.some((type) => bad.includes(percentKey(type, null))) && <p className="tp-error" role="alert">{t('tp.bad_percent')}</p>}
       <div className="pos-card tp-wrap">
         <table className="tp-table">
           <thead>
@@ -265,6 +273,11 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
                   <td />
                   {shown.map((type) => <td key={type} className="tp-num">{s.category !== null && percentField(type, s.category)}</td>)}
                 </tr>
+                {s.category !== null && shown.some((type) => bad.includes(percentKey(type, s.category!.category_id))) && (
+                  <tr className="tp-bad">
+                    <td colSpan={2 + shown.length}><p className="tp-error" role="alert">{t('tp.bad_percent')}</p></td>
+                  </tr>
+                )}
                 {s.rows.map((row) => (
                   <Fragment key={row.key}>
                     <tr data-row={row.key}>

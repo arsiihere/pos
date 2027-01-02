@@ -88,8 +88,14 @@ describe('[20 §5] prices by order type', () => {
   it('a percentage that is none: said, and not saved', async () => {
     await open({ BR1: aMenu() });
     setValue(percent('delivery'), '500');
-    expect(m.container.textContent).toContain('A percentage goes from −90 to +200');
-    expect(b('Check and save').disabled).toBe(true);
+    expect(m.container.querySelector('.tp-types + [role="alert"]')!.textContent).toContain('A percentage goes from −90 to +200');
+    setValue(percent('delivery'), '10');
+    expect(m.container.querySelector('[role="alert"]')).toBeNull();
+    // [QA T-2] one wrong category far down: said at its row, and "Check and save" leads there instead of going grey
+    setValue(percent('dine_in', 'C_TANDOOR'), '300');
+    expect(m.container.querySelector('[data-category="C_TANDOOR"] + .tp-bad')!.textContent).toContain('A percentage goes from −90 to +200');
+    await click(b('Check and save'));
+    expect(document.activeElement).toBe(percent('dine_in', 'C_TANDOOR'));
   });
 
   it('a price of the owner: with a lock, no percentage moves it, and back to the percentage', async () => {

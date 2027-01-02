@@ -2294,7 +2294,8 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .tp-pct--cat { inline-size: 6rem; min-block-size: 44px; padding-inline: 4px; font-weight: 650; }
 .tp-pct--cat.is-above { border: 2px dashed var(--line-strong); box-shadow: none; font-weight: 400; }
 .tp-pct--cat.is-above:focus { border-style: solid; border-color: var(--accent); }
-.tp-pct[aria-invalid] { border-color: var(--danger); }
+.tp-pct[aria-invalid], .tp-pct--cat[aria-invalid] { border: 2px solid var(--danger); background: var(--danger-tint); color: var(--danger); }
+.tp-error { margin: 0; color: var(--danger); font-size: 15px; font-weight: 700; }
 .tp-wrap { overflow-x: auto; padding: 0; }
 .tp-table { inline-size: 100%; border-collapse: collapse; }
 .tp-table th, .tp-table td { padding: 4px var(--space-3); text-align: start; font-weight: 400; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
