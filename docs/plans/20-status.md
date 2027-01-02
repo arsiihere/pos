@@ -2,7 +2,9 @@
 
 Way of working: `08e-loop.md`, with the order and the PRs of `20-order-changes-plan.md`. The fixer writes this file on the working branch with every push.
 
-**State: READY FOR QA. Step 1 (prices by order type), branch `qr/20-type-prices`, tested commit `a8df07a10aca`.**
+**State: READY FOR MERGE. Step 1 (prices by order type), branch `qr/20-type-prices`, tested commit `0eeaf518cc95`** (everything after it is docs).
+
+QA CLEAN on 2027-01-02 16:43 on that commit: no blocker, no major, every sum as on paper. Its last round repeated A, B1, B2, B5 and B6; the side by side with the old build, discount, tax included, return, day report and food cost were OK on the earlier builds and were not repeated (since then only screens changed: the owner page and its forms, the names in Held and Open orders, the delivery read-back). `origin/main` has nothing that is not in the branch. Local: typecheck, lint, 3 540 related tests, the browser story on the tablet 7 of 7 (on the kiosk it skips itself); the owner app's look check 328 on the same code. The full CI has not run: it runs on the PR.
 
 This file is line A. Line B (late times, hand-over, cooked and ready) belongs to the inventory lead; see the plan.
 
