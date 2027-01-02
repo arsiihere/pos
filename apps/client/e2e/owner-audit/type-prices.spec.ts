@@ -108,6 +108,11 @@ for (const lang of ['en', 'ur'] as const) {
     await check(page).click();
     await expect(page.getByRole('dialog')).toContainText('1,350');
     await shown(page, project, '03-check');
+    // [QA T-4] the biggest change stands at the top, and the X goes back
+    expect(await page.locator('.tp-changes').evaluate((el) => el.scrollTop)).toBe(0);
+    await page.getByRole('dialog').getByRole('button', { name: pick('Close', 'بند کریں') }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await check(page).click();
     await page.getByRole('dialog').locator('.pos-btn--primary').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(puts).toHaveLength(1);

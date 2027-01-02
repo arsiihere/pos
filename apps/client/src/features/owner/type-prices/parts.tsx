@@ -33,6 +33,7 @@ export function OnePrice({ row, type, data, draft, onUse, onClose }: { row: Row;
   const how = byPercent.by === 'fixed' || byPercent.by === 'menu' ? t('tp.menu_price') : percentText(byPercent.percent_bp);
   return (
     <Dialog
+      x
       title={`${nameOf(row.thing)} · ${typeName(type)}`}
       onClose={onClose}
       footer={

@@ -236,6 +236,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
           <div className="tp-tabs" role="group" aria-label={t('tp.title')}>
             {TYPES.map((type) => (
               <button key={type} type="button" className="pos-btn" aria-pressed={type === tab} onClick={() => setTab(type)}>
+                <Icon name={ICON[type]} />
                 {typeName(type)}
               </button>
             ))}
@@ -329,6 +330,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
       {cell !== null && <OnePrice key={`${cell.type}|${cell.row.key}`} row={cell.row} type={cell.type} data={stored.data} draft={draft} onClose={() => setCell(null)} onUse={(price) => (setFixed(cell.type, cell.row, price), setCell(null))} />}
       {step === 'check' && (
         <Dialog
+          x
           title={changes.length === 0 ? t('tp.change_none') : changes.length === 1 ? t('tp.change_one') : fill(t('tp.change_many'), { n: String(changes.length) })}
           onClose={() => (busy ? undefined : setStep(null))}
           footer={<BusyButton primary size="lg block" busy={busy} disabled={down} onClick={() => void send(stored)}>{fill(t('tp.save_for'), { branch: branchName(branchId) })}</BusyButton>}
@@ -338,7 +340,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
         </Dialog>
       )}
       {step === 'copy' && (
-        <Dialog title={t('tp.copy')} onClose={() => setStep(null)}>
+        <Dialog x title={t('tp.copy')} onClose={() => setStep(null)}>
           <p className="pos-dialog__body">{t('tp.copy_body')}</p>
           <div className="tp-branches">
             {others.map((id) => (

@@ -85,6 +85,17 @@ describe('[20 §5] prices by order type', () => {
     expect(new Set(keys).size).toBe(2);
   });
 
+  it('[QA T-4] every sheet has an X: back to the page with everything typed', async () => {
+    const calls = await open({ BR1: aMenu(), BR2: aMenu({ branch_id: 'BR2' }) });
+    setValue(percent('delivery'), '10');
+    await click(b('Check and save'));
+    await click(dialog().querySelector<HTMLElement>('[aria-label="Close"]')!);
+    expect(dialog()).toBeNull();
+    await click(cell('delivery', 'item|I_KARAHI'));
+    await click(dialog().querySelector<HTMLElement>('[aria-label="Close"]')!);
+    expect([dialog(), percent('delivery').value, puts(calls)]).toEqual([null, '10', []]);
+  });
+
   it('a percentage that is none: said, and not saved', async () => {
     await open({ BR1: aMenu() });
     setValue(percent('delivery'), '500');

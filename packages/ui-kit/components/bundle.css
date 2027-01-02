@@ -2288,7 +2288,8 @@ button.pos-pick.is-off .num { color: var(--ink-muted); }
 .tp-all { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); }
 .tp-all .tp-pct { inline-size: 8rem; }
 .tp-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.tp-tabs .pos-btn { padding-inline: 4px; font-size: 14px; }
+.tp-tabs .pos-btn { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; font-size: 14px; }
+.tp-tabs .pos-icon { inline-size: 22px; block-size: 22px; }
 .tp-tabs .pos-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
 .tp-pct { text-align: center; }
 .tp-pct--cat { inline-size: 6rem; min-block-size: 44px; padding-inline: 4px; font-weight: 650; }
