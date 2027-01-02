@@ -34,7 +34,11 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 
 ## FOR THE LEAD
 
-–
+Nothing here stops me. From the two reviews after task 7:
+
+1. **P-12 "the order is never refused for it" has one exception today:** a delivery on cash where the customer "gives Rs 1,500" (12 DR-3). The tablet shows 1,450 with old prices, the hub reckons 1,570: `400 … pays_with_minor: below_due`, as for any bill above the note. I leave it (the note really is too small); the screen then shows that refusal, not the P-12 sentence. Say so if you want it otherwise, and a line in P-12 would help.
+2. **For the owner, only with paisa or cents in a menu price:** whole-unit rounding (P-6) can turn the direction: 1.25 with +10 % is 1.00, 1.80 with −5 % is 2.00. A menu in whole rupees never does this. Built as P-6 says.
+3. **Small additions of mine:** a category with nothing sold at the branch sleeps too, and so does an extra that no dish there offers (else a save could lose them without a word). `GET` has 7 statements (8 allowed).
 
 (Your yes to the five points of tasks 0 to 4: read, thank you.)
 
@@ -45,5 +49,5 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 | 0 to 4 | done, read by the lead |
 | 5 Snapshot | done: final prices, only those that differ; + 1 statement for the builder, always (the bounds of the config tests moved by one, the reason beside each) |
 | 6 `features=type_prices` | done: in the UPDATE of the hub's times, no more statements; odd names are left out, never a refusal |
-| 7 Hub, money | done: `configForType` in `buildSubmit` and the guest menu, `food_total_minor`; the evening of 31 deliveries kept from `main` gives the same bytes but for that one added field. **Two fresh reviews run** |
-| 8 to 11 | next: 8 |
+| 7 Hub, money | done: `configForType` in `buildSubmit` and the guest menu, `food_total_minor`; the evening of 31 deliveries kept from `main` gives the same bytes but for that one added field. Two fresh reviews: no blocker, no major; five small points repaired |
+| 8 to 11 | 8 is being built |
