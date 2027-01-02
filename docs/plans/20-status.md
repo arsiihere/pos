@@ -48,6 +48,9 @@ From tasks 8 to 11, built so unless you say otherwise:
 
 7. **QA T-3, please decide (P-17):** an owner of one branch only can change that branch's prices by order type. QA expects a closed page, because the item form is closed for that person. Built like 01c's general rule ("branch-level writes need the branch in `allowed_branch_ids`"): the server takes an item's own branch price from that person today, and in the deal form and the choice group form the branch rows are open to them; only the item form is closed. I recommend to leave it. If you want it closed: the page read only and a `403` on `PUT`, a small change.
 
+8. **QA T-6, please decide:** the cashier's search box says "Type item — e.g. 4 naan", the key hint "half karahi", also in a cafe or a shop. Old words of the takeaway screen, used by its browser tests; not of this step. I recommend LATER, as its own small change with words that fit every business.
+9. **QA T-7, the rest of its list of looks:** not done, I recommend LATER for all: the column names scroll away with a long table; the line in the item, deal and choice forms shows the saved prices, not the one being typed; the branch box cuts a long Urdu name at 1280 (shared by all owner pages); the "Prices changed" word at the desk is a short toast, and the guest's phone changes a price without a word; the menu has both "Prices by order type" and "Delivery prices" (stock), easy to mix up: if you want another name for one of them, say which. "50 % more" on 3,517.50 → 3,518 is as P-19 says (a little more than half).
+
 (Your yes to the five points of tasks 0 to 4: read, thank you.)
 
 ## Build, A1 (the fixer writes)
@@ -71,7 +74,10 @@ Results so far on `a8df07a10aca`: A (nothing set, the same evening on both build
 
 | Bug | Class | State |
 |---|---|---|
-| T-1 delivery read-back says "750×" for 0.75 kg (older than this step) | A minor | repaired, to re-test |
-| T-2 a wrong percentage was not shown | A major | repaired, to re-test |
+| T-1 delivery read-back says "750×" for 0.75 kg (older than this step) | A minor | CLOSED by QA |
+| T-2 a wrong percentage was not shown | A major | CLOSED by QA |
 | T-3 an owner of one branch may change its prices | question | for the lead, point 7 |
-| T-4 no X in the sheets, the list opened scrolled down, no icons on the tabs | A major | repaired, to re-test |
+| T-4 no X in the sheets, the list opened scrolled down, no icons on the tabs | A major | CLOSED by QA |
+| T-5 a held delivery and a delivery in Open orders were called Takeaway (older) | A minor | repaired, to re-test |
+| T-6 "e.g. 4 naan" in a cafe (older) | question | for the lead, point 8 |
+| T-7 twelve small looks | A minor | six repaired, to re-test: Enter takes the fixed price, steady columns, the line under the price in the deal and choice forms, the red "cannot be reached" goes when the cloud is back, a copy says under which types prices are replaced, a surcharge far off is marked; the rest: point 9 |
