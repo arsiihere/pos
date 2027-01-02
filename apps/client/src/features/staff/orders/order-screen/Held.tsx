@@ -245,7 +245,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
               const cart = config === null ? null : toCart(d.cart, newUlid);
               const total = cart === null || config === null ? null : cartTotal(configForType(config, d.order_type), cart, units);
               const name = cart?.takeaway?.customer_name === undefined ? null : seesContact ? cart.takeaway.customer_name : hideName(cart.takeaway.customer_name);
-              const dl = d.order_type === 'delivery' ? heldDeliveryOf(config, cart, total, seesContact) : null;
+              const dl = d.order_type === 'delivery' ? (heldDeliveryOf(config, cart, total, seesContact) ?? { what: t('order.delivery'), total_minor: total }) : null; // nothing of the caller yet: still a delivery
               const who = dl !== null ? dl.what : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : (name ?? t('order.takeaway'));
               const due = dl !== null ? dl.total_minor : total;
               const by = heldBy(d);
@@ -318,7 +318,7 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
           const name = cart?.takeaway?.customer_name === undefined ? null : seesContact ? cart.takeaway.customer_name : hideName(cart.takeaway.customer_name);
           const phone = cart?.takeaway?.phone === undefined ? null : seesContact ? cart.takeaway.phone : hidePhone(cart.takeaway.phone);
           const by = heldBy(d);
-          const dl = d.order_type === 'delivery' ? heldDeliveryOf(config, cart, total, seesContact) : null;
+          const dl = d.order_type === 'delivery' ? (heldDeliveryOf(config, cart, total, seesContact) ?? { what: t('order.delivery'), total_minor: total }) : null; // nothing of the caller yet: still a delivery
           const due = dl !== null ? dl.total_minor : total;
           const what = dl !== null ? dl.what : d.order_type === 'takeaway' ? [t('order.takeaway'), name].filter((x) => x !== null).join(' · ') : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : [d.table_name ?? tableName(d.table_id) ?? t('held.dine_in'), d.seating_id === undefined || rounds[d.seating_id] === undefined ? null : fill(t('order.round'), { n: String(rounds[d.seating_id]) })].filter((x) => x !== null).join(' · ');
           return (
