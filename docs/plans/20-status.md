@@ -2,7 +2,7 @@
 
 Way of working: `08e-loop.md`, with the order and the PRs of `20-order-changes-plan.md`. The fixer writes this file on the working branch with every push.
 
-**State: BUILD. Step A1 (Part 1, prices by order type), branch `qr/20-type-prices`.**
+**State: READY FOR QA. Step 1 (prices by order type), branch `qr/20-type-prices`, tested commit `a8df07a10aca`.**
 
 This file is line A. Line B (late times, hand-over, cooked and ready) belongs to the inventory lead; see the plan.
 
@@ -60,4 +60,5 @@ From tasks 8 to 11, built so unless you say otherwise:
 | 9 Owner page | done: pictures 01 to 03b, looked at in 4 sizes and both languages (`e2e/owner-audit/type-prices.spec.ts`) |
 | 10 Food cost | done: a dish opens into one row per type; the same 5 statements; nothing set = the same answer, byte for byte |
 | 11 Browser story | done: `e2e/20-type-prices.spec.ts`, 7 tests, `20-` in the shard list; all 320 looks of the owner app green |
-| Last review, kit | being done |
+| Last review | done by a fresh reader, rule by rule: no blocker, no wrong price; one major repaired ("Use mine" after a dish left the branch blocked every save) and four small ones (the marks of a copy, "Prices changed" after Resume); the tests it missed are there but one: a queued round replayed against a real hub with new prices (QA's B6) |
+| Kit | the kitchen, a cafe, a shop where nothing is cooked; a second branch with its own menu prices; two owner apps (4000, 4001); `before` and `after` switch between main's build `9b28d3d57` and this one, the same restaurant and clock |
