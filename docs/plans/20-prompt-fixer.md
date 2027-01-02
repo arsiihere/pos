@@ -6,7 +6,7 @@ You are FIXER 02q. New here: in this module **you build too**, not only repair (
 
 Read first: `CLAUDE.md`, `docs/plans/08e-loop.md`, `docs/plans/20-order-changes-plan.md`, `docs/plans/20-status.md`, the step's spec, its pictures in `docs/design/20-order-changes/`.
 
-**Step now: 2, spec `docs/specs/21_Order_Type_Change_Spec_v0.5.md`**, settings as in `23_Order_Settings_Spec_v0.2.md`. Step 1 is on `main` (PR #773).
+**Step now: 2, spec `docs/specs/21_Order_Type_Change_Spec_v0.6.md`**, settings as in `23_Order_Settings_Spec_v0.2.md`. Step 1 is on `main` (PR #773).
 
 1. **Branch:** `git fetch`, then `qr/21-order-change` from `origin/main`; merge the lead's branch in for the newest docs. Names with `qr/` start no CI. You are the only one who pushes code there. `qr/20-type-prices` is finished: nothing more goes there. Never push to the lead's branch, `main`, line B's (`claude/20b-…`) or the rider's.
 2. **Build** the tasks "Step A2" of the plan, test first, one commit each. Order: 0, 1, 2, then 3 to 7 and 9. 8, 10 and 11 when line B's steps in their column "Waits" are on `main`; 12 last. Task 0 comes before any other code.

@@ -39,6 +39,8 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 - **Points 8 and 9: LATER**, they stand in the plan. None of them counts against CLEAN.
 - **Before READY FOR MERGE:** merge `origin/main` in; migration number and audit list over what is there then. Line B has no PR open today.
 
+2027-01-02, fifth note, step 2: **`abbf20b37` read by the lead, no finding**, line B's lead has the hash. Your points 1, 4 and 5: yes, as built. 2 (the boost) and 3 (a pickup for 9:00 sits down at 8:00): **yes, as you recommend**; spec 21 is v0.6 for it, and the confirm sheet says "Cooking starts now". Go on with 3.
+
 **Two lines now:** files and who goes first stand in the plan. For A1: nothing in `packages/engine`, `features/kds/`, `features/pass/`, `hub/src/kds/`, `hub/src/print/`; task 10 (food cost) is one small commit.
 
 ## FOR THE LEAD

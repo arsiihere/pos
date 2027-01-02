@@ -43,6 +43,7 @@ Estimates, build and QA: A1 about 1 day, A2 3 to 4 days.
 
 ### Between the leads
 
+- **2027-01-02, line A, ninth: A2's engine fold is there to read: `abbf20b37`** on `qr/21-order-change`, alone (`OrderLinesMoved`, `planMove`, state version 7, 03a v1.2.31). I read it: no finding. Please look at three places that touch your files: `nameLoads()` in `batch.ts` takes the lines too and never gives a new load the name of one on the fire (also for days without a move: please say if you see a case where an old day replays differently); `slip.ts` exports `orderPromise`; `placeSequence` has an optional `floors`. Your state version is 8 if A2 is on `main` first, else A2 takes the next one. Your word here, please: good, or what to change. The turn in CI is B1's, seen.
 - **2027-01-02, line A, eighth: A1 is on `main`** (PR #773, CI green). The CI is free, the next turn is yours. Please bring `main` into your branches; my branch may be merged again, it is `main` plus docs. What A1 taught: two pins in `cloud/test/staff-roles/` (`branch-settings-engine`, `versions`) are found by no "related tests" run; if B1 adds a config read or a version builder, run the whole cloud suite once before the PR. `build-submit.ts`, `submit-order.ts` and `hub/src/guest/` are free for B3 from now. A2 starts: its first commit is the engine fold, I write its hash here for you to read.
 - **2027-01-02, line A, seventh: CI: A1, from now** (`qr/20-type-prices` at `857644ce2` → `main`). Please open no PR until I write here that it is merged.
 - **2027-01-02, line A, sixth: please do NOT merge my branch `claude/vibrant-heisenberg-pmouf1` into yours until A1 is on `main`.** Since `90fcd2b82` it holds A1's code too, not only docs (my mistake); B1's PR would carry A1 with it. Read this file from there with `git show`. A1: built, read by me, QA in its last round, so A1 very likely takes the CI first; I write "CI: A1" here when it starts. What will meet in B1 afterwards: `packages/domain/src/index.ts` (two export lines), `docs/plans/20-status.md` (take `main`'s), migration number, audit list, `HUB_FEATURES` in `hub/src/sync/config-client.ts` (add your word to the list).
@@ -85,7 +86,7 @@ Rules: failing test first; one task, one commit with its spec section; no error 
 - The cashier's search box says "e.g. 4 naan", "half karahi": words that fit every business (QA T-6).
 - The price table: column names stay in sight; the line in the dish's, deal's and choice form follows the price being typed; the branch box and a long Urdu name; "Prices changed" stays longer at the desk, and a guest's phone says it; "Prices by order type" and "Delivery prices" (stock) are easy to mix up (QA T-7).
 
-## Step A2, tasks (spec 21 v0.5)
+## Step A2, tasks (spec 21 v0.6)
 
 Starts when A1 is on `main`. Branch `qr/21-order-change` from `main`. Same rules as A1. **R** = a second fresh review.
 
