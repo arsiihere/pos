@@ -336,6 +336,7 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
       slip: null, // ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): additive, null without takeaway.print_slip
       ready_at_ms: Math.max(...groups.map((g) => g.promise_ms)), // ⚠️ 05 v1.0.56 L1: the time stored at accept
       seating_id: 'SEAT1', // ⚠️ 02b v1.0.42 DN-2 step 11
+      food_total_minor: expected.reduce((sum, a) => sum + (a.line_total_minor ?? 0), 0), // 20 P-12 (TP-2): additive
     });
     expect(hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get('O1')).toBe(Math.max(...groups.map((g) => g.promise_ms)));
     expect(JSON.stringify(r.body)).not.toContain('target_land_ms');

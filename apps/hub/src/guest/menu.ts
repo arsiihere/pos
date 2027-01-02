@@ -1,6 +1,6 @@
 import { isDealOrderable, isItemOrderable, isOrderableByTime, type IsAvailable } from '@pos/domain';
 import { availableStock, canServeFromStock, dayDraws, openDayStartMs, type EngineState } from '@pos/engine';
-import { serviceChargeSetting, tableQrOf, type BranchConfig } from '@pos/events';
+import { configForType, serviceChargeSetting, tableQrOf, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { computeRulesAt, hubBilling } from '../billing/defaults.js';
 import { itemAvailability } from '../projections/item-availability.js';
@@ -52,7 +52,8 @@ export interface GuestMenu {
 
 const bySort = <T extends { sort_order: number }>(xs: readonly T[]): T[] => [...xs].sort((a, b) => a.sort_order - b.sort_order);
 
-export function guestMenu(config: BranchConfig, business_date: string, files: { photo(id: string): string | null; video(id: string): { sha256: string; small: boolean } | null } = { photo: () => null, video: () => null }): GuestMenu {
+export function guestMenu(branch: BranchConfig, business_date: string, files: { photo(id: string): string | null; video(id: string): { sha256: string; small: boolean } | null } = { photo: () => null, video: () => null }): GuestMenu {
+  const config = configForType(branch, 'dine_in'); // 20 P-13: a guest at a table sees the dine-in prices
   const photo = files.photo;
   const cook = new Map(config.items.map((i) => [i.item_id, i.cook_time_ms]));
   const longest = (d: BranchConfig['deals'][number]) => Math.max(0, ...d.parts.flatMap((p) => p.choices.map((c) => cook.get(c.item_id) ?? 0)));

@@ -293,6 +293,7 @@ const ALLOWED: ReadonlyArray<readonly [RegExp, string]> = [
   [/^log\.\d+ delivery_came_back\.detail_json: .*\\"has_note\\":false,\\"envelope_actor_id.* → .*\\"has_note\\":false,\\"happened_at\\":\d+/, 'audit-log: only added (`happened_at`, U-3); the screen shows it only with the switch on'],
   [/^log\.\d+ payment_not_received\.stands: undefined → true$/, 'audit-log: only added'],
   [/^events\.\d+\.schema_version: 12 → 13$/, '03b v1.0.55 KR4-5: AlertRaised v13 (a late dish\'s own facts, only added); no other event type is at 12'],
+  [/^steps\.\d+\.result\.food_total_minor: undefined → \d+$/, '20 P-12 (02b v1.0.78 TP-2): only added to what SubmitOrder answers'],
 ];
 
 it('[12r R-OFF (2); 12-Q71, 12-Q72] an evening of 31 deliveries, shift and day close: the answers, events, X, Z and papers of main', { timeout: 120_000 }, async () => {
