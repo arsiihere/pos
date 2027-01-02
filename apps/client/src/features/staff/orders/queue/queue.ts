@@ -605,6 +605,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       ...(meta.table_id === undefined ? {} : { table_id: meta.table_id }),
       ...(meta.seating_id === undefined ? {} : { seating_id: meta.seating_id }),
       ...(meta.depends_on === undefined ? {} : { depends_on: meta.depends_on }),
+      ...(meta.cart_sum === undefined ? {} : { cart_sum: meta.cart_sum }),
       label: meta.label,
       state: 'queued',
     });

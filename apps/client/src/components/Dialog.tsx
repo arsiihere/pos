@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { t } from '../i18n';
+import { Icon } from './Icon';
 
 // Kit .pos-dialog in a .pos-scrim. Focus moves in on open, Tab stays inside, Escape closes, and focus
 // returns to whatever had it before (the trigger) when the dialog goes away.
@@ -41,12 +42,15 @@ export function Dialog({
   title,
   onClose,
   form = true,
+  x = false,
   footer,
   children,
 }: {
   title: string;
   onClose: () => void;
   form?: boolean;
+  /** an X beside the title (20 §5, pictures 02 and 03): the way back of a sheet whose footer only goes on */
+  x?: boolean;
   footer?: ReactNode;
   children?: ReactNode;
 }) {
@@ -65,9 +69,20 @@ export function Dialog({
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <h2 className="pos-dialog__title" id={titleId}>
-          {title}
-        </h2>
+        {x ? (
+          <div className="pos-dialog__head">
+            <h2 className="pos-dialog__title" id={titleId}>
+              {title}
+            </h2>
+            <button type="button" className="pos-btn pos-btn--icon" aria-label={t('common.close')} onClick={onClose}>
+              <Icon name="x" />
+            </button>
+          </div>
+        ) : (
+          <h2 className="pos-dialog__title" id={titleId}>
+            {title}
+          </h2>
+        )}
         {children}
         {footer !== undefined && <div className="pos-dialog__footer">{footer}</div>}
       </div>

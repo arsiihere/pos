@@ -254,6 +254,43 @@ const PATHS = {
       <path d="M16 3v4" />
     </>
   ),
+  // 20 §5: the four order types, and their page
+  table: (
+    <>
+      <path d="M3 6h18" />
+      <path d="M6.5 6v13" />
+      <path d="M17.5 6v13" />
+    </>
+  ),
+  bag: (
+    <>
+      <path d="M5 8h14l-1 13H6z" />
+      <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+    </>
+  ),
+  bike: (
+    <>
+      <circle cx="6" cy="16.5" r="3.5" />
+      <circle cx="18" cy="16.5" r="3.5" />
+      <path d="M6 16.5l3.5-7h5l3.5 7" />
+      <path d="M9.5 9.5l3 7H6" />
+      <path d="M14.5 9.5L13.5 6H16" />
+    </>
+  ),
+  car: (
+    <>
+      <path d="M3.5 17v-4.5L6 7h12l2.5 5.5V17z" />
+      <path d="M3.5 12.5h17" />
+      <circle cx="7.5" cy="17" r="1.8" />
+      <circle cx="16.5" cy="17" r="1.8" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M4 8h16l-4-4" />
+      <path d="M20 16H4l4 4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

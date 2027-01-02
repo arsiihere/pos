@@ -24,6 +24,9 @@ export interface ConfigClockOptions {
   osNow?: () => number;
 }
 
+/** 20 §4 (01a v2.30 TP-3): what this hub can do with a snapshot, names with commas; the owner's page asks the cloud for it */
+const HUB_FEATURES = 'type_prices';
+
 const TLS_DATE_ERRORS = new Set(['CERT_NOT_YET_VALID', 'CERT_HAS_EXPIRED']);
 
 // §3.4 step 3, S48: gzip accepted; fetch decompresses, so the body is read as text (never json()).
@@ -38,7 +41,7 @@ export function httpConfigClient(baseUrl: string, branchApiKey: string, timeoutM
   };
   return {
     async fetchConfig(q) {
-      const url = `${root}/v1/sync/config?config_version=${q.config_version}&directory_version=${q.directory_version}`;
+      const url = `${root}/v1/sync/config?config_version=${q.config_version}&directory_version=${q.directory_version}&features=${HUB_FEATURES}`;
       try {
         let response: Response;
         try {

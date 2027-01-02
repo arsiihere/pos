@@ -72,7 +72,17 @@ export type FoodCostItemRow = ({ item_id: string; deal_id?: undefined } | { deal
   fc_bp: number | null;
   /** as C17 / `OrderCosted.cost_status` */
   status: 'costed' | 'partial' | 'no_recipe';
+  /** 20 P-16: the row by order type, only when the branch has prices by order type */
+  by_type?: FoodCostTypeShare[];
 };
+
+export interface FoodCostTypeShare {
+  order_type: 'dine_in' | 'takeaway' | 'delivery' | 'parking';
+  sold: number;
+  /** a decimal string, as the row's `revenue_minor` */
+  sales_minor: string;
+  cost_minor: number | null;
+}
 
 export interface FoodCostCompRow {
   order_item_id: string;

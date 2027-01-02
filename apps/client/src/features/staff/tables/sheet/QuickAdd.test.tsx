@@ -254,6 +254,18 @@ describe('[02a v1.1.15 #116] Quick add ("aur 4 naan")', () => {
     expect(total.querySelector('.money')!.textContent).toBe('Rs 620');
   });
 
+  it('[20 §4, P-12] the rows and the total are at the dine-in prices, and the sum goes with the round', async () => {
+    const { shell, calls } = fakeShell();
+    const menu = { ...cfg(), type_prices: { dine_in: { items: { NAAN: 9_000 } }, delivery: { items: { DRINK: 1_000 } } } };
+    await render({ ...shell, config: { ...shell.config, snapshot: () => menu } });
+    expect(rowOf('Roghni naan').textContent).toContain('Rs 90');
+    expect(rowOf('Soft drink').textContent).toContain('Rs 150');
+    m.click(chip('Roghni naan', 4));
+    m.click(sendBtn());
+    await flush();
+    expect(calls[0]!.meta).toMatchObject({ cart_sum: { food_minor: 36_000, place: 'G1' } });
+  });
+
   it('[02a #116] two taps for "aur 4 naan": ×4 then Send → exactly one SubmitOrder for the seating, through the queue', async () => {
     const { shell, calls } = fakeShell();
     const cb = await render(shell);
@@ -275,7 +287,7 @@ describe('[02a v1.1.15 #116] Quick add ("aur 4 naan")', () => {
       lines: [{ order_item_id: 'Y', item_id: 'NAAN', quantity: 4 }],
     });
     expect(Object.isFrozen(payload)).toBe(true);
-    expect(meta).toEqual({ label: 'Order · G1', table_id: 'TB1', seating_id: 'S1' });
+    expect(meta).toEqual({ label: 'Order · G1', table_id: 'TB1', seating_id: 'S1', cart_sum: { food_minor: 32_000, place: 'G1' } });
     expect(cb.onSent).toHaveBeenCalledTimes(1);
     expect(shell.toasts.current()?.text).toBe('Sent to G1');
   });

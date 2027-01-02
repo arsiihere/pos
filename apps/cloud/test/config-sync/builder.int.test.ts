@@ -407,9 +407,9 @@ describe('buildSnapshot', () => {
     };
     const ten = await countFor(10);
     const threeHundred = await countFor(300);
-    expect(ten).toBe(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read; ⚠️ 08b A-4: + 5 inventory key reads; 05 row A-1 (5): + billing; // 01c tasks 27, 28, 31: + modifier groups with options, this branch's option rows, links, deals with parts and choices, deal windows, deal branch rows; 03a C6: + points, alternates, carry times, engine settings, goes-with; 01a v2.2 A-1 (02p task 4): + zones
+    expect(ten).toBe(35); // 20 §4: + 1 type prices; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] + 1 meal_people read; ⚠️ 08b A-4: + 5 inventory key reads; 05 row A-1 (5): + billing; // 01c tasks 27, 28, 31: + modifier groups with options, this branch's option rows, links, deals with parts and choices, deal windows, deal branch rows; 03a C6: + points, alternates, carry times, engine settings, goes-with; 01a v2.2 A-1 (02p task 4): + zones
     expect(threeHundred).toBe(ten);
-    expect(ten).toBeLessThanOrEqual(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2]; ⚠️ 08b A-4
+    expect(ten).toBeLessThanOrEqual(35); // 20 §4: + 1 type prices; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2]; ⚠️ 08b A-4
   });
 
   it('[01a §10 #140, 01c §4.5] the builder alone on a 5 000-item branch: ≤ 30 statements (transaction control excluded; 05 row A-1 (5) + billing; ⚠️ 08b A-4 + 5 inventory; [08c A-2] + 1 meal_people)', async () => {
@@ -420,7 +420,7 @@ describe('buildSnapshot', () => {
       counter.reset();
       const snapshot = await buildSnapshot(client, tenant(), f.branches[0], HEADER);
       expect(snapshot.items).toHaveLength(5_000);
-      expect(counter.count).toBeLessThanOrEqual(34); // 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] 29 (+ 1 meal_people read); ⚠️ 08b A-4: 28 (+ 5 inventory key reads); 23 (05 row A-1 (5): + billing); 22 (01c tasks 27, 28, 31; 03a C6; 02p task 4): 01a's 7 + variant groups, stock items, draws, modifier groups with options, option rows, links, deals with parts and choices, deal windows, deal branch rows, points, alternates, carry times, engine settings, goes-with, zones
+      expect(counter.count).toBeLessThanOrEqual(35); // 20 §4: + 1 type prices; 17 v0.4 §3: + 1 forms; 02q §5.3: + 1 table_qr; 15 v0.3 C-1: + 1 ordering; ⚠️ 14 v0.3 C-1: + 1 suppliers; ⚠️ 12 v1.3 A-1: + 1 delivery read; [08c A-2] 29 (+ 1 meal_people read); ⚠️ 08b A-4: 28 (+ 5 inventory key reads); 23 (05 row A-1 (5): + billing); 22 (01c tasks 27, 28, 31; 03a C6; 02p task 4): 01a's 7 + variant groups, stock items, draws, modifier groups with options, option rows, links, deals with parts and choices, deal windows, deal branch rows, points, alternates, carry times, engine settings, goes-with, zones
     } finally {
       client.release();
     }

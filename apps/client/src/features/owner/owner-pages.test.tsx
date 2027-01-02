@@ -141,6 +141,7 @@ function menuPage(items: MenuItem[], next: string | null = null) {
 }
 
 function defaults(call: Call): Response {
+  if (call.url.startsWith('/v1/admin/type-prices')) return apiError(404, 'NOT_FOUND'); // 20 §5: the form's line, not this file's subject
   if (call.method === 'GET' && call.url.startsWith('/v1/admin/menu')) return menuPage([PAYE]);
   if (call.method === 'GET' && call.url.endsWith('/stations')) return json(200, { data: { stations: [SLOT], points: [{ point_id: 'PT1', name: 'Pass', sort_order: 0, archived_at: null, version: 'v1' }] } });
   if (call.method === 'GET' && call.url.endsWith('/floors')) return json(200, { data: { floors: [] } });

@@ -1,3 +1,4 @@
+import { pricesChangedText } from '../send/prices-changed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubClock } from '../../../../app/hub-clock';
 import { createStaffApi, type Device, type PageMeta, type StaffApi } from '../../api';
@@ -435,6 +436,25 @@ describe('[02b §3.12] queue core', () => {
     await reloaded.drain();
     expect(r.h.commands().length).toBe(count);
     expect(reloaded.pendingCount()).toBe(1);
+  });
+
+  it('[20 P-12] what the cart said stays with the entry over a reload, never goes to the hub, and is there when the answer comes', async () => {
+    const backing: MemoryQueueBacking = new Map();
+    const r = rig({ backing });
+    await r.api.signIn('ali', '1234', false);
+    await r.queue.enqueue('SubmitOrder', order('O1'), { ...meta1, cart_sum: { food_minor: 120_000, place: 'G3' } });
+    r.api.drop();
+    r.queue.dispose();
+    const reloaded = r.reload();
+    const sent: SentNotice[] = [];
+    reloaded.onSent((n) => sent.push(n));
+    await reloaded.ready;
+    await r.api.signIn('ali', '1234', false);
+    r.h.script.push(ok({ order_id: 'O1', token: null, groups: [], lines: [], food_total_minor: 132_000 }));
+    reconnect(r.live);
+    await reloaded.drain();
+    expect(JSON.stringify(r.h.commands())).not.toContain('cart_sum');
+    expect(sent.map((n) => pricesChangedText(n.entry.cart_sum, n.result))).toEqual(['Prices were changed. This round on G3 is Rs 1,320, not Rs 1,200.']);
   });
 
   it('[02b #120 QO-1, R3-1] a reloaded order is sent automatically once someone signs in and the hub answers: same command_id, as that person, X-Queued-At, once', async () => {

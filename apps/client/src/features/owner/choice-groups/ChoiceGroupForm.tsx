@@ -20,6 +20,7 @@ import { useBranchName } from '../branch';
 import { apiCode, BackLink, referenceText } from '../c01';
 import { useCloudDown } from '../cloud';
 import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
+import { TypePricesLine, useTypePrices } from '../type-prices/TypePricesLine';
 import { RecipeInUse } from '../recipes/RecipeInUse';
 import { recipeInUseIds } from '../recipes/recipes';
 import { useDirtyForm, useLeave } from '../guard';
@@ -194,6 +195,7 @@ function Editor({
   const [min, setMin] = useState(String(group?.min_choices ?? 0));
   const [max, setMax] = useState(String(group?.max_choices ?? 1));
   const [rows, setRows] = useState<Row[]>(() => storedRows(group));
+  const typePrices = useTypePrices(api, group !== null); // 20 §5
   const [removed, setRemoved] = useState<Row[]>([]);
   const [links, setLinks] = useState<ModifierLink[]>(group?.links ?? []);
   const [applying, setApplying] = useState(false);
@@ -873,6 +875,7 @@ function Editor({
                         <Icon name="trash" />
                       </button>
                     )}
+                    {row.option_id !== undefined && <TypePricesLine prices={typePrices} kind="option" refId={row.option_id} />}
                     {i === firstKitchen && linkedItem !== undefined && row.price.trim() === '' && (
                       <span className="pos-field__help">
                         {fill(t('choice_group.kitchen_help'), {
@@ -975,6 +978,7 @@ function Editor({
       {editing !== null && (
         <OptionSheet
           row={editing.row}
+          typePrices={typePrices}
           title={
             editing.isNew
               ? t('choice_group.new_option')
@@ -1018,6 +1022,7 @@ function Editor({
 // ChoiceGroupPhone: the one option being edited, in a sheet (kit Dialog); Done writes it back to the draft.
 function OptionSheet({
   row,
+  typePrices,
   title,
   kitchenItems,
   linkedLabel,
@@ -1028,6 +1033,7 @@ function OptionSheet({
   onCancel,
 }: {
   row: Row;
+  typePrices: ReturnType<typeof useTypePrices>;
   title: string;
   kitchenItems: readonly MenuItem[];
   linkedLabel: (itemId: string) => string;
@@ -1114,6 +1120,7 @@ function OptionSheet({
             />
           </label>
         </div>
+        {row.option_id !== undefined && <TypePricesLine prices={typePrices} kind="option" refId={row.option_id} />}
         <button
           type="button"
           role="checkbox"

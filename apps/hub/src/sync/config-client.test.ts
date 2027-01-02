@@ -44,7 +44,7 @@ describe('httpConfigClient', () => {
     });
   });
 
-  it('[01a §3.4, S48] the request carries exactly config_version and directory_version, Accept-Encoding gzip, and a 30 000 ms timeout by default', async () => {
+  it('[01a §3.4, S48] [01a v2.30 TP-3] the request carries exactly config_version, directory_version and what this hub can do, Accept-Encoding gzip, and a 30 000 ms timeout by default', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     fetchMock.mockResolvedValue(new Response(null, { status: 304 }));
     await httpConfigClient('https://cloud.example', 'key-1').fetchConfig(QUERY);
@@ -55,6 +55,7 @@ describe('httpConfigClient', () => {
     expect([...parsed.searchParams.entries()]).toEqual([
       ['config_version', '4'],
       ['directory_version', '9'],
+      ['features', 'type_prices'], // 20 §4
     ]);
     const headers = new Headers(init.headers);
     expect(headers.get('authorization')).toBe('Bearer key-1');

@@ -10,7 +10,7 @@ import { fill } from '../../../i18n/en';
 import type { HubError } from '../kitchen-screens/api';
 import { AdminSignIn, errorText } from '../kitchen-screens/KitchenScreens';
 import type { FoodCostApi } from './api';
-import { compsByCategory, coverageText, dispositionLabel, kindLabel, moneyText, pctText, returnReasonLabel, uncoveredText, unreliableText, voidsByDisposition } from './format';
+import { compsByCategory, coverageText, dispositionLabel, kindLabel, moneyText, pctText, returnReasonLabel, shareBp, uncoveredText, unreliableText, voidsByDisposition } from './format';
 import type { FoodCostDay, FoodCostDayRef, FoodCostItemRow } from './types';
 
 // 08 v1.4 Part C §6.5, §6.6 (client bullets), §8 item 4, C17, C18; 00 row H-1: the hub admin "Food cost" page at
@@ -290,16 +290,51 @@ function MealTile({ name, label, value }: { name: string; label: MessageKey; val
 }
 
 function ItemRow({ row }: { row: FoodCostItemRow }) {
-  return (
-    <div className="pos-list__row" data-item={row.item_id ?? row.deal_id}>
-      <span className="pos-list__name">
-        <strong>{seedName(row.name)}</strong>
-        {row.status !== 'costed' && <Chip tone="warn">{t(row.status === 'partial' ? 'food_cost.status.partial' : 'food_cost.status.no_recipe')}</Chip>}
-      </span>
+  const [open, setOpen] = useState(false);
+  const types = row.by_type ?? [];
+  const cells = (
+    <>
       <span className="pos-list__num">{row.units_sold}</span>
       <span className="pos-money">{moneyText(row.revenue_minor)}</span>
       <span className="pos-money">{moneyText(row.cost_minor)}</span>
       <span>{pctText(row.fc_bp)}</span>
-    </div>
+    </>
+  );
+  const name = (
+    <span className="pos-list__name">
+      <strong>{seedName(row.name)}</strong>
+      {row.status !== 'costed' && <Chip tone="warn">{t(row.status === 'partial' ? 'food_cost.status.partial' : 'food_cost.status.no_recipe')}</Chip>}
+      {types.length > 0 && <span>{t(open ? 'food_cost.by_type_hide' : 'food_cost.by_type_show')}</span>}
+    </span>
+  );
+  const id = row.item_id ?? row.deal_id;
+  if (types.length === 0) {
+    return (
+      <div className="pos-list__row" data-item={id}>
+        {name}
+        {cells}
+      </div>
+    );
+  }
+  // 20 P-16: Rs 1,320 on delivery and Rs 1,200 at the table are different margins
+  return (
+    <>
+      <button type="button" className="pos-list__row" data-item={id} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {name}
+        {cells}
+      </button>
+      {open &&
+        types.map((x) => (
+          <div key={x.order_type} className="pos-list__row" data-by-type={x.order_type}>
+            <span className="pos-list__name">
+              <span>{t(`tp.type.${x.order_type}`)}</span>
+            </span>
+            <span className="pos-list__num">{x.sold}</span>
+            <span className="pos-money">{moneyText(x.sales_minor)}</span>
+            <span className="pos-money">{moneyText(x.cost_minor)}</span>
+            <span>{pctText(shareBp(x))}</span>
+          </div>
+        ))}
+    </>
   );
 }
