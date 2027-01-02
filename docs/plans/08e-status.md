@@ -2,7 +2,11 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE, step 2 of the last scope, the last one, build 22, `3756790ac` (2027-01-01), branch `claude/08e-old-faults`.** QA CLEAN on that commit; after it only this file. Built by the lead, spec 05 v1.0.117: CT-1 (R-85, more card money after the slip total was typed), RL-1 (R-99, the desk's "To pay" list at 1280 × 800), R-90 (only a test; P9-57 had repaired it), SB-1 (P9-82, the send bar on a phone). QA tested these four and one day close with more card money after the slip total in it: day DR-0071 is 6,290 (cash 3,380, card 2,910, 6 bills), equal to QA's own sum on the desk, the shift (difference 0), the paper and the owner app. Next: one PR to `main`, one full CI; after that the fixer and QA stop. No migration, no event.
+**State: KITCHEN ROUND, READY FOR MERGE, build 29, `840649cf5` (2027-01-02), branch `claude/kitchen-round`, PR #770.** QA CLEAN on that commit: KR-1 to KR-12 closed, all 12 rows of the owner's list passed. At the owner's word QA ran two things once more on build 29: the tandoor with 40 places (2, 18, 18 and 5 naan, also with Done late) and a rush with delivery (every order cooked, handed out and paid, two deliveries settled, shift difference 0): PASS. After QA's commit: tests and documents only. Spec 03b v1.0.55, rows KR4-1 to KR4-13; cloud migration 0052 only.
+
+**Not run by QA on build 29:** closing the day (last PASS on builds 23 to 25); the karahi itself 25 minutes late (build 27); the drink at 1, 3 and 4 minutes (build 28); an order from a guest's phone.
+
+**Before it, on `main` (PR #767): step 2 of the last scope, build 22, `3756790ac` (2027-01-01), branch `claude/08e-old-faults`.** QA CLEAN on that commit; after it only this file. Built by the lead, spec 05 v1.0.117: CT-1 (R-85, more card money after the slip total was typed), RL-1 (R-99, the desk's "To pay" list at 1280 × 800), R-90 (only a test; P9-57 had repaired it), SB-1 (P9-82, the send bar on a phone). QA tested these four and one day close with more card money after the slip total in it: day DR-0071 is 6,290 (cash 3,380, card 2,910, 6 bills), equal to QA's own sum on the desk, the shift (difference 0), the paper and the owner app. Next: one PR to `main`, one full CI; after that the fixer and QA stop. No migration, no event.
 
 **After QA CLEAN, one line of style, by the lead for the red CI of PR #767:** Close the day in English at 1280: on a day with many rows a row was pressed to 58 px and its text crossed the border. The rule Urdu already had (QA P9-50) holds in every language now. No amount and no button touched.
 
@@ -194,6 +198,10 @@ Kitchen round, QA's list on build 29 (`840649cf5`), 2027-01-01. From the kitchen
 Seen in the kitchen round and left:
 
 - A takeaway token's order note is not shown in the waiter's token view.
+- A kitchen screen left on overnight still shows orders the hub gave up after 12 hours; Done says "This order is no longer in the kitchen", a reload clears them.
+- When a dish goes early because a place is free, the bread of its order can show a start time that is too late ("start 5:25"); the bread itself came in time (5:17).
+- A restart of the hub in its maintenance hour makes one more nightly backup (harmless).
+- CI only: `windows installer`, check `backup-no-stick`, is red when it runs between 04:00 and 05:00 UTC (PR #770, 2027-01-02 04:17): the runner's clock is in the test hub's `maintenance_hour` 4, so the nightly backup runs at the restart, as it should, and the check takes it for a second boot backup.
 - Pass in Urdu: "1 of 2 done" beside a dish's Latin name stands in the wrong order.
 - Pass upright (800): the "All 16" button covers "Pass / Gulberg".
 - Store tablet at 1280: the Pass's header runs off the screen; clock, inbox and user menu are not seen.
