@@ -1633,6 +1633,7 @@ export const en = {
   'perm.close-bill-system-only': 'Close as Final bill (not sent to the tax authority)',
   'perm.manage-suppliers': 'Suppliers: bills, payments and what you owe', // ⚠️ 14 v0.3 R-1
   'perm.order-stock': 'Order goods from suppliers', // ⚠️ 15 v0.3 R-1
+  'perm.change-order': 'Change an order’s type or move its dishes', // ⚠️ 21 v0.6 R-23
   'perm.fiscalize-invoice-later': 'Send a Final bill to the tax authority later',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',

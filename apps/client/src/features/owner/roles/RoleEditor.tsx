@@ -1,4 +1,4 @@
-import { ALLOWED_ONLY_PERMISSIONS, INVENTORY_PERMISSIONS, PERMISSION_CATALOGUE, PERMISSIONS, type Permission, type PermissionGroup, type Scope } from '@pos/domain';
+import { ALLOWED_ONLY_PERMISSIONS, INVENTORY_PERMISSIONS, PERMISSION_CATALOGUE, PERMISSIONS, SCREEN_ONLY_PERMISSIONS, type Permission, type PermissionGroup, type Scope } from '@pos/domain';
 import type { RolePatchRequest } from '@pos/events';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { CloudAdmin, CloudError, Role } from '../../../api/cloud-admin';
@@ -48,7 +48,9 @@ const ADMIN: Permission[] = ['access-hub-admin', 'manage-devices'];
 // control and their stored grants are saved unchanged. "Undo stock entries" stays under the three recording keys (08d G-14).
 const BY_SCREEN: readonly Permission[] = INVENTORY_PERMISSIONS;
 const UNDO: Permission = 'reverse-inventory-entry';
-const CATALOGUE = PERMISSION_CATALOGUE.filter((entry) => entry.key !== UNDO).flatMap((entry) =>
+// ⚠️ 21 v0.6 R-23 (01b v1.28 CO-1): what only a device's screen gives is not on this page
+const LISTED = PERMISSION_CATALOGUE.filter((entry) => !SCREEN_ONLY_PERMISSIONS.includes(entry.key));
+const CATALOGUE = LISTED.filter((entry) => entry.key !== UNDO).flatMap((entry) =>
   entry.key === 'count-inventory' ? [entry, ...PERMISSION_CATALOGUE.filter((e) => e.key === UNDO)] : [entry],
 );
 
@@ -168,7 +170,7 @@ function BackLink() {
 
 // "3 allowed · 2 needs approval": a group's count summary; zero counts are left out (RoleEditor frame).
 function groupSummary(group: PermissionGroup, grants: Grants): string {
-  const inGroup = PERMISSION_CATALOGUE.filter((entry) => entry.group === group && !BY_SCREEN.includes(entry.key)).map((entry) => grants[entry.key].grant_type);
+  const inGroup = LISTED.filter((entry) => entry.group === group && !BY_SCREEN.includes(entry.key)).map((entry) => grants[entry.key].grant_type);
   const parts: [GrantType, MessageKey][] = [
     ['allowed', 'role_editor.count_allowed'],
     ['requires_approval', 'role_editor.count_approval'],

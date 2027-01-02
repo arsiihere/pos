@@ -1,5 +1,5 @@
 import { Algorithm, hash, Version } from '@node-rs/argon2';
-import { ALLOWED_ONLY_PERMISSIONS, DomainError, PERMISSION_SCOPES, type Permission } from '@pos/domain';
+import { ALLOWED_ONLY_PERMISSIONS, DomainError, PERMISSION_SCOPES, SCREEN_ONLY_PERMISSIONS, type Permission } from '@pos/domain';
 import type { BranchRenameBody, BranchSettingsPatchBody, BranchWire, ChangedVersions, GrantWire, PinBody, ResponsibilitiesPutBody, ResponsibilityWire, RoleCreateBody, RolePatchBody, RoleWire, StaffCreateBody, StaffPatchBody, StaffWire, TeamNode } from '@pos/events';
 import type { z } from 'zod';
 import { TenantLevelRepository } from '../../db/tenant-level-repository.js';
@@ -816,6 +816,8 @@ async function checkGrants(repo: TenantLevelRepository, grants: RoleCreateInput[
   const seen = new Set<string>();
   const ownShift = grants.some((grant) => grant.permission === 'manage-own-shift');
   grants.forEach((grant, i) => {
+    // ⚠️ 21 v0.6 R-23 (01b v1.28 CO-1): the device's screen gives it, no role
+    if (SCREEN_ONLY_PERMISSIONS.includes(grant.permission)) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: `grants.${i}.permission` });
     if (grant.grant_type === 'requires_approval' && ALLOWED_ONLY.has(grant.permission)) {
       throw new DomainError('CONFIG_REFERENCE_INVALID', { field: `grants.${i}.grant_type` });
     }

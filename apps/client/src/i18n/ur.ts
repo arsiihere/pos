@@ -3647,6 +3647,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'perm.close-bill-system-only': 'فائنل بل بنائیں (ٹیکس اتھارٹی کو نہیں بھیجا جاتا)',
   'perm.manage-suppliers': 'سپلائرز: بل، ادائیگیاں اور ادھار', // ⚠️ 14 v0.3 R-1
   'perm.order-stock': 'سپلائر سے مال منگوانا', // ⚠️ 15 v0.3 R-1
+  'perm.change-order': 'آرڈر کی قسم بدلنا یا ڈش دوسرے آرڈر پر لے جانا', // ⚠️ 21 v0.6 R-23
   'perm.fiscalize-invoice-later': 'فائنل بل بعد میں ٹیکس اتھارٹی کو بھیجیں',
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm

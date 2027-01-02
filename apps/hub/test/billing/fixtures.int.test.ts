@@ -1,7 +1,7 @@
 // 05 plan §2B.5 row P0.F: the self-test of apps/hub/test/billing/fixtures.ts. Each fixture is built on a fresh hub
 // database (every merged migration) and its key facts are read back from the real tables the fixture wrote through
 // the writer. No timing asserts. The `billing` projection (task 7) is not used here.
-import { computeSplit, PERMISSIONS } from '@pos/domain';
+import { computeSplit, PERMISSIONS, SCREEN_ONLY_PERMISSIONS } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
@@ -48,8 +48,8 @@ describe('billing fixtures (05 row P0.F)', () => {
     const dir = await billingDirectory();
     expect(dir.roles.map((r) => r.name)).toEqual(['Owner', 'Manager', 'Cashier', 'Order taker']);
     const grants = (name: string) => new Map(dir.roles.find((r) => r.name === name)!.permissions.map((p) => [p.permission, p]));
-    // B-2: Owner holds every permission; Manager all but manage-roles, skip-blind-count, manage-fiscal-settings
-    expect(grants('Owner').size).toBe(PERMISSIONS.length);
+    // B-2: Owner holds every permission a role can give (21 R-23: `change-order` comes from the screen alone); Manager all but manage-roles, skip-blind-count, manage-fiscal-settings
+    expect(grants('Owner').size).toBe(PERMISSIONS.length - SCREEN_ONLY_PERMISSIONS.length);
     for (const p of ['manage-roles', 'skip-blind-count', 'manage-fiscal-settings'] as const) expect(grants('Manager').has(p)).toBe(false);
     expect(grants('Manager').get('close-business-day')).toMatchObject({ grant_type: 'allowed' });
     // Cashier: take-payment allowed (branch); apply-discount and reopen-bill need the Manager; Order taker: own_tables

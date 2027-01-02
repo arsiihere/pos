@@ -165,7 +165,7 @@ function preRead(db: Database.Database, payload: Payload, ctx: PreReadCtx): void
   const c = check(readAlert(db, payload.alert_id), payload, answerer, ctx.directory, payload.alert_id, ctx.actor.deviceId);
   if (ctx.authChanged) recheckSession(db, ctx.actor);
   // the read-only part of `prepare` (v1.0 #1, R1): apply on a read-only view, drafts discarded
-  const tx: WriterTx = readOnlyTx({ db, state: ctx.state, clock: ctx.clock, ids: NO_IDS, branchId: ctx.branch.branchId, append: refuse('append'), onCommit: refuse('onCommit') });
+  const tx: WriterTx = readOnlyTx({ db, state: ctx.state, clock: ctx.clock, ids: NO_IDS, branchId: ctx.branch.branchId, append: refuse('append'), onCommit: refuse('onCommit'), dryRun: refuse('dryRun') });
   const applyCtx: CommandCtx = {
     tx,
     state: ctx.state,

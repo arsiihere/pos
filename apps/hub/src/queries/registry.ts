@@ -142,7 +142,7 @@ function runQuery(
   return body;
 }
 
-function requireDeviceSession(request: FastifyRequest, deps: QueryRouteDeps, allowStation: boolean): void {
+export function requireDeviceSession(request: FastifyRequest, deps: Pick<QueryRouteDeps, 'db' | 'writer' | 'clock'>, allowStation: boolean): void {
   const token = headerValue(request, 'x-session-token');
   const session = token === undefined ? undefined : findSessionByToken(deps.db, token);
   if (session === undefined || session.device_id !== request.device?.device_id) throw new DomainError('SESSION_INVALID');
@@ -155,7 +155,7 @@ function requireDeviceSession(request: FastifyRequest, deps: QueryRouteDeps, all
   request.session = session;
 }
 
-function endIdle(deps: QueryRouteDeps, token: string): void {
+function endIdle(deps: Pick<QueryRouteDeps, 'db' | 'writer' | 'clock'>, token: string): void {
   deps.writer.run((tx) => {
     const fresh = findSessionByToken(tx.db, token);
     if (fresh === undefined || fresh.ended_at !== null) return;

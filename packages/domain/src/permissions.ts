@@ -76,6 +76,9 @@ export const PERMISSIONS = [
   // ⚠️ Changed by 15 v0.3 (row R-1, O-36): order goods, given by the `inventory` screen beside its five. Group menu_stock,
   // scope branch, allowed-only; defaults Owner + Manager. It sees rates, never what is owed.
   'order-stock',
+  // ⚠️ Changed by 21 v0.6 (R-23, 01b v1.28 CO-1): change the type of an order or move dishes; given by five screens only,
+  // never by a role (SCREEN_ONLY_PERMISSIONS). Group orders, scope branch.
+  'change-order',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -183,6 +186,8 @@ const GROUPS: Record<Permission, PermissionGroup> = {
   'manage-suppliers': 'bills',
   // ⚠️ Changed by 15 v0.3 (row R-1): scope `branch` only (the default)
   'order-stock': 'menu_stock',
+  // ⚠️ Changed by 21 v0.6 (R-23): scope `branch` only (the default)
+  'change-order': 'orders',
 };
 
 export const PERMISSION_CATALOGUE: readonly { key: Permission; group: PermissionGroup; scopes: readonly Scope[] }[] =
@@ -222,6 +227,8 @@ export const ALLOWED_ONLY_PERMISSIONS = [
   'manage-suppliers',
   // ⚠️ Changed by 15 v0.3 (row R-1): allowed-only
   'order-stock',
+  // ⚠️ Changed by 21 v0.6 (R-23): allowed-only
+  'change-order',
 ] as const satisfies readonly Permission[];
 
 // 01b B17: stable handles of the default roles (roles.default_key).
@@ -263,7 +270,16 @@ export const MANAGER_PERMISSIONS = ['view-reports', 'close-business-day', 'view-
 export const SCREEN_PERMISSIONS: Partial<Record<ScreenKey, readonly Permission[]>> = {
   inventory: INVENTORY_PERMISSIONS,
   suppliers: ['manage-suppliers'], // ⚠️ 14 v0.3 P-43
+  // ⚠️ 21 v0.6 R-23 (05a v1.0.22 CO-1): any one of the five gives it
+  dine_in: ['change-order'],
+  takeaway: ['change-order'],
+  parking: ['change-order'],
+  delivery: ['change-order'],
+  cashier: ['change-order'],
 };
+
+/** ⚠️ 21 v0.6 R-23 (01b v1.28 CO-1): no role gives these (the roles API refuses the grant, no role page shows it); a person's "Never allow" still takes them away. */
+export const SCREEN_ONLY_PERMISSIONS: readonly Permission[] = ['change-order'];
 
 export const MONEY_PERMISSIONS: readonly Permission[] = [
   'void-item',

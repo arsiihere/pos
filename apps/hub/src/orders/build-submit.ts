@@ -98,6 +98,50 @@ export function carryTo(stations: ReadonlyMap<string, Pick<ConfigStation, 'carry
   return stations.get(station_id)?.carry_times.find((c) => c.point_id === point_id)?.carry_ms ?? 0;
 }
 
+/** 12 CH-1: the charge line of a delivery; also of an order that becomes one (21 R-9). */
+export function deliveryChargeLine(order_id: string, c: Pick<NonNullable<SubmitInput['delivery_charge']>, 'order_item_id' | 'item'>, price_minor: number): ItemAddedPayload {
+  return {
+    parent_order_item_id: null,
+    deal_part_id: null,
+    option_id: null,
+    option_quantity: null,
+    extra_price_minor: null,
+    allocated_price_minor: null,
+    kitchen_note: null,
+    served_from_zone_id: null,
+    order_id: order_id,
+    order_item_id: c.order_item_id,
+    line_kind: 'item',
+    item_id: c.item.item_id,
+    deal_id: null,
+    variant_group_id: null,
+    variant_group_name: null,
+    variant_name: null,
+    name: c.item.name,
+    category_id: c.item.category_id,
+    requires_weighing: false,
+    quantity: 1,
+    sale_unit: 'piece',
+    price_minor,
+    tax_class_id: c.item.tax_class_id,
+    station_id: null,
+    program_id: null,
+    stock_program_id: null,
+    program_cook_time_ms: null,
+    stock_program_cook_time_ms: null,
+    serve_mode: null,
+    prep_buffer_ms: null,
+    cook_time_ms: null,
+    stock_time_ms: null,
+    out_of_stock_behaviour: null,
+    stock_draws: [],
+    options: [],
+    line_total_minor: price_minor,
+    is_ready_item: false,
+    max_delay_ms: null,
+  };
+}
+
 export const buildSubmit: BuildSubmit = (branch, input, ctx) => {
   if (!ORDER_TYPES.includes(input.order_type)) invalid('order_type', 'order type not taken (dine_in, takeaway, parking)');
   // 20 §4 (TP-1): every price below is the one of the order's type
@@ -444,39 +488,7 @@ export const buildSubmit: BuildSubmit = (branch, input, ctx) => {
     const c = input.delivery_charge;
     const amount = itemAdded.reduce((a, l) => a + (l.line_total_minor ?? 0), 0);
     const price_minor = c.charge_of(amount);
-    itemAdded.push({
-      ...none,
-      order_id: input.order_id,
-      order_item_id: c.order_item_id,
-      line_kind: 'item',
-      item_id: c.item.item_id,
-      deal_id: null,
-      variant_group_id: null,
-      variant_group_name: null,
-      variant_name: null,
-      name: c.item.name,
-      category_id: c.item.category_id,
-      requires_weighing: false,
-      quantity: 1,
-      sale_unit: 'piece',
-      price_minor,
-      tax_class_id: c.item.tax_class_id,
-      station_id: null,
-      program_id: null,
-      stock_program_id: null,
-      program_cook_time_ms: null,
-      stock_program_cook_time_ms: null,
-      serve_mode: null,
-      prep_buffer_ms: null,
-      cook_time_ms: null,
-      stock_time_ms: null,
-      out_of_stock_behaviour: null,
-      stock_draws: [],
-      options: [],
-      line_total_minor: price_minor,
-      is_ready_item: false,
-      max_delay_ms: null,
-    });
+    itemAdded.push(deliveryChargeLine(input.order_id, c, price_minor));
   }
 
   // 03a §4.2 / §3.5.5 (D8, D9), 01a A-9 / A-10: ⚠️ 03b v1.0.16 PT-R1: the line's point is the one routePoint picks for

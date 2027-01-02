@@ -52,6 +52,9 @@ export function readOnlyTx(tx: WriterTx): WriterTx {
     clock: tx.clock,
     ids: tx.ids,
     branchId: tx.branchId,
+    dryRun() {
+      throw new Error('read-only view: tx.dryRun is not allowed');
+    },
     append() {
       throw new Error('read-only view: tx.append is not allowed');
     },

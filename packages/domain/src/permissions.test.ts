@@ -4,6 +4,7 @@ import {
   DEFAULT_KEYS,
   INVENTORY_PERMISSIONS,
   LISTED_ONLY_PERMISSIONS,
+  SCREEN_ONLY_PERMISSIONS,
   SCREEN_PERMISSIONS,
   PERMISSIONS,
   PERMISSION_CATALOGUE,
@@ -43,7 +44,7 @@ describe('permissions', () => {
     expect(() => assertKnownPermissions(['manage-devices', 'access-hub-admin'])).not.toThrow();
   });
 
-  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 55 unique entries (15 R-1: + order-stock; 14 R-1: + manage-suppliers; 05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
+  it('[00 §3.6, 01a S18, 01b B-1, B-2] catalogue has 56 unique entries (21 R-23: + change-order; 15 R-1: + order-stock; 14 R-1: + manage-suppliers; 05 v1.0.101 FB-5: + close-bill-system-only, fiscalize-invoice-later; 12 v1.5 DR-5: + pause-delivery-area; 03b B-1: + run-pass; 05 row B-1: + 11 bills; 01b v1.12 B-5: + hand-over-unpaid; 08d B-1: + 5 inventory; 13 / 12 B-1: + 5 customers and delivery)', () => {
     expect([...PERMISSIONS]).toEqual([
       'void-item',
       'move-item-to-stock',
@@ -82,8 +83,9 @@ describe('permissions', () => {
       'fiscalize-invoice-later', // 05 v1.0.101 FB-10 (01b v1.22 FB-P2)
       'manage-suppliers', // 14 R-1
       'order-stock', // 15 R-1
+      'change-order', // 21 R-23
     ]);
-    expect(new Set(PERMISSIONS).size).toBe(55); // 15 R-1: + 1; 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
+    expect(new Set(PERMISSIONS).size).toBe(56); // 15 R-1: + 1; 13 v1.0 / 12 v1.3 B-1: + 5; 12 v1.5 DR-5: + 1; 05 v1.0.101: + 2
   });
 
   it('[01b §3.3] PERMISSION_SCOPES', () => {
@@ -190,6 +192,7 @@ describe('permissions', () => {
       'pause-delivery-area', // 12 v1.5 DR-5
       'manage-suppliers', // 14 R-1
       'order-stock', // 15 R-1
+      'change-order', // 21 R-23
     ]);
     const allowedOnly: readonly string[] = ALLOWED_ONLY_PERMISSIONS;
     for (const key of ['apply-discount', 'remove-service-charge', 'reopen-bill', 'remove-comp', 'close-without-buyer-id', 'record-petty-cash', 'apply-refund']) {
@@ -223,7 +226,9 @@ describe('permissions', () => {
 
   it('[08 #45; S1b-1] the inventory screen gives the five inventory keys and order-stock (15 O-36), the suppliers screen (14 P-43) manage-suppliers, no other screen gives any; none of the six is listed-only', () => {
     const listedOnly: readonly string[] = LISTED_ONLY_PERMISSIONS;
-    expect(SCREEN_PERMISSIONS).toEqual({ inventory: INVENTORY_SCREEN, suppliers: ['manage-suppliers'] });
+    const change = Object.fromEntries(['dine_in', 'takeaway', 'parking', 'delivery', 'cashier'].map((screen) => [screen, ['change-order']]));
+    expect(SCREEN_PERMISSIONS).toEqual({ inventory: INVENTORY_SCREEN, suppliers: ['manage-suppliers'], ...change }); // 21 R-23: + the five order screens
+    expect(SCREEN_ONLY_PERMISSIONS).toEqual(['change-order']);
     for (const key of INVENTORY_SCREEN) expect(listedOnly, key).not.toContain(key);
   });
 

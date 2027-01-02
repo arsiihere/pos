@@ -15,7 +15,15 @@ export interface WriterTx {
   branchId: string;
   append(drafts: EventDraft[]): PosEvent[];
   onCommit(fn: () => void): void;
+  /**
+   * 21 §4 (the preview of a change): runs `fn` with this same transaction, gives back what it answers and takes back
+   * everything it wrote: rows, appended events, onCommit callbacks. A throw takes back the same and goes on to the caller.
+   */
+  dryRun<T>(fn: () => T): T;
 }
+
+/** what ends a dry run's savepoint; never leaves the writer */
+const TAKE_BACK = Symbol('dry run');
 
 /**
  * ⚠️ 03b v1.0.16 §3.5 (run 3 R3-B-3, D8): what a before-commit hook gets: the events the transaction appended so far
@@ -95,6 +103,22 @@ export function createWriter<S>(o: {
             },
             onCommit(cb) {
               onCommit.push(cb);
+            },
+            dryRun<R>(part: () => R): R {
+              const had = { events: appended.length, callbacks: onCommit.length };
+              let answer: { value: R } | undefined;
+              try {
+                o.db.transaction(() => {
+                  answer = { value: part() };
+                  throw TAKE_BACK; // the savepoint rolls back
+                })();
+              } catch (error) {
+                if (error !== TAKE_BACK) throw error;
+              } finally {
+                appended.length = had.events;
+                onCommit.length = had.callbacks;
+              }
+              return answer!.value;
             },
           };
           const value = fn(tx);

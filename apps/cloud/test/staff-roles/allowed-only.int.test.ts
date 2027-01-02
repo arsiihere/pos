@@ -44,6 +44,21 @@ describe('[04 #32, 01b #110] allowed-only move-item-to-stock (B-2, G-19)', () =>
     expect(response.json().error).toMatchObject({ code: 'CONFIG_REFERENCE_INVALID', details: { field: `grants.${index}.grant_type` } });
   };
 
+  it('[21 R-23, 01b v1.28 CO-1] no role gives change-order: POST /roles → 422 grants.N.permission, nothing written', async () => {
+    const before = await state();
+    const response = await create({
+      name: 'Runner',
+      idle_minutes: 15,
+      grants: [
+        { permission: 'reprint-ticket', grant_type: 'allowed', approver_role_ids: [] },
+        { permission: 'change-order', grant_type: 'allowed', approver_role_ids: [] },
+      ],
+    });
+    expect(response.statusCode, response.body).toBe(422);
+    expect(response.json().error).toMatchObject({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'grants.1.permission' } });
+    expect(await state()).toEqual(before);
+  });
+
   it('[04 #32, 01b #110] POST /roles: move-item-to-stock requires_approval → 422 grants.N.grant_type, with approvers and with none; nothing written', async () => {
     const manager = await roleId('manager');
     const before = await state();

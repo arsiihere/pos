@@ -1,4 +1,4 @@
-import { INVENTORY_PERMISSIONS, LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, SCREEN_PERMISSIONS, type Permission, type Scope } from '@pos/domain';
+import { INVENTORY_PERMISSIONS, LISTED_ONLY_PERMISSIONS, MONEY_PERMISSIONS, PERMISSIONS, SCREEN_KEYS, SCREEN_PERMISSIONS, type Permission, type Scope } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deviceProfile, type DeviceProfile } from '../../src/auth/device-profile';
 import { currentDirectory } from '../../src/auth/guards';
@@ -13,7 +13,8 @@ import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpe
 
 const LISTED = new Set<Permission>(LISTED_ONLY_PERMISSIONS);
 const MONEY = new Set<Permission>(MONEY_PERMISSIONS);
-/** 08 v1.4.5 S1b-1, 14 v0.3 P-43: what the Inventory and the Suppliers screen give; none of these devices has one */
+/** 08 v1.4.5 S1b-1, 14 v0.3 P-43: what the Inventory and the Suppliers screen give, none of these devices has one;
+ * ⚠️ 21 v0.6 R-23: and change-order, which D_EVERYONE's Takeaway screen gives and D_LISTED's Manager screen does not */
 const SCREEN = new Set<Permission>(Object.values(SCREEN_PERMISSIONS).flat());
 const OTHER = PERMISSIONS.filter((p) => !LISTED.has(p) && !MONEY.has(p) && !SCREEN.has(p));
 
@@ -71,9 +72,11 @@ function expectEveryoneTable(view: { resolve(s: string, p: Permission): unknown 
   for (const p of OTHER) expect(view.resolve(staffId, p), p).toEqual(dir.resolve(staffId, p));
 }
 
-/** `screenless`: the view's own person on a device without the Inventory screen, where nobody holds the five */
-function expectUnmasked(view: { resolve(s: string, p: Permission): unknown }, staffId: string, screenless = false): void {
-  for (const p of PERMISSIONS) expect(view.resolve(staffId, p), p).toEqual(screenless && SCREEN.has(p) ? { grant: 'not_granted' } : dir.resolve(staffId, p));
+/** `screens`: the view's own person on a device with these screens, which alone give the permissions of a screen */
+function expectUnmasked(view: { resolve(s: string, p: Permission): unknown }, staffId: string, screens?: DeviceProfile['screens']): void {
+  const given = new Set((screens ?? []).flatMap((x) => SCREEN_PERMISSIONS[x] ?? []));
+  const own = (p: Permission) => (given.has(p) ? { grant: 'allowed', scope: 'branch' } : { grant: 'not_granted' });
+  for (const p of PERMISSIONS) expect(view.resolve(staffId, p), p).toEqual(screens !== undefined && SCREEN.has(p) ? own(p) : dir.resolve(staffId, p));
 }
 
 describe('[05a §3.3a] StaffDirectory.forSession', () => {
@@ -82,7 +85,7 @@ describe('[05a §3.3a] StaffDirectory.forSession', () => {
   });
 
   it('[05a #4] everyone device: `requires_approval`, `denied` and `not_granted` grants are unchanged', () => {
-    for (const s of [S_REQ, S_DEN, S_NONE]) expectUnmasked(dir.forSession({ staff_id: s, device_id: 'D_EVERYONE' }, profileOf), s, true);
+    for (const s of [S_REQ, S_DEN, S_NONE]) expectUnmasked(dir.forSession({ staff_id: s, device_id: 'D_EVERYONE' }, profileOf), s, EVERYONE.screens);
     expect(dir.forSession({ staff_id: S_REQ, device_id: 'D_EVERYONE' }, profileOf).resolve(S_REQ, 'void-item')).toEqual({
       grant: 'requires_approval',
       approver_role_ids: ['R_ALL'],
@@ -92,7 +95,7 @@ describe('[05a §3.3a] StaffDirectory.forSession', () => {
   });
 
   it('[05a #4] listed device and bootstrap session (no device) are unmasked', () => {
-    expectUnmasked(dir.forSession({ staff_id: S_ALL, device_id: 'D_LISTED' }, profileOf), S_ALL, true);
+    expectUnmasked(dir.forSession({ staff_id: S_ALL, device_id: 'D_LISTED' }, profileOf), S_ALL, LISTED_DEV.screens);
     expectUnmasked(dir.forSession({ staff_id: S_ALL, device_id: null }, profileOf), S_ALL);
   });
 
@@ -169,6 +172,24 @@ describe('[08 #45; S1b-1, 05a v1.0.16] the Inventory screen gives the five', () 
     const [a, b] = ['D_EVERYONE', 'D_STORE'].map((device_id) => dir.forSession({ staff_id: S_ALL, device_id }, (id) => by[id]));
     const five = new Set<Permission>(INVENTORY_PERMISSIONS);
     for (const p of PERMISSIONS.filter((x) => !five.has(x))) expect(b!.resolve(S_ALL, p), p).toEqual(a!.resolve(S_ALL, p));
+  });
+});
+
+describe('[21 R-23, 01b v1.28 CO-1, 05a v1.0.22 CO-1] change-order comes from the screen of the device', () => {
+  const FIVE = ['dine_in', 'takeaway', 'parking', 'delivery', 'cashier'] as const;
+  const on = (d: StaffDirectory, screens: DeviceProfile['screens'], staffId: string, access: 'everyone' | 'listed' = 'everyone') =>
+    d.forSession({ staff_id: staffId, device_id: 'D_X', kind: 'staff' }, () => ({ ...EVERYONE, access, screens })).resolve(staffId, 'change-order');
+
+  it('each of the five screens gives it alone, whatever the role; every other screen does not', () => {
+    for (const screen of SCREEN_KEYS)
+      for (const s of [S_ALL, S_REQ, S_NONE])
+        expect(on(dir, [screen], s), `${screen} ${s}`).toEqual((FIVE as readonly string[]).includes(screen) ? { grant: 'allowed', scope: 'branch' } : { grant: 'not_granted' });
+    expect(on(dir, ['manager', 'pass', 'cashier'], S_NONE, 'listed')).toEqual({ grant: 'allowed', scope: 'branch' });
+  });
+
+  it('a personal "Never allow" still blocks', () => {
+    const d = StaffDirectory.fromInput({ directory_version: 1, roles: [], staff: [staff('S_ONE', [], ['change-order'])], responsibilities: [] });
+    expect(on(d, [...FIVE], 'S_ONE')).toEqual({ grant: 'denied' });
   });
 });
 

@@ -235,6 +235,7 @@ function foldTx(db: Database.Database, event: PosEvent, job_id: string): WriterT
     ids: { next: () => job_id },
     branchId: event.branch_id,
     append: refuse,
+    dryRun: refuse,
     onCommit: refuse,
   };
 }

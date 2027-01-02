@@ -1,4 +1,4 @@
-import { PERMISSIONS, type DefaultKey, type Permission, type Scope } from '@pos/domain';
+import { PERMISSIONS, SCREEN_ONLY_PERMISSIONS, type DefaultKey, type Permission, type Scope } from '@pos/domain';
 
 // 01b §6.15 (v1.7), B17: the default roles and their stable default_key. The only source file allowed to hold
 // default role names (§3.8); everything else finds a default role by default_key.
@@ -31,18 +31,21 @@ function approvedByManager(permission: Permission): DefaultGrant {
 // ⚠️ Changed by 13 v1.0 (row B-1; 12 v1.3 B-1, owner 12-Q26): + deliver-orders, so a Manager is never offered as a rider.
 const MANAGER_EXCLUDED: readonly Permission[] = ['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'];
 
+/** ⚠️ 21 v0.6 R-23 (01b v1.28 CO-1): what only a device's screen gives is in no role */
+const GRANTABLE: readonly Permission[] = PERMISSIONS.filter((permission) => !SCREEN_ONLY_PERMISSIONS.includes(permission));
+
 export const DEFAULT_ROLES: readonly DefaultRole[] = [
   {
     default_key: 'owner',
     name: 'Owner',
     session_idle_ttl_ms: 3_600_000,
-    grants: PERMISSIONS.map((permission) => allowed(permission)),
+    grants: GRANTABLE.map((permission) => allowed(permission)),
   },
   {
     default_key: 'manager',
     name: 'Manager',
     session_idle_ttl_ms: 3_600_000,
-    grants: PERMISSIONS.filter((permission) => !MANAGER_EXCLUDED.includes(permission)).map((permission) => allowed(permission)),
+    grants: GRANTABLE.filter((permission) => !MANAGER_EXCLUDED.includes(permission)).map((permission) => allowed(permission)),
   },
   {
     default_key: 'cashier',

@@ -123,6 +123,24 @@ export const UNSERVED_LINES = `
      AND l.units - l.removed_units - l.voided_units > 0
    ORDER BY l.added_at, l.rowid`;
 
+/** The table is free: `TableCleaned`, and what was open at it closes `obsolete`. 21 R-21 writes the same when its guests' order went away. */
+export function cleanedDrafts(ctx: CommandCtx, seating: Pick<Seating, 'seating_id' | 'primary_table_id' | 'table_ids'>, reason: 'cleaned' | 'left_without_order'): EventDraft[] {
+  const cleaned = tableDraft(ctx, seating, 'TableCleaned', {
+    seating_id: seating.seating_id,
+    table_ids: seating.table_ids,
+    reason,
+    by_staff_id: ctx.actor.staffId,
+  });
+  const open = [
+    alerts.byDedupeKey(ctx.tx.db, 'table_handover', `table_handover:${seating.seating_id}`),
+    alerts.byDedupeKey(ctx.tx.db, 'call_waiter', `call_waiter:${seating.seating_id}`),
+  ].filter((id): id is string => id !== null);
+  const closed = alerts.closeMany(ctx, open.map((alert_id) => ({ alert_id, reason: 'obsolete' as const })));
+  // 02q B-3a: + the guests' calls; nothing is read where there never were phones (switched off, a call may still be open)
+  const calls = branchConfig()?.table_qr !== undefined ? closeCleaned(ctx, seating) : [];
+  return [cleaned, ...closed, ...calls];
+}
+
 /** §3.15: only an `allowed` grant counts (requires_approval is denied); any scope. */
 function holdsForce(ctx: CommandCtx): boolean {
   const actor = ctx.actor.staffId;
@@ -163,20 +181,7 @@ function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>)
     });
   }
 
-  const cleaned = tableDraft(ctx, seating, 'TableCleaned', {
-    seating_id: seating.seating_id,
-    table_ids: seating.table_ids,
-    reason,
-    by_staff_id: ctx.actor.staffId,
-  });
-  const open = [
-    alerts.byDedupeKey(ctx.tx.db, 'table_handover', `table_handover:${seating.seating_id}`),
-    alerts.byDedupeKey(ctx.tx.db, 'call_waiter', `call_waiter:${seating.seating_id}`),
-  ].filter((id): id is string => id !== null);
-  const closed = alerts.closeMany(ctx, open.map((alert_id) => ({ alert_id, reason: 'obsolete' as const })));
-  // 02q B-3a: + the guests' calls; nothing is read where there never were phones (switched off, a call may still be open)
-  const calls = branchConfig()?.table_qr !== undefined ? closeCleaned(ctx, seating) : [];
-  return { events: [cleaned, ...closed, ...calls], result: { reason } };
+  return { events: cleanedDrafts(ctx, seating, reason), result: { reason } };
 }
 
 export const requestBillCommand = defineCommand({

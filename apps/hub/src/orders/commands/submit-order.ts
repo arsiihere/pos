@@ -18,6 +18,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { openSeatingForSubmit, staffCoversTableFloor } from '../../tables/commands/open-table.js';
 import { requireLock } from '../../tables/lock.js';
 import { seatingOf, zoneOf } from '../../tables/reads.js';
+import { orderMoved } from '../change/moved.js';
 import { buildSubmit } from '../build-submit.js';
 import { expandParts } from '../expand-parts.js';
 import type { BuildSubmitCtx, SubmitInput } from '../contracts.js';
@@ -651,12 +652,17 @@ export function seatingHasServedFood(db: Database.Database, seating_id: string):
 
 // ⚠️ Changed by 05 (row Q-6), 02b v1.0.16 §3.2 step 2: 1 statement (in place of the token statement, step 9). Unknown →
 // 404 ORDER_NOT_FOUND; another type, another business date or a cancelled order → 422 CONFIG_REFERENCE_INVALID.
+// 21 R-20: a token lives as long as one of its rounds, also when the dishes of its first one went elsewhere (`lives`; a
+// first round that was cancelled refuses as before).
+const ADDITION_TARGET = `SELECT o.order_type, o.business_date, o.cancelled_at, o.token,
+    (o.moved_to_order_id IS NOT NULL AND EXISTS (SELECT 1 FROM orders a WHERE a.bill_key = o.bill_key AND a.cancelled_at IS NULL)) AS lives
+  FROM orders o WHERE o.order_id = ?`;
 function additionTarget(db: Database.Database, order_id: string, business_date: string): { token: number | null } {
-  const row = db.prepare('SELECT order_type, business_date, cancelled_at, token FROM orders WHERE order_id = ?').get(order_id) as
-    | { order_type: string; business_date: string; cancelled_at: number | null; token: number | null }
-    | undefined;
+  const row = db.prepare(ADDITION_TARGET).get(order_id) as { order_type: string; business_date: string; cancelled_at: number | null; token: number | null; lives: number } | undefined;
   if (row === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
-  if (row.order_type !== 'takeaway' || row.business_date !== business_date || row.cancelled_at !== null) {
+  const moved = row.cancelled_at !== null && row.lives === 0 ? orderMoved(db, order_id) : null;
+  if (moved !== null) throw moved; // 21 §4 "Late news": its dishes stand elsewhere now
+  if (row.order_type !== 'takeaway' || row.business_date !== business_date || (row.cancelled_at !== null && row.lives === 0)) {
     throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'adds_to_order_id' });
   }
   return { token: row.token };

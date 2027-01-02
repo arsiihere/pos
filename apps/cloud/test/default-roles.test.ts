@@ -1,4 +1,4 @@
-import { ALLOWED_ONLY_PERMISSIONS, DEFAULT_KEYS, PERMISSIONS, PERMISSION_CATALOGUE } from '@pos/domain';
+import { ALLOWED_ONLY_PERMISSIONS, DEFAULT_KEYS, PERMISSIONS, PERMISSION_CATALOGUE, SCREEN_ONLY_PERMISSIONS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLES } from '../src/modules/staff-roles/default-roles';
 
@@ -142,10 +142,12 @@ describe('default roles', () => {
 
   // 05 B-2 / 01b v1.10 §6.15, #90 (new-tenant half): the exact grant table of the new `bills` permissions per default role.
   it('[05 #90] [B-2] [H6-13] Owner holds every permission; Manager every one but manage-roles, skip-blind-count, manage-fiscal-settings', () => {
-    expect(grants('owner').sort()).toEqual([...PERMISSIONS].sort());
+    // ⚠️ 21 R-23: but what only a screen gives
+    const grantable = PERMISSIONS.filter((p) => !SCREEN_ONLY_PERMISSIONS.includes(p));
+    expect(grants('owner').sort()).toEqual([...grantable].sort());
     expect(DEFAULT_ROLES.find((r) => r.default_key === 'owner')!.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
     // ⚠️ Changed by 13 v1.0 (row B-1; 12 v1.3 B-1, 12-Q26): + deliver-orders
-    expect(grants('manager').sort()).toEqual(PERMISSIONS.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(p)).sort());
+    expect(grants('manager').sort()).toEqual(grantable.filter((p) => !['manage-roles', 'skip-blind-count', 'manage-fiscal-settings', 'deliver-orders'].includes(p)).sort());
     const manager = DEFAULT_ROLES.find((r) => r.default_key === 'manager')!;
     expect(manager.grants.every((g) => g.grant_type === 'allowed')).toBe(true);
     expect(holders('skip-blind-count')).toEqual(['owner']);

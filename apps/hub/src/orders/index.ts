@@ -15,6 +15,7 @@ import { registerReleaseBoost } from './commands/release-boost.js';
 import { registerReturnToKitchen } from './commands/return-to-kitchen.js';
 import { ordersProjection } from './projection.js';
 import { registerSubmitOrder } from './commands/submit-order.js';
+import { registerOrderChange } from './change/register.js';
 import { registerEtaPreviewQuery } from './queries/eta-preview.js';
 import { registerZoneStock } from './commands/zone-stock.js';
 import type { HubDeps } from '../server.js';
@@ -51,6 +52,7 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   // wave 2 lane A (SubmitOrder, zone-served submit, eta-preview)
   registerSubmitOrder(app, deps); // §6.1 (queueable, §3.12); ⚠️ 12 v1.4: deps.deliveryBillingReady
   registerEtaPreviewQuery(app, deps.writer, deps.clock); // §6.14 (countsAsActivity false)
+  registerOrderChange(app, deps); // 21 §4: dishes go to another bill, with its preview
 
   // wave 2 lane B (RemoveItems + lineChangeDrafts, SetLineWeight, CompLine, comp kind)
   registerRemoveItems(app); // §6.2 (not queueable, §3.12)

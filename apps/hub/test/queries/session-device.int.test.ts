@@ -41,7 +41,8 @@ describe('[05a §6.7] GET /queries/session — device block and masked permissio
     const byScreen = new Set<string>(Object.values(SCREEN_PERMISSIONS).flat()); // 08 v1.4.5 S1b-1, 14 v0.3 P-43: this device has neither the Inventory nor the Suppliers screen
     for (const p of PERMISSIONS) {
       const r = raw.resolve(ALI, p);
-      if (byScreen.has(p)) expect(data.permissions[p], p).toEqual({ grant: 'not_granted' });
+      if (p === 'change-order') expect(data.permissions[p], p).toEqual({ grant: 'allowed', scope: 'branch' }); // ⚠️ 21 v0.6 R-23: the Dine-in screen gives it
+      else if (byScreen.has(p)) expect(data.permissions[p], p).toEqual({ grant: 'not_granted' });
       else if (r.grant === 'allowed' && listedOnly.has(p)) {
         expect(data.permissions[p], p).toEqual({ grant: 'not_granted', masked: 'listed_only' });
         masked += 1;
@@ -77,7 +78,7 @@ describe('[05a §6.7] GET /queries/session — device block and masked permissio
     const data = (await get(h, device.token, session.token)).json().data;
     expect(data.device).toEqual({ device_id: device.deviceId, screens: ['pass', 'dine_in'], access: 'listed', point_id: 'pt-1' });
     // 08 v1.4.5 S1b-1, 14 v0.3 P-43: without the Inventory and the Suppliers screen their keys are not granted here
-    expect(data.permissions).toEqual({ ...currentDirectory(h.app).permissionsOf(ALI), ...Object.fromEntries(Object.values(SCREEN_PERMISSIONS).flat().map((p) => [p, { grant: 'not_granted' }])) });
+    expect(data.permissions).toEqual({ ...currentDirectory(h.app).permissionsOf(ALI), ...Object.fromEntries(Object.values(SCREEN_PERMISSIONS).flat().map((p) => [p, { grant: 'not_granted' }])), 'change-order': { grant: 'allowed', scope: 'branch' } }); // ⚠️ 21 v0.6 R-23: the Dine-in screen gives it
     expect(Object.values(data.permissions).some((r) => Object.hasOwn(r as object, 'masked'))).toBe(false);
   });
 
