@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 21: Part 2 of "Order changes" |
-| Version | **v0.5 READY** (2027-01-02): the owner's decisions are settings (§0, spec 23); its hostile review of v0.4 had 15 findings, all taken. Three reviews in all: `docs/reviews/20-22_order_changes_reviews.md` |
+| Version | **v0.6 READY** (2027-01-02; v0.6 from the build of the engine: R-12 the other way round, the boost): the owner's decisions are settings (§0, spec 23); its hostile review of v0.4 had 15 findings, all taken. Three reviews in all: `docs/reviews/20-22_order_changes_reviews.md` |
 | Tier | T2 |
 | Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.55, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4, 23 v0.2 |
 | Examples | invented |
@@ -46,7 +46,7 @@
 ### Kitchen
 
 - **R-11 Nothing is cooked twice, nothing is lost.** A dish keeps its identity, its stage, its place on the stove or in the tandoor, its taken ready pieces and its time.
-- **R-12** Dishes not started stay in their place, too, with two exceptions: the target has its own time (pickup at 9:00, delivery for 8:30) → they are planned for it; the station for that type is another one (01a alternates) → they go there, only if no ticket of theirs is printed.
+- **R-12** Dishes not started stay in their place, too, with two exceptions: the target has its own time (pickup at 9:00, delivery for 8:30) → they are planned for it; the station for that type is another one (01a alternates) → they go there, only if no ticket of theirs is printed. **The other way round:** the old order had a time of its own and the target has none (a pickup for 9:00 sits down at a table at 8:00) → they are planned for now, and the confirm sheet says it: "Cooking starts now". A dish on the cook's screen that nobody started goes back behind it when the new time is later. "Cook it now" (`boosted`) goes with the dishes, but ends when the target has a later time of its own.
 - **R-13 What the cook sees.** Dishes that go stand under the new name at once: "Token 12", small "was T7", with **PACK** on dishes that now need a box. PACK shows when a dish goes from dine-in or parking to takeaway or delivery, or has R-2's mark. In the other direction PACK goes away. Counts do not change.
 - **R-14 Paper.** A slip prints only where a ticket of a not finished dish was printed or waits at the printer, and only when name or PACK changed. Everything goes: "CHANGE: T7 is now TOKEN 12. PACK" with the dishes and "Do not cook again". A part goes: "CHANGE: 2 NAAN of T4 go to T9. 3 stay on T4." Price, charge, phone or address: no slip. Dish not printed yet: its ticket simply comes out with the new name.
 - **R-15 Pass and waiter.** The card moves with its ticks; a bag that was called ready is asked again if a dish came or went. The waiter of a table that got or lost a dish by somebody else gets one line in the inbox.
@@ -208,6 +208,7 @@ Staff only; nothing on guests' pages. Pictures 05 to 12.
 | This bill is paid. A manager reopens it first. | یہ بل ادا ہو چکا ہے۔ پہلے مینیجر اسے دوبارہ کھولے۔ |
 | Does the guest have these already? | کیا یہ مہمان کو مل چکے ہیں؟ |
 | {name} asked for this already. Waiting for the OK. | {name} پہلے ہی پوچھ چکے ہیں۔ منظوری کا انتظار ہے۔ |
+| Cooking starts now | اب بننا شروع ہوگا |
 | Needs an OK: the bill falls by Rs {n} | منظوری چاہیے: بل {n} روپے کم ہو رہا ہے |
 | Waiting for the OK | منظوری کا انتظار ہے |
 | Old price · New price | پرانی قیمت · نئی قیمت |

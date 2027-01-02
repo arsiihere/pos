@@ -6,7 +6,7 @@ You are QA 02q. You only test, by real taps in the real Chrome: no code, no comm
 
 **Your turn** when the kit's Messages say KIT READY for "Order changes, Step 2" with a commit. Before that test nothing; you may work out the paper sums below. Look every 15 minutes with a shell timer, do not end your turn.
 
-**Compare with:** `docs/specs/21_Order_Type_Change_Spec_v0.5.md` and the pictures 05 to 12 and 20 in `docs/design/20-order-changes/`. Save each result at once in the kit's Checklist, else `~/qa-02q/20-step-2-results.md`.
+**Compare with:** `docs/specs/21_Order_Type_Change_Spec_v0.6.md` and the pictures 05 to 12 and 20 in `docs/design/20-order-changes/`. Save each result at once in the kit's Checklist, else `~/qa-02q/20-step-2-results.md`.
 
 **Sizes** 1280 × 800, 800 × 1280, 390 × 844. English and Urdu. **Write the expected rupees and pieces by hand before each tap.** After every change look at five places: both bills, the kitchen screen, the Pass, the waiter's screen, the activity log.
 
