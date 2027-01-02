@@ -7,7 +7,7 @@ Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Pl
 | Step | What | Spec | State |
 |---|---|---|---|
 | B1 | Late times as settings, and the one mechanism for settings | 23 | building |
-| B2 | Take back a wrong hand-over | 24 v0.2 READY, pictures 23 to 28 | starts when B1 is with QA |
+| B2 | Take back a wrong hand-over | 24 v0.3 READY, pictures 23 to 28 | starts when B1 is with QA |
 | B3 | Cooked and ready | 22 v0.5 READY, ours since 2027-01-02 | after B2 |
 | End | Both lines together | 20 to 24 | after B3 and A2 |
 
@@ -40,7 +40,7 @@ One task, one commit with its spec section, failing test first.
 
 Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at them, the owner has said to go on without his OK.
 
-## B2, tasks (spec 24 v0.2)
+## B2, tasks (spec 24 v0.3)
 
 Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test first, one task one commit.
 
@@ -49,8 +49,8 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 | 0 | **R** the property test of 24 §7 on engine and hub folds, before any screen | stock, bill, food cost, replay; every dish given out once at the end |
 | 1 | **R** event `ItemsTakenBack`, engine fold, state version, removal step, `reentry` (24 §4) | in and out of the engine; restart from a checkpoint equals the hub that ran on |
 | 2 | folds of orders, Pass, tables, tickets; hub migration; audiences | 24 T-4, T-5; card closes |
-| 3 | **R** command `TakeBack`: bill open, rights, states, rows, point; `RemoveItems` (T-6a); queued serving (T-12) | every row of 24 §1 and §5 |
-| 4 | keys `handover.back_who`, `handover.back_ok`; the OK by PIN and by request (T-10) | each at restaurant and branch; a row given out again is skipped |
+| 3 | **R** command `TakeBack`: day not closed, paid bills (T-1a, T-1b), rights, states, rows, point; `RemoveItems` (T-6a); queued serving (T-12) | every row of 24 §1 and §5; the owner's five paid-bill tests (24 §7) |
+| 4 | keys `handover.back_who`, `handover.back_ok`, `handover.back_paid`; the OK by PIN and by request (T-10) | each at restaurant and branch; a row given out again is skipped |
 | 5 | client stores; Pass "Given out", the sheet, the row's line | pictures 23 to 25, 27 |
 | 6 | the button in the table sheet and the order view; card "Giving out" on "Rules" | pictures 26, 28 |
 | 7 | log (T-11); browser file `20b-take-back.spec.ts` | English, Urdu, 1280, 1920, upright, 390 |
