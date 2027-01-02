@@ -40,13 +40,6 @@ One task, one commit with its spec section, failing test first.
 
 Pictures of task 6 go to `docs/design/20-order-changes/b1/`; the lead looks at them, the owner has said to go on without his OK.
 
-<<<<<<< HEAD
-## B1, read by the lead (2027-01-02, `a764ce6a6`)
-
-Domain, cloud, hub, staff screens, page "Rules", pictures: no finding. The raised pins are right (one statement for `order_rules`). Left to do on B1: after #773 (line A) is on `main`, take `main` in, renumber to 0054, drop the `hub_features` line, both words in the audit list and in `features=`; then QA's last round on that build.
-
-For B2, because its settings are not numbers: `putRules` compares with `!==`, so a list of roles would always count as changed (compare the canonical JSON); `PutRulesBody` must refuse a category or a dish for a key that has only restaurant and branch (23 E-3); `RULES`, `ruleValueOk`, `branchRules` and `readRules` know numbers and "off" only.
-=======
 Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
 
 - Own checks in `rules.ts`, not Zod: `@pos/domain` has no dependency; a value that fails its check is "not set" on the hub and 400 in the cloud.
@@ -55,7 +48,12 @@ Tasks 0 to 7 stand (2027-01-02). Ways chosen while building, one line each:
 - A new size costs one statement more (16); the counted tests say so.
 - Dialog for a category or a dish: its numbers wait in the page until Save; one save, one version.
 - `hub_features` is written with every config request of the hub, in the statement that already writes `hub_last_seen_at`: no extra statement, and a hub put back to an old build is grey again at once.
->>>>>>> origin/claude/20b-1-late-times
+
+## B1, read by the lead (2027-01-02, `a764ce6a6`)
+
+Domain, cloud, hub, staff screens, page "Rules", pictures: no finding. The raised pins are right (one statement for `order_rules`). Left to do on B1: after #773 (line A) is on `main`, take `main` in, renumber to 0054, drop the `hub_features` line, both words in the audit list and in `features=`; then QA's last round on that build.
+
+For B2, because its settings are not numbers: `putRules` compares with `!==`, so a list of roles would always count as changed (compare the canonical JSON); `PutRulesBody` must refuse a category or a dish for a key that has only restaurant and branch (23 E-3); `RULES`, `ruleValueOk`, `branchRules` and `readRules` know numbers and "off" only.
 
 ## B2, tasks (spec 24 v0.3)
 
@@ -74,10 +72,20 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 
 **R** = the lead reads it at once, before the next one is built on it.
 
+**Together with A2 (21), when both are in one branch:** a moved dish has its `ItemAdded`, `ItemDone` and line facts on the order it came from. The reader of `done_at` and `reentry` (24 §3) follows `OrderLinesMoved.from_order_id`, as often as it was moved. Test: served, moved, 40 minutes later taken back, also after a restart. State version: the second one takes 8.
+
 ## After B, seen and left
 
-<<<<<<< HEAD
-(nothing yet)
+From QA's rounds on B1 (none holds the step up):
+
+1. Late times: 2.5 minutes gets "Use 0 to 60 minutes"; it does not say whole minutes.
+2. Late times at 390: Save is at the bottom, the message "cannot reach the cloud" at the top.
+3. The dialog of one dish or category has no Cancel and no cross.
+4. Owner app, every page: a language switch draws the page anew and drops unsaved typing without asking (01a v2.18 LS-1).
+5. Not from B1: a ready delivery bag raises two alerts for the same person, one with "PARKING  SEDAN" in its data; the inbox shows only D1 / D2.
+6. Not from B1: the Pass says "Karahi screen is back" when the last Karahi dish is done though no Karahi screen was open; its offline alert stays open.
+
+Not run by hand in B1, covered by automatic tests: the move of an old percent and the save of an old open page (`order-rules-migration`, `rules` [E-12]). Not run by hand: two owners' very first save at the same moment, the log lines of a save, a dish made again, a row part cooking and part waiting.
 
 ## B3, tasks (spec 22 v0.5; branch `claude/20b-3-ready`, cut from B2's commit under test)
 
@@ -100,15 +108,3 @@ Failing test first; **R** = the lead reads it at once, before the next task buil
 | 12 | Every row of §6, races, golden day unchanged when off, browser files, pictures in English and Urdu, kit | §6, §8 | all |
 
 Small separate commits in line A's files: `SetLineWeight`, `orders/build-submit.ts`, `guest/`, the cancel and return sheets, the stock mirror. 6 can be built beside 3 to 5.
-=======
-From QA's rounds on B1 (none holds the step up):
-
-1. Late times: 2.5 minutes gets "Use 0 to 60 minutes"; it does not say whole minutes.
-2. Late times at 390: Save is at the bottom, the message "cannot reach the cloud" at the top.
-3. The dialog of one dish or category has no Cancel and no cross.
-4. Owner app, every page: a language switch draws the page anew and drops unsaved typing without asking (01a v2.18 LS-1).
-5. Not from B1: a ready delivery bag raises two alerts for the same person, one with "PARKING  SEDAN" in its data; the inbox shows only D1 / D2.
-6. Not from B1: the Pass says "Karahi screen is back" when the last Karahi dish is done though no Karahi screen was open; its offline alert stays open.
-
-Not run by hand in B1, covered by automatic tests: the move of an old percent and the save of an old open page (`order-rules-migration`, `rules` [E-12]). Not run by hand: two owners' very first save at the same moment, the log lines of a save, a dish made again, a row part cooking and part waiting.
->>>>>>> origin/claude/20b-1-late-times
