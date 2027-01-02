@@ -2,12 +2,12 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 BUILDING** (2027-01-02), branch `claude/20b-1-late-times`.
+**State: B1 READY FOR MERGE** (2027-01-02): QA CLEAN on the tested commit `2114154b5`, branch `claude/20b-1-late-times`; only this file changed after it. B2 is being built on `claude/20b-2-take-back`.
 
 | Step | What | Spec | State |
 |---|---|---|---|
-| B1 | Late times as settings, and the one mechanism for settings | 23 | building |
-| B2 | Take back a wrong hand-over | 24 v0.3 READY, pictures 23 to 28 | starts when B1 is with QA |
+| B1 | Late times as settings, and the one mechanism for settings | 23 | QA CLEAN `2114154b5`, waits for the lead's PR |
+| B2 | Take back a wrong hand-over | 24 v0.3 READY, pictures 23 to 28 | building, tasks 0 and 1 read by the lead |
 | B3 | Cooked and ready | 22 v0.5 READY, ours since 2027-01-02 | after B2 |
 | End | Both lines together | 20 to 24 | after B3 and A2 |
 
@@ -74,4 +74,13 @@ Branch `claude/20b-2-take-back`, cut from B1's commit under test. Failing test f
 
 ## After B, seen and left
 
-(nothing yet)
+From QA's rounds on B1 (none holds the step up):
+
+1. Late times: 2.5 minutes gets "Use 0 to 60 minutes"; it does not say whole minutes.
+2. Late times at 390: Save is at the bottom, the message "cannot reach the cloud" at the top.
+3. The dialog of one dish or category has no Cancel and no cross.
+4. Owner app, every page: a language switch draws the page anew and drops unsaved typing without asking (01a v2.18 LS-1).
+5. Not from B1: a ready delivery bag raises two alerts for the same person, one with "PARKING  SEDAN" in its data; the inbox shows only D1 / D2.
+6. Not from B1: the Pass says "Karahi screen is back" when the last Karahi dish is done though no Karahi screen was open; its offline alert stays open.
+
+Not run by hand in B1, covered by automatic tests: the move of an old percent and the save of an old open page (`order-rules-migration`, `rules` [E-12]). Not run by hand: two owners' very first save at the same moment, the log lines of a save, a dish made again, a row part cooking and part waiting.
