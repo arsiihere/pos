@@ -17,6 +17,8 @@ This file is line A. Line B (late times, hand-over, cooked and ready) belongs to
 
 2027-01-02, second note: **refresh QA's folder now** (prompt, spec 20 v0.4, pictures), QA waits for it to work out the paper sums.
 
+2027-01-02, third note: **tasks 0 to 4 read by the lead, good work.** Your five points: all yes, as built (the exponent, `currency_code` and `categories` in `GET`, `kind: 'category'` in `sleeping`, the answer of `PUT`, `branches.hub_features`). Go on with 5. At the merge the migration number and the audit list (`config_audit_entity_check`) are made again over what is on `main` then: line B adds `order_rule` to the same list.
+
 **Two lines now:** files and who goes first stand in the plan. For A1: nothing in `packages/engine`, `features/kds/`, `features/pass/`, `hub/src/kds/`, `hub/src/print/`; task 10 (food cost) is one small commit.
 
 ## FOR THE LEAD
