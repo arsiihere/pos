@@ -505,3 +505,8 @@ describe('[12r v0.10 §9] rider app codes', () => {
     expect(statusOf('RIDER_APP_OFF')).toBe(409); // 12r v0.12 SW-2
   });
 });
+
+it('[21 §4] the four codes of a changed order have their statuses', () => {
+  const expected = { ORDER_CHANGED: 409, ORDER_MOVED: 409, ORDER_CHANGE_BLOCKED: 409, ORDER_CHANGE_INVALID: 422 };
+  for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue[code as keyof typeof ErrorCatalogue].status).toBe(status);
+});

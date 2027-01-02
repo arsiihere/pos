@@ -345,6 +345,11 @@ export const ErrorCatalogue = {
   RIDER_APP_REQUIRED: { status: 422 },
   // ⚠️ Changed by 12r v0.12 §3.1a SW-2 (append only): a rider phone, or what only the rider app brings, while the branch has it off
   RIDER_APP_OFF: { status: 409 },
+  // ⚠️ Changed by 21 v0.5 §4 (append only): changing an order's type, moving a dish
+  ORDER_CHANGED: { status: 409 },
+  ORDER_MOVED: { status: 409 },
+  ORDER_CHANGE_BLOCKED: { status: 409 },
+  ORDER_CHANGE_INVALID: { status: 422 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
