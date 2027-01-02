@@ -77,6 +77,11 @@ Rules: failing test first; one task, one commit with its spec section; no error 
 
 **R** = a second fresh review (money).
 
+## LATER, out of QA of A1 (small, older or only looks)
+
+- The cashier's search box says "e.g. 4 naan", "half karahi": words that fit every business (QA T-6).
+- The price table: column names stay in sight; the line in the dish's, deal's and choice form follows the price being typed; the branch box and a long Urdu name; "Prices changed" stays longer at the desk, and a guest's phone says it; "Prices by order type" and "Delivery prices" (stock) are easy to mix up (QA T-7).
+
 ## Step A2, tasks (spec 21 v0.5)
 
 Starts when A1 is on `main`. Branch `qr/21-order-change` from `main`. Same rules as A1. **R** = a second fresh review.
