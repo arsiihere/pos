@@ -41,10 +41,6 @@ export function largest(ps: ReadonlyArray<RowPriority | null>): RowPriority | nu
   return out;
 }
 
-/** ⚠️ 03b v1.0.14 §3.3 (m-7): "Priority · n min late", or "Priority" alone when n is 0 or not known yet (m-6) */
-export const priorityText = (p: RowPriority): string =>
-  p.minutes_late === null || p.minutes_late === 0 ? t('kds.priority_short') : fill(t('kds.priority'), { n: String(p.minutes_late) });
-
 /**
  * ⚠️ 03b v1.0.13 §3.3 (STAB-6; post-review m-8): the round tag of each load = its place among ALL the station's
  * unfinished loads in fire order (the fired Now rows not done, in append order, then the plan's loads by fire_ms):
@@ -66,9 +62,44 @@ const keyOf = (r: KdsRow): string | null => {
   return of === null ? null : `${of} ${r.stage} ${r.mark ?? ''} ${r.done_undone ? 1 : 0} ${r.load_id ?? ''}`;
 };
 
-/** §3.3: the Now rows with a split line's parts in one stage grouped */
-export function groupNow(rows: readonly KdsRow[]): KdsRow[] {
-  return groupByPartOf(rows, keyOf).map(mergeParts);
+/**
+ * §3.3: the Now rows with a split line's parts in one stage grouped. ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): `together` = the parts
+ * of each tap on its way: one command per part, so the parts change stage one after the other; until all did they stay the
+ * one card the cook tapped (the first part's stage). Else a piece done first is for a moment a card of its own and takes
+ * the empty place a new order would get.
+ */
+export function groupNow(rows: readonly KdsRow[], together: ReadonlyArray<readonly string[]> = []): KdsRow[] {
+  const tapOf = new Map(together.flatMap((ids, i) => ids.map((id) => [id, `tap ${i}`] as const)));
+  return groupByPartOf(rows, (r) => tapOf.get(r.order_item_id) ?? keyOf(r)).map(mergeParts);
+}
+
+/**
+ * ⚠️ 03b v1.0.55 KR4-13 (owner's tandoor case; the Pass: groupLines): a dish of which a part cooks and a part still waits
+ * for its place (a plan line, not fired) is one Now row, "5 × Naan · 2 cooking, 3 waiting"; the waiting part is then not in
+ * `plan` (Next, Later and their counts). A part that fired keeps its own row, and so does a second cooking load.
+ */
+export function joinWaiting(view: Pick<KdsView, 'rows' | 'plan' | 'details'>, together?: ReadonlyArray<readonly string[]>): { rows: KdsRow[]; plan: StationPlanBody | null } {
+  const rows = groupNow(view.rows, together);
+  const waiting = new Map<string, LineDetail[]>();
+  for (const r of rows) if (r.stage === 'cooking' && r.detail?.part_of != null) waiting.set(r.detail.part_of, []);
+  const here = new Set(view.rows.map((r) => r.order_item_id));
+  const lines = (view.plan?.lines ?? []).filter((l) => {
+    const d = view.details.get(l.order_item_id);
+    const to = d?.part_of == null || here.has(l.order_item_id) ? undefined : waiting.get(d.part_of);
+    to?.push(d!);
+    return to === undefined;
+  });
+  return {
+    plan: view.plan === null ? null : { ...view.plan, lines },
+    rows: rows.map((r) => {
+      const of = r.detail?.part_of ?? null;
+      const more = of === null || r.stage !== 'cooking' ? undefined : waiting.get(of);
+      if (more === undefined || more.length === 0) return r;
+      waiting.delete(of!);
+      const detail = merged(r.detail!, [r.detail!, ...more]);
+      return { ...r, parts: partsOf(r), detail, split: { cooking: r.detail!.units, waiting: detail.units - r.detail!.units } };
+    }),
+  };
 }
 
 /** the store rows a view row stands for */
@@ -93,7 +124,7 @@ export interface NextRow {
   line: StationPlanBody['lines'][number];
   detail: LineDetail | undefined;
   ids: string[];
-  /** ⚠️ 03b v1.0.14 §3.3 (STAB-7): the row's chip (any part, the largest n; a flagged part reads "Priority") */
+  /** ⚠️ 03b v1.0.14 §3.3 (STAB-7): the row's chip (any part, the word alone: v1.0.55 KR4-2) */
   priority: RowPriority | null;
 }
 

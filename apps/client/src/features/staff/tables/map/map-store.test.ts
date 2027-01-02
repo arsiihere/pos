@@ -98,9 +98,24 @@ describe('[02a §8 Table map] map store', () => {
     expect(reads).toHaveLength(0);
   });
 
-  it('[02a Q-35; 02a v1.1.32 DN-98] ItemStarted, FireDispatched and SlipWarned trigger no read', () => {
+  // ⚠️ 03b v1.0.55 KR4-2 (changes Q-35): a fire and a Start move the dish's due time, which the tile counts from
+  it('[03b v1.0.55 KR4-2] FireDispatched and ItemStarted re-read the map, 18 pieces started one by one in one read; a reply on its way is shown, one read follows', async () => {
+    const { live, reads, timers, store } = setup();
+    live.frame(ev(11, 'FireDispatched'));
+    for (let i = 0; i < 18; i += 1) live.frame(ev(12 + i, 'ItemStarted'));
+    timers.advance(250);
+    expect(reads).toHaveLength(1);
+    live.frame(ev(30, 'ItemStarted'));
+    reads[0]?.(body(29, 'SHOWN'));
+    await settle();
+    expect(store.tile('SHOWN')).not.toBeNull();
+    timers.advance(250);
+    expect(reads).toHaveLength(2);
+  });
+
+  it('[02a Q-35; 02a v1.1.32 DN-98; changed by 03b v1.0.55 KR4-2] SlipWarned triggers no read', () => {
     const { live, reads, timers } = setup();
-    ['ItemStarted', 'FireDispatched', 'SlipWarned', 'ZoneStockSet', 'AlertRaised'].forEach((t, i) => live.frame(ev(11 + i, t)));
+    ['SlipWarned', 'ZoneStockSet', 'AlertRaised'].forEach((t, i) => live.frame(ev(11 + i, t)));
     timers.advance(10_000);
     expect(reads).toHaveLength(0);
   });

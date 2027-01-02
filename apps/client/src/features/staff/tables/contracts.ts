@@ -1,4 +1,4 @@
-import type { TableState } from '@pos/domain';
+import type { LateDishAt, TableState } from '@pos/domain';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
 import type { SeatingLine, SeatingOrder } from '../orders/contracts';
@@ -75,6 +75,10 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
    *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
   late_promise_ms?: number | null;
+  /** ⚠️ 03b v1.0.55 KR4-2: the dishes on the fire with the instants each is due and late from, and the promise while a dish
+   *  still waits to be fired: the client counts the minutes live (late/late-now.ts); absent = an older hub */
+  late_dishes?: LateDishAt[];
+  late_queue_ms?: number | null;
   /** 02q §8.2: the last round a guest's phone sent, on the open bill; absent = none, or an older hub */
   guest?: { last_round_at: number; last_round_items: number; items: number; name: string | null };
 }

@@ -1,6 +1,7 @@
 import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
+import { lateNowOf } from '../../orders/late/late-now';
 import { isNobodys, whose } from '../nobody';
 import { paidState, type PaidState } from '../paid-state';
 import { tileFace } from './FloorTile';
@@ -145,7 +146,20 @@ const names = (t: MapTile): string[] => (t.joined_table_names.length > 0 ? t.joi
  * absent) → its `late_min`. Null = not late.
  */
 export function tileLateMin(tile: MapTile, nowMs: number): number | null {
+  return tileLate(tile, nowMs)?.minutes ?? null;
+}
+
+/** ⚠️ 03b v1.0.55 KR4-2: + the latest dish's name and since when, from the hub's `late_dishes` (was: the smallest promise);
+ *  an older hub's tile keeps its promise, and names no dish. */
+export function tileLate(tile: MapTile, nowMs: number): { minutes: number; name: string | null; due_ms: number | null } | null {
   if (tile.state === 'FREE') return null;
+  const late = lateNowOf([tile], nowMs);
+  if (late !== undefined) return late;
+  const minutes = oldLateMin(tile, nowMs);
+  return minutes === null ? null : { minutes, name: null, due_ms: tile.late_promise_ms !== undefined ? tile.late_promise_ms : (tile.next_promise_ms ?? null) };
+}
+
+function oldLateMin(tile: MapTile, nowMs: number): number | null {
   if (tile.late_promise_ms !== undefined) return waiterLate({ in_flight: tile.late_promise_ms !== null, promise_ms: tile.late_promise_ms, now_ms: nowMs });
   return tile.late_min ?? null;
 }
@@ -229,6 +243,8 @@ export interface NeedsItem {
   name: string;
   /** minutes since the bill was asked / the call was raised / minutes late (null = unknown) */
   minutes: number | null;
+  /** ⚠️ 03b v1.0.55 KR4-2: late — the latest dish */
+  dish?: string;
   /** bill: it is my table */
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
@@ -337,7 +353,10 @@ export function needsYou(o: {
   // ("Paid · N coming" / "To clean", DN-47). One row per seating. Changes DN-93 (a) and DN-G3's numbers.
   const faceRow = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
     const face = tileFace(t, o.nowMs);
-    if (face.kind === 'late') return add(t, 'late', { ...extra, minutes: tileLateMin(t, o.nowMs), at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null) });
+    if (face.kind === 'late') {
+      const late = tileLate(t, o.nowMs);
+      return add(t, 'late', { ...extra, minutes: late?.minutes ?? null, at: late?.due_ms ?? null, ...(late?.name == null ? {} : { dish: late.name }) });
+    }
     if (face.kind === 'ready') return add(t, 'ready', { ...extra, count: t.ready_units ?? t.ready_lines ?? 0 });
     if (face.kind === 'with_you') return add(t, 'with_you', { ...extra, count: t.handed_units ?? 0, with_you: t.cooking_rounds ?? 0 });
     if (t.state !== 'NEEDS_CLEANING') return;

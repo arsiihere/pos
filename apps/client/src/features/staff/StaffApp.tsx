@@ -13,6 +13,7 @@ import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
 import { requestStack } from '../alerts/request-stack';
 import { Banners } from '../alerts/Banner';
+import { followLateDishes } from '../alerts/follow-late';
 import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
@@ -716,6 +717,21 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         if (m.kind === 'event' && (m.event.event_type === 'BusinessDayOpened' || m.event.event_type === 'BusinessDayClosed')) inboxRefresh.current();
       }),
     [liveBus],
+  );
+  // ⚠️ 03b v1.0.55 KR4-5 (QA KR-12): an open "Running late" follows its dish (a Start after the alert moves its time)
+  useEffect(
+    () =>
+      followLateDishes({
+        live: liveBus,
+        rows: () => (meRef.current === null ? [] : store.snapshot().rows),
+        read: () => {
+          const gen = sessionGen.current;
+          void api.inbox(null).then((answer) => {
+            if (gen === sessionGen.current && answer.ok) store.onInbox(answer.data.alerts);
+          });
+        },
+      }),
+    [liveBus, store, api],
   );
   // ⚠️ 14 v0.3 P-24 (08e P7-28): a petty cash request, or the answer to one, may be a supplier's: his name is in no frame
   // (P-24), only in the inbox read. One read for each that came by the socket.

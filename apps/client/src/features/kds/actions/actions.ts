@@ -234,6 +234,9 @@ export interface ActionTimers {
  */
 export const DONE_AGAIN_MS = 3_000;
 
+/** ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): after the last answer the hub's events may still be on their way: the parts stay one card */
+export const SETTLE_MS = 1_000;
+
 /** the result of a tap that acted on more than the tapped line (a batch load, §3.2) */
 export type LoadResult = { kind: 'started' | 'done'; ids: string[] };
 
@@ -248,12 +251,17 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
   /** ⚠️ 03b v1.0.26 KQ2-3: a confirm tap that landed while the row's refused Done was still in flight */
   const confirmNext = useRef(new Set<string>());
   const now = useCallback(() => timers.now?.() ?? Date.now(), [timers]);
+  /** ⚠️ 03b v1.0.55 KR4-7 (QA KR-7): the parts of each grouped tap on its way, by the tapped row */
+  const [moving, setMoving] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
+  const settles = useRef(new Set<unknown>());
   const loadRef = useRef(onLoad);
   loadRef.current = onLoad;
   useEffect(
     () => () => {
       for (const h of clears.current.values()) timers.clearTimeout(h);
       clears.current.clear();
+      for (const h of settles.current) timers.clearTimeout(h);
+      settles.current.clear();
     },
     [timers],
   );
@@ -370,16 +378,26 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
       }
       inFlight.current.add(id);
       if (action === 'done' && !confirm) doneAt.current.set(id, now());
+      const ids = sendOrder(row, action === 'start_done' ? 'start' : action);
+      if (ids.length > 1) setMoving((m) => new Map(m).set(id, ids));
       try {
-        await run(id, sendOrder(row, action === 'start_done' ? 'start' : action), action, confirm, fired);
+        await run(id, ids, action, confirm, fired);
       } finally {
+        if (ids.length > 1) {
+          const h = timers.setTimeout(() => {
+            settles.current.delete(h);
+            // a newer tap on the row keeps its own
+            setMoving((m) => (m.get(id) === ids ? new Map([...m].filter(([k]) => k !== id)) : m));
+          }, SETTLE_MS);
+          settles.current.add(h);
+        }
         inFlight.current.delete(id);
         doneAt.current.delete(id);
         again.current.delete(id);
       }
       if (confirmNext.current.delete(id)) await tapRef.current(row, 'done', true);
     },
-    [run, now],
+    [run, now, timers],
   );
 
   const tapRef = useRef(tap);
@@ -388,5 +406,5 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
   /** ⚠️ KQ25-7: Cancel on "Not started yet" — the row as it was */
   const dismiss = useCallback((id: string) => set(id, { msg: null }), [set]);
 
-  return { stateOf: (id: string): RowState => rows.get(id) ?? IDLE, tap, dismiss };
+  return { stateOf: (id: string): RowState => rows.get(id) ?? IDLE, tap, dismiss, together: [...moving.values()] };
 }

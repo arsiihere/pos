@@ -368,7 +368,7 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     inventory_variance_pct_bp: int.optional(),
     inventory_variance_value_minor: int.optional(),
     // ⚠️ Changed by 03b v1.0.46 (01a row A-4): the Pass's dish late factor, buzz and sound; optional, no version bump
-    // (R29); absent → HUB_ENGINE_SETTING_DEFAULTS (150 / true / false). The engine ignores them.
+    // (R29); absent → HUB_ENGINE_SETTING_DEFAULTS (⚠️ 03b v1.0.55 KR4-3: 125, was 150 / true / false). The engine ignores them.
     dish_late_pct: int.optional(),
     pass_vibrate: z.boolean().optional(),
     pass_sound: z.boolean().optional(),
@@ -620,7 +620,7 @@ export const HUB_ENGINE_SETTING_DEFAULTS = Object.freeze({
   inventory_variance_pct_bp: 300,
   inventory_variance_value_minor: 50_000,
   // ⚠️ Changed by 03b v1.0.46 (01a row A-4): KR3-18 (1.5 ×), KR3-20 (buzz on, sound off)
-  dish_late_pct: 150,
+  dish_late_pct: 125, // ⚠️ 03b v1.0.55 KR4-3: was 150
   pass_vibrate: true,
   pass_sound: false,
   inventory_count_at_close: 'warn', // ⚠️ Changed by 08 v1.4.7 E4-1 (01a row A-5)

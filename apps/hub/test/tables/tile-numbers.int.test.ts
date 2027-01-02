@@ -44,14 +44,12 @@ function tileOf(table_id: string, body = map()): MapTile {
   for (const f of body.floors) for (const z of f.zones) for (const t of z.tables) if (t.table_id === table_id) return t;
   throw new Error(`no tile ${table_id}`);
 }
-const nums = (t: MapTile) => ({ next_promise_ms: t.next_promise_ms, ready_lines: t.ready_lines, late_min: t.late_min, late_promise_ms: t.late_promise_ms, held_orders: t.held_orders });
+const nums = (t: MapTile) => ({ next_promise_ms: t.next_promise_ms, ready_lines: t.ready_lines, late_min: t.late_min, late_promise_ms: t.late_promise_ms, held_orders: t.held_orders, late_dishes: t.late_dishes, late_queue_ms: t.late_queue_ms });
 
 function order(seating_id: string, ids: string[], o: { held?: boolean } = {}): string {
   return appendOrder(hub, { order_type: 'dine_in', seating_id, lines: ids.map((order_item_id) => ({ order_item_id, item_id: FX.naan })), ...(o.held === true ? { held: true } : {}) }).order_id;
 }
 const promiseOf = (order_id: string): number => engine().orders[order_id]!.promise_ms;
-/** ⚠️ 03a v1.2.18 LN-2: minutes = `lateMinutes(now, P)` (whole minutes, rounded up; never the projection) */
-const lateOf = (order_id: string): number => lateMinutes(hub.clock.branchNow(), promiseOf(order_id));
 function startAndDone(order_id: string, ids: string[], done = true): void {
   const on = (event_type: string, at: string) => ids.map((order_item_id) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload: { order_item_id, [at]: hub.clock.branchNow() + 1_000, source: 'tap' } }));
   append(hub, on('ItemStarted', 'started_at'));
@@ -119,7 +117,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     // only the held round left → null
     expect(tileOf(FX.table).next_promise_ms).toBeNull();
     // a free tile
-    expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0 });
+    expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0, late_dishes: [], late_queue_ms: null });
   });
 
   it('[02a v1.1.29 DN-87, QA21-14] a paid round still cooking is still owed after "Start a new bill" (the earliest of both bills)', () => {
@@ -171,53 +169,58 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect([tileOf(FX.table).ready_lines, tileOf(FX.table).ready_units]).toEqual([0, 0]);
   });
 
-  it('[02a #78; 03a v1.2.18 LN-1 / LN-2] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = now − promise; same for every reader', () => {
+  /** ⚠️ 03b v1.0.55 KR4-3: the fixture naan (5 minutes): due at its fire + preparation + time, late from 2 minutes past it */
+  const dueOf = (id: string): number => {
+    const l = engine().lines[id]!;
+    return (l.started_at ?? l.fired_at! + l.prep_ms) + l.cook_ms;
+  };
+
+  it('[02a #78; ⚠️ 03b v1.0.55 KR4-2] late_min: a dish on the fire by its own time; a passed promise only while a dish waits to be fired; held and done lines never; same for every reader', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const planned = order('SEAT1', ['P1']);
     order('SEAT1', ['H1'], { held: true });
-    hub.clock.advance(promiseOf(planned) - hub.clock.branchNow() + 10 * MIN);
-    // unfired planned + held lines, 10 min past the promise → never late
+    const P = promiseOf(planned);
+    hub.clock.advance(P - hub.clock.branchNow());
     expect(tileOf(FX.table).late_min).toBeNull();
-    // fired, not started → in flight → late; whole minutes its projected land is past the promise P (never T)
+    hub.clock.advance(10 * MIN);
+    // the dish still waits to be fired: the promise counts (was: never late before its fire)
+    expect(tileOf(FX.table)).toMatchObject({ late_min: 10, late_dishes: [], late_queue_ms: P });
+    // fired: it speaks for itself, by its own time — not late yet, although the promise is long past
     fireLines(hub, FX.station, ['P1'], 'scheduled');
-    const late = tileOf(FX.table).late_min;
-    expect(late).toBe(lateOf(planned));
-    expect(late).toBeGreaterThanOrEqual(10); // ⚠️ 03a v1.2.18 LN-2: now − P (rounded up), not the projection
-    expect(tileOf(FX.table).late_promise_ms).toBe(promiseOf(planned));
+    const due = dueOf('P1');
+    expect(tileOf(FX.table)).toMatchObject({ late_min: null, late_queue_ms: null, late_dishes: [{ order_item_id: 'P1', name: 'Naan', due_ms: due, orange_ms: due + 2 * MIN }] });
+    hub.clock.advance(due + 2 * MIN - hub.clock.branchNow());
+    expect(tileOf(FX.table).late_min).toBe(2);
     // the same number for the holder and for anyone else
-    expect(tileOf(FX.table, map('S_OTHER')).late_min).toBe(late);
-    // COOKING still late; its minutes keep growing with the clock
+    expect(tileOf(FX.table, map('S_OTHER')).late_min).toBe(2);
+    // Start pressed: counted from the Start
     startAndDone(planned, ['P1'], false);
-    expect(tileOf(FX.table).late_min).not.toBeNull();
+    expect(tileOf(FX.table).late_min).toBeNull();
     hub.clock.advance(30 * MIN);
-    expect(tileOf(FX.table).late_min).toBe(lateMinutes(hub.clock.branchNow(), promiseOf(planned)));
+    expect(tileOf(FX.table).late_min).toBe(lateMinutes(hub.clock.branchNow(), dueOf('P1')));
     // done → not late
     append(hub, [{ stream_type: 'order', stream_id: planned, event_type: 'ItemDone', payload: { order_item_id: 'P1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
-    expect(tileOf(FX.table).late_min).toBeNull();
-    expect(tileOf(FX.table).late_promise_ms).toBeNull();
+    expect(tileOf(FX.table)).toMatchObject({ late_min: null, late_promise_ms: null, late_dishes: [], late_queue_ms: null });
   });
 
-  it('[02a #78; 03a v1.2.18 LN-1, QA2 D2-1] late_min: a fired line projected past P is NOT late before P comes; late from P + 1 ms; a weight-pending line never', () => {
+  it('[02a #78; ⚠️ 03b v1.0.55 KR4-2] late_min is the latest dish of every round; a weight-pending line never', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
-    const o = order('SEAT1', ['L1']);
+    order('SEAT1', ['L1']);
     fireLines(hub, FX.station, ['L1']);
-    expect(tileOf(FX.table).late_min).toBeNull();
-    startAndDone(o, ['L1']); // done: out of the in-flight set
-    // a second round fired only a minute before its promise: its projected land is past P, the clock is not → not late
-    const o2 = order('SEAT1', ['L2']);
-    hub.clock.advance(promiseOf(o2) - hub.clock.branchNow() - MIN);
+    hub.clock.advance(3 * MIN);
+    order('SEAT1', ['L2']);
     fireLines(hub, FX.station, ['L2']);
-    expect(hub.clock.branchNow()).toBeLessThan(promiseOf(o2));
-    expect(tileOf(FX.table)).toMatchObject({ late_min: null, late_promise_ms: promiseOf(o2) }); // was: late (v1.2.17)
-    hub.clock.advance(MIN + 1);
-    expect(tileOf(FX.table).late_min).toBe(1);
+    hub.clock.advance(dueOf('L2') + 4 * MIN - hub.clock.branchNow());
+    expect(tileOf(FX.table).late_dishes.map((d) => d.order_item_id)).toEqual(['L1', 'L2']);
+    const latest = lateMinutes(hub.clock.branchNow(), dueOf('L1'));
+    expect(latest).toBeGreaterThan(lateMinutes(hub.clock.branchNow(), dueOf('L2')));
+    expect(tileOf(FX.table).late_min).toBe(latest);
     // the engine's weight flag (EQ1-8) on every line: never late
     const s = engine();
     const lines = { ...s.lines };
     for (const id of ['L1', 'L2']) lines[id] = { ...lines[id]!, weight_pending: true as const };
     const body = tableMapBody(hub.deps.db, { staffId: null, deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state: { ...s, lines } as EngineState, now: hub.clock.branchNow() } });
-    expect(tileOf(FX.table, body).late_min).toBeNull();
-    expect(tileOf(FX.table, body).late_promise_ms).toBeNull();
+    expect(tileOf(FX.table, body)).toMatchObject({ late_min: null, late_promise_ms: null, late_dishes: [], late_queue_ms: null });
   });
 
   it('[02a #79] held_orders = live orders with orders.held = 1; after SendHeldOrder (HeldOrderSent) → 0; a billed (Paid-fired) held round → 0', () => {
@@ -282,8 +285,8 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     const part = tablesCatchUpPart(hub.app, hub.clock).build(hub.deps.db, engine(), { kind: 'staff', staffId: 'S_WAIT', deviceId: 'D1', deviceType: 'tablet', asOfSeq: 7 } as never) as ReturnType<typeof map>;
     const fromPart = nums(tileOf(FX.table, part));
     expect(fromPart).toEqual(nums(tileOf(FX.table)));
-    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), late_promise_ms: promiseOf(o), held_orders: 1, ready_lines: 0 });
-    expect(fromPart.late_min).toBe(3);
+    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateMinutes(hub.clock.branchNow(), dueOf('A1')), late_promise_ms: promiseOf(o), held_orders: 1, ready_lines: 0 });
+    expect(fromPart.late_min).toBe(6); // ⚠️ 03b v1.0.55 KR4-2: past the dish's own time (was 3, past the promise)
   });
 
   // ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): food the Pass handed over is "With you", never Food ready, never cooking

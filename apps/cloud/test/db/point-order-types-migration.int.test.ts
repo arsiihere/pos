@@ -41,7 +41,8 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
       // 0031 (03b v1.0.46 KR3-18/KR3-20) bumps every branch once more. [03b v1.0.46 release bump]
       // 0032 (01a v2.19 CR-1, QA28-3) bumps every branch once more. [01a v2.18 release bump]
       // 0038 (08 v1.4.7 E4-1, 01a v2.23 A-5) bumps every branch once more. [08 v1.4.7 release bump]
-      { branch_id: 'b1', config_version: 13 }, { branch_id: 'b2', config_version: 18 },
+      // 0052 (03b v1.0.55 KR4-3) bumps every branch once more.
+      { branch_id: 'b1', config_version: 14 }, { branch_id: 'b2', config_version: 19 },
     ]);
     expect((await pool.query('SELECT * FROM config_audit')).rows).toEqual([]);
   });
@@ -58,6 +59,6 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
   it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (07 §5.4: 0030; 03b v1.0.46 KR3-18/KR3-20: 0031; 01a v2.19 CR-1, QA28-3: 0032; 07 v0.9.12 O-2: 0033 (lane-10); 13: 0034; 12: 0035, 0036 — renumbered after the #731 merge, 2026-12-20)', () => {
     const files = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
     expect(files.map((name) => Number(name.slice(0, 4)))).toEqual(files.map((_, i) => i + 1));
-    expect(files.at(-1)).toBe('0051_rider_app.sql'); // [12r v0.12 SW-1, after its 0050_rider_position; 12r v0.10 S-1, after its 0049_door_card; 05 v1.0.114 BD-3, after 0048_buyer_skip, after 0047_forms, 17 v0.4 §3, after 0046_keep_days, 15 v0.4 §5 Part C, after 02q §5.3, §5.4, after 0042_receive_prefilled, 15 v0.3 O-18a, after 15 v0.3 §5, after 14 v0.3 §5's 0040_suppliers, after 08 v1.4.9 A-3, after 08 v1.4.7 E4-1's 0038_inventory_count_at_close, after 07 v0.9.13 FB-O1, after 12 row A-1's 0036_delivery_config; lane-10 keeps 0033_owner_backup_age]
+    expect(files.at(-1)).toBe('0052_dish_late_from.sql'); // [03b v1.0.55 KR4-3, after 0051_rider_app, 12r v0.12 SW-1, after its 0050_rider_position; 12r v0.10 S-1, after its 0049_door_card; 05 v1.0.114 BD-3, after 0048_buyer_skip, after 0047_forms, 17 v0.4 §3, after 0046_keep_days, 15 v0.4 §5 Part C, after 02q §5.3, §5.4, after 0042_receive_prefilled, 15 v0.3 O-18a, after 15 v0.3 §5, after 14 v0.3 §5's 0040_suppliers, after 08 v1.4.9 A-3, after 08 v1.4.7 E4-1's 0038_inventory_count_at_close, after 07 v0.9.13 FB-O1, after 12 row A-1's 0036_delivery_config; lane-10 keeps 0033_owner_backup_age]
   });
 });

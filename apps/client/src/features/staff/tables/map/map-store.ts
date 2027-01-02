@@ -33,8 +33,7 @@ const TABLE_FRAMES: ReadonlySet<string> = new Set([
 
 /**
  * The order frames of orders/audiences.ts (ORDER_EVENT_TYPES, OrderContactSet, LineComped) minus the kitchen-progress
- * frames ItemStarted, ItemDone, ItemDoneUndone, FireDispatched and SlipWarned, which change no tile (Q-35; they are
- * not in the list at all). Zone stock frames are no order frames. ⚠️ 02b v1.0.16 (05 rows Q-2, Q-4, G-26): OrdersUnbilled
+ * frames: those that change a tile are KITCHEN_FRAMES below; SlipWarned changes none (Q-35). Zone stock frames are no order frames. ⚠️ 02b v1.0.16 (05 rows Q-2, Q-4, G-26): OrdersUnbilled
  * and LineCompRemoved join, as OrdersBilled and LineComped are here; 05's OrdersCarriedOver does not (it changes no
  * tile).
  */
@@ -66,7 +65,10 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
  * frame re-reads the map (Q-35 still holds for a cook's tap).
  */
 // ⚠️ 02a v1.1.32 DN-98 (QA24-4): a dish done at the Pass is Food ready (Ready tapped or not), so every ItemDone and
-// ItemDoneUndone re-reads the map now (Q-35 keeps ItemStarted, FireDispatched and SlipWarned out: they change no tile)
+// ItemDoneUndone re-reads the map now.
+// ⚠️ 03b v1.0.55 KR4-2 (changes Q-35): a dish's due time comes from its fire and its Start, so these two do as well; a dish
+// of many pieces sends one frame per piece, so they never drop a reply on its way (`lastTrigger`): a read follows it
+const TIMES: ReadonlySet<string> = new Set(['FireDispatched', 'ItemStarted']);
 const counterDone = (e: { event_type: string; payload: unknown }): boolean => e.event_type === 'ItemDone' || e.event_type === 'ItemDoneUndone';
 
 export const MAP_REFRESH_DEBOUNCE_MS = 250;
@@ -172,7 +174,7 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
         if (TABLE_FRAMES.has(message.event.event_type) || ORDER_FRAMES.has(message.event.event_type) || counterDone(message.event)) {
           lastTrigger = message.seq;
           refresh();
-        }
+        } else if (TIMES.has(message.event.event_type)) refresh();
         break;
       case 'reconnect':
       case 'visible':

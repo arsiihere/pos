@@ -85,7 +85,7 @@ describe('[03a v1.2.17] "Running late" against the token\'s ready-by, at the hub
     expect(engine().orders.TOKEN11!.groups['TOKEN11:0']).toMatchObject({ target_land_ms: pkt(15, 56), promise_ms: pkt(15, 59) });
   }
 
-  it('[test 196, 201; 03a v1.2.18 LN-3] Token 11 (ready-by 3:59): nothing at 3:38 or at 3:41:00.001 (v1.2.17\'s projected crossing); raised at 4:01:00.001 with minutes_late 3, escalated 2 min after that raise', async () => {
+  it('[test 196, 201; 03a v1.2.18 LN-3] Token 11 (ready-by 3:59): nothing at 3:38 or at 3:41:00.001 (v1.2.17\'s projected crossing); raised at 4:01:00.001 with the dish\'s own 6 minutes, escalated 2 min after that raise', async () => {
     await token11();
     for (const t of [pkt(15, 38), pkt(15, 38) + 1, pkt(15, 39), pkt(15, 40), pkt(15, 41), pkt(15, 41) + 1, pkt(16, 0), pkt(16, 1)]) await pass(t);
     expect(slipRows()).toEqual([]);
@@ -93,7 +93,7 @@ describe('[03a v1.2.17] "Running late" against the token\'s ready-by, at the hub
     expect(engine().next_alert_due_at).toBe(pkt(16, 1) + 1);
     await pass(pkt(16, 1) + 1);
     const [row] = slipRows();
-    expect(row).toMatchObject({ state: 'open', raised_at: pkt(16, 1) + 1, details: { minutes_late: 3 } }); // now 4:01:00.001, P 3:59
+    expect(row).toMatchObject({ state: 'open', raised_at: pkt(16, 1) + 1, details: { item: 'Chicken Karahi', minutes_late: 6, late_since_ms: pkt(15, 56) } }); // ⚠️ 03b v1.0.55 KR4-5: the dish by its own time (due 3:56); was 3, against P 3:59
     expect(stored('SlipWarned')[0]!.payload).toMatchObject({ estimated_land_ms: pkt(16, 1) + 1, target_land_ms: pkt(15, 56), promise_ms: pkt(15, 59) });
     // L-5: step 1 at raise + slip_escalate_ms, not earlier
     await pass(pkt(16, 3));

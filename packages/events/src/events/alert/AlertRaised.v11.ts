@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AlertDetailsBase } from '../../alerts.js';
+import { AlertDetailsBaseV7 } from '../../alerts.js';
 import { defineEvent } from '../../registry.js';
 import { AlertRaisedPayloadV10 } from './AlertRaised.v10.js';
 
@@ -8,7 +8,7 @@ import { AlertRaisedPayloadV10 } from './AlertRaised.v10.js';
 // shape (the frozen AlertDetailsBaseV6); the permission list stays v10's. The upcaster v10 -> v11 is the identity: no
 // v10 payload has `entries`.
 export const AlertRaisedPayloadV11 = AlertRaisedPayloadV10.extend({
-  details: AlertDetailsBase.nullable(),
+  details: AlertDetailsBaseV7.nullable(), // ⚠️ 03b v1.0.55 KR4-5: the frozen V7 (v11, v12 keep their stored shape, F D46)
 });
 export type AlertRaisedPayloadV11 = z.infer<typeof AlertRaisedPayloadV11>;
 

@@ -398,7 +398,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.round.this': 'یہ باری',
   'kds.round.next': 'اگلی باری',
   'kds.round.n': 'باری {n}',
-  'kds.priority': 'ترجیح · {n} منٹ دیر',
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ پھر دبائیں',
@@ -813,9 +812,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 01a v2.20 ST-1 – ST-3 (QA28): drafts (01a/urdu-todo.md)
   'item.no_cook': 'پکنے کا وقت نہیں چاہیے: {why}۔',
   'item.no_cook.ready': 'یہ تیار آئٹم ہے',
-  'item.no_cook.counter': 'ہر برانچ میں فوراً تیار',
   'item.no_cook.batch': 'بیچ کی ریسیپی وقت طے کرتی ہے',
-  'item.no_cook.mixed': 'فوراً تیار یا بیچ کی ریسیپی سے',
   'item.sold_nowhere': 'ابھی فروخت پر نہیں: کسی برانچ میں اسٹیشن چنیں، پھر عملہ بیچ سکے گا۔',
   'item.sold_nowhere_short': 'کسی برانچ میں فروخت پر نہیں',
   'item.choose_station': 'اسٹیشن چنیں',
@@ -855,6 +852,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'item.price_was': 'پہلے {old} روپے تھی۔ کھلے آرڈروں پر پرانی قیمت رہتی ہے۔',
   'owner.item.tax_class': 'ٹیکس',
   'item.cook_n': '{n} منٹ پکتا ہے',
+  'item.ready_in': 'کتنے منٹ میں تیار',
+  'item.ready_in_help': 'کتنی دیر میں گاہک کو مل جانا چاہیے۔ خالی ہو تو 1 منٹ۔',
+  'item.ready_in_n': '{n} منٹ میں تیار',
+  'item.need_ready_in': '1 منٹ سے 4 گھنٹے تک کا وقت لکھیں۔',
   'item.reach_branches': 'ہر برانچ کو نئی قیمت ایک منٹ میں مل جاتی ہے۔',
   'item.save_price': 'قیمت محفوظ کریں',
   'item.size_pick': 'سائز گروپ چنیں',
@@ -2583,6 +2584,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.station_not_started.lock': 'آئٹم شروع نہیں ہوئے',
   'alert.line_cooking_long.card': '{table} · {item} · {station} · دیر سے پک رہا ہے',
   'alert.line_cooking_long.lock': '{table} · دیر سے پک رہا ہے',
+  // ⚠️ 03b v1.0.55 KR4-3
+  'alert.line_late.card': '{table} · {item} {minutes} منٹ لیٹ · {station}',
+  'alert.line_late.lock': '{table} · {minutes} منٹ لیٹ',
+  'alert.line_not_served.card': '{table} · {item} ابھی نہیں دیا · {minutes} منٹ لیٹ · {station}',
+  'alert.line_not_served.lock': '{table} · ابھی نہیں دیا · {minutes} منٹ لیٹ',
   'alert.zone_stock_low.card': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_low.lock': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_out.card': 'زون کا ایک آئٹم ختم ہو گیا',
@@ -3463,11 +3469,21 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
   'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  // 03b v1.0.55 KR4
+  'allergy.word': 'الرجی',
+  'pass.r4.late': '{n} منٹ لیٹ',
+  'pass.r4.item_late': '{item} {n} منٹ لیٹ',
+  'pass.r4.item_late_apart': '{item} · {n} منٹ لیٹ',
+  'pass.r4.press_start': 'شروع دبائیں',
+  'pass.r4.not_served': 'ابھی نہیں دیا',
+  'pass.r4.split': '{cooking} پک رہے ہیں، {waiting} انتظار میں',
+  'pass.r4.stands': '{n} منٹ سے تیار',
+  'pass.r4.made_again': 'دوبارہ بن رہا ہے',
+  'pass.r4.made_again_ready': '{time} پر تیار',
+  'pass.r4.guest_waits': 'مہمان {n} منٹ سے انتظار میں',
   'pass.r3.next_round': "اگلا راؤنڈ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "اگلا راؤنڈ · {time}", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.priority': "{n} منٹ لیٹ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.due_now': "اب وقت ہے · شروع کریں", // ⚠️ 03b v1.0.46 KR3-18
-  'pass.r3.dish_late': "{n} منٹ سے پک رہا ہے — معمول سے زیادہ", // ⚠️ 03b v1.0.46 KR3-18
   'pass.r3.who_table': "میز تک کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.who_counter': "کون لے جائے گا؟", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "رقم واپس · نہ پکائیں", // ⚠️ 03b v1.0.45 KR3
@@ -3476,7 +3492,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.r3.undo': "واپس", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.paid': "ادا شدہ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.unpaid': "ادائیگی باقی", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.order_late': "آرڈر لیٹ: وقت سے {n} منٹ زیادہ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.waiting_pass': "پاس پر انتظار: {n} منٹ", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.ready_at': "تیار {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.min': "{n} منٹ", // ⚠️ 03b v1.0.45 KR3
@@ -3799,6 +3814,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // send toasts, alerts, the takeaway rail, Test alert, Devices); Urdu to confirm. Menu names stay data. ----
   'pin.label': 'PIN',
   'pin.digits': '{n} ہندسے',
+  'alerts.late_station': '{station} اسٹیشن',
+  'alerts.late_more': '+ {n} اور',
   'alerts.slip_late': 'تقریباً {n} منٹ دیر',
   'pin.delete': 'مٹائیں',
   'pin.submit': 'داخل کریں',
@@ -5648,6 +5665,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',
   'menu.here_kitchen': 'یہاں 0 · کچن',
   'compit.cart_info': '{item} {table} کے نئے راؤنڈ میں ہے۔ بھیجنے کے بعد اسے مفت کرنے کا پوچھا جائے گا۔',
+  'late.title_dish': '{table} — {dish}',
   'late.title': '{table} — تقریباً ⁨{n}⁩ منٹ دیر',
   'late.wait': 'رکیں',
   'late.send_ready': 'جو تیار ہے بھیجیں',

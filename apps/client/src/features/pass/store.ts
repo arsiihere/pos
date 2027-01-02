@@ -327,9 +327,9 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         return fired.size > 0 && updateLines(fired, (l) => (l.fired_at === null ? { ...l, fired_at: at } : l));
       }
       case 'ItemDone':
-        return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'done' }));
+        return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'done', done_at: typeof p['done_at'] === 'number' ? p['done_at'] : deps.now() })); // ⚠️ v1.0.55 KR4-10
       case 'ItemDoneUndone':
-        return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking' }));
+        return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking', done_at: null }));
       case 'ItemServed': {
         const gone = new Set(ids(p['order_item_ids']));
         // ⚠️ 03b v1.0.29 KQ14-1 (QA14-14): a refund's close — the card's lines are named "Refunded · don't cook" first

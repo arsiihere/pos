@@ -14,6 +14,7 @@ import { pendingVoidsOf } from '../../../voids/pending';
 import { pendingCompsOf } from '../../orders/actions/pending-comps';
 import { followCheckBill } from '../../../print/check-bill';
 import type { MarkServedResult, SeatingOrder } from '../../orders/contracts';
+import { lateText } from '../../orders/late/late-now';
 import { money, MONEY_DIR } from '../../orders/money';
 import { useShell, type Shell } from '../../shell/hooks';
 import type { MapTile, SeatingRef } from '../contracts';
@@ -55,7 +56,7 @@ export function PromiseView({ box, offset, onUndoAsk, groups = null, pays = null
       case 'asking':
         return { tone: 'info', icon: 'receipt', k: t('dn.prom.asking_k'), b: t('dn.prom.asking'), s: null };
       case 'late':
-        return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: fill(t('dn.prom.late'), { n: String(box.minutes) }), s: t('dn.prom.late_s') };
+        return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: box.dish === undefined ? fill(t('dn.prom.late'), { n: String(box.minutes) }) : lateText({ name: box.dish, minutes: box.minutes }), s: t('dn.prom.late_s') };
       case 'ready':
         // ⚠️ 02a v1.1.20 DN-57 (QA14-13): the counter's items, never "Food ready at the pass"
         // ⚠️ 02a v1.1.29 DN-86 (QA21-4): the tile's Pass Ready dishes; "The rest is still cooking" while a round cooks

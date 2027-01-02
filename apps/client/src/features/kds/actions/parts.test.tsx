@@ -7,7 +7,9 @@ import { fakeTimers } from '../../alerts/test-fakes';
 import type { KdsApi } from '../contracts';
 import { StationView } from '../station/StationView';
 import type { KdsRow, KdsView } from '../store';
-import { useKdsActions, type CompletionMode } from './actions';
+import { act } from 'react';
+import { resetGridStore } from '../fixed-grid';
+import { SETTLE_MS, useKdsActions, type CompletionMode } from './actions';
 import { RowActions } from './DoneEarly';
 import { InlineError } from './InlineError';
 
@@ -70,6 +72,12 @@ function fakeApi(replies: Partial<Record<keyof KdsApi, Array<HubResult<unknown>>
 }
 const apiErr = (code: string, details: Record<string, unknown> = {}, status = 409): HubResult<never> => ({ ok: false, error: { kind: 'api', status, code, details } });
 
+/** as KdsApp: the view knows the taps on their way */
+function Live({ api, v, timers }: { api: KdsApi; v: KdsView; timers: ReturnType<typeof fakeTimers> }) {
+  const actions = useKdsActions(api, timers, () => {});
+  return <StationView view={v} nowMs={600_000} utcOffsetMs={0} up together={actions.together} actionsFor={(r) => <RowActions row={r} mode="two_tap" nowMs={600_000} clock={() => 600_000} up state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />} />;
+}
+
 function Harness({ api, v, nowMs, mode = 'two_tap' }: { api: KdsApi; v: KdsView; nowMs: number; mode?: CompletionMode }) {
   const actions = useKdsActions(api, fakeTimers(), () => {});
   return (
@@ -105,6 +113,55 @@ describe('[03b v1.0.11 §3.3] KDS split-line parts (STAB-5)', () => {
       ['N', '2\u00a0×Naan'],
       ['N-p2', '1\u00a0×Naan'],
     ]);
+  });
+
+  it('[03b v1.0.55 KR4-7 · QA KR-7] Done on 3 naan: one card until all three are done, so the order that comes in meanwhile gets the empty place', async () => {
+    resetGridStore();
+    const plain = (id: string): KdsRow => ({ ...part(id, { stage: 'cooking', started_at: 0 }), detail: detail(id) });
+    const naan = (done: readonly string[]) => ['N', 'N-p2', 'N-p3'].map((id) => part(id, { stage: done.includes(id) ? 'done' : 'cooking', started_at: 0, done_at: done.includes(id) ? 600_000 : null }));
+    let answer: (r: HubResult<unknown>) => void = () => {};
+    const calls: Calls = [];
+    const api = { ...fakeApi({}, calls), doneItem: (p: unknown) => (calls.push(['doneItem', p]), new Promise((r) => (answer = r))) } as unknown as KdsApi;
+    const timers = fakeTimers();
+    const place = () => [...m.container.querySelectorAll<HTMLElement>('.kcards .kl')].map((c) => (c.classList.contains('kl--gap') ? '-' : c.getAttribute('data-id')));
+    m = mount();
+    const show = (rows: KdsRow[]) => m.render(<Live api={api} v={view(rows)} timers={timers} />);
+    show([...naan([]), plain('A'), plain('B')]);
+    show([...naan([]), plain('A')]);
+    expect(place()).toEqual(['N', 'A', '-']);
+    m.click(m.button('Done', card('N')));
+    const ok = async () => {
+      answer({ ok: true, data: { done: ['x'] } });
+      await flush();
+    };
+    await ok();
+    show([...naan(['N-p3']), plain('A')]); // the first piece is done: no card of its own
+    expect(place()).toEqual(['N', 'A', '-']);
+    show([...naan(['N-p3']), plain('A'), plain('NEW')]); // its place in the oven goes to a new order at once
+    expect(place()).toEqual(['N', 'A', 'NEW']);
+    await ok();
+    await ok();
+    expect(calls).toHaveLength(3);
+    show([...naan(['N', 'N-p2', 'N-p3']), plain('A'), plain('NEW')]);
+    act(() => timers.advance(SETTLE_MS));
+    expect(place()).toEqual(['N', 'A', 'NEW']);
+  });
+
+  it('[03b v1.0.55 KR4-7 · QA KR-7] a tap of which one piece was refused: the pieces stand apart again once it has settled', async () => {
+    resetGridStore();
+    const timers = fakeTimers();
+    const calls: Calls = [];
+    const api = fakeApi({ startItem: [{ ok: true, data: { started: ['N'] } }, apiErr('ITEM_ON_HOLD')] }, calls);
+    m = mount();
+    const show = (rows: KdsRow[]) => m.render(<Live api={api} v={view(rows)} timers={timers} />);
+    show([part('N'), part('N-p2')]);
+    m.click(m.button('Start', card('N')));
+    await flush();
+    expect(calls).toHaveLength(2);
+    show([part('N', { stage: 'cooking', started_at: 0 }), part('N-p2')]);
+    expect(cards()).toHaveLength(1);
+    act(() => timers.advance(SETTLE_MS));
+    expect(cards().map((c) => c.getAttribute('data-id'))).toEqual(['N', 'N-p2']);
   });
 
   it('[03b #86] lines without part_of, or with another part_of, are not grouped', () => {

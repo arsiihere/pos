@@ -32,6 +32,10 @@ export type PointLine = LineDetail &
     started_at?: number | null;
     /** ⚠️ 03b v1.0.33 KQ18-4: when the line fired (null = not yet; absent from an older hub = unknown) */
     fired_at?: number | null;
+    /** ⚠️ 03b v1.0.55 KR4-10: when the dish was done (absent from an older hub) */
+    done_at?: number | null;
+    /** ⚠️ 03b v1.0.55 KR4-11: this dish replaces one sent back at `since_ms`; `ready_ms` = its own new ready time */
+    made_again?: { since_ms: number; ready_ms: number | null } | null;
     load_id?: string | null;
     priority?: { since_ms?: number; minutes_late: number | null } | null;
   };

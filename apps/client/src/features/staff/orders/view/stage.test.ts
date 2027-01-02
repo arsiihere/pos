@@ -59,6 +59,9 @@ describe('[02b §8 Table view] line stages', () => {
     expect(lineStage(sline({ stage: 'added', fired: true }), 'held')?.key).toBe('stage.sent');
     expect(word(sline({ stage: 'added', fired: true }))).toEqual({ text: 'Sent to kitchen', tone: 'info', icon: 'send' });
     expect(word(sline({ stage: 'cooking', fired: true }))).toEqual({ text: 'Cooking', tone: 'warn', icon: 'pulse' });
+    // ⚠️ 03b v1.0.55 KR4-3 (QA KR-6): a drink of a "Ready at once" station is never "Cooking"
+    expect(word(sline({ stage: 'cooking', fired: true, not_cooked: true }))).toEqual({ text: 'Not served yet', tone: 'warn', icon: 'clock' });
+    expect(word(sline({ stage: 'done', fired: true, not_cooked: true }))).toMatchObject({ text: 'Ready' });
     expect(word(sline({ stage: 'done', fired: true }))).toEqual({ text: 'Ready', tone: 'ok', icon: 'checkc' });
     expect(word(sline({ stage: 'served', fired: true, served_at: AT_828_PM }))).toEqual({ text: 'Served · 8:28 PM', tone: 'mute', icon: 'check' });
     // ⚠️ 02b v1.0.42 DN-4 (02a v1.1.15 DN-22 #115): a line a person served names them; estimated / no name → the time

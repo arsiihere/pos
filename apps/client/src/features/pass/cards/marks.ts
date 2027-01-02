@@ -1,4 +1,4 @@
-import { UNDO_DONE_MS } from '@pos/domain';
+import { DISH_LATE, dishLate as lateNow, orderLate, UNDO_DONE_MS, type DishLateNow, type LateDish } from '@pos/domain';
 import type { LineTag } from '../../kds/slots';
 import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { orderTypeOf } from '../order-filter';
@@ -16,14 +16,14 @@ export type RowIcon = 'ring' | 'flame' | 'tick' | 'refunded';
  * 14 Dec 2026 (STAB-3 kept): `start` = a waiting line's Start AND Done (every station), `done` = a cooking line's Done.
  */
 export type RowEnd =
-  | { kind: 'start'; next?: { at: number | null; due?: boolean }; warn?: string; prio?: { minutes: number | null } }
-  | { kind: 'done'; warn?: string; prio?: { minutes: number | null }; late?: { minutes: number }; /** ⚠️ 03b v1.0.48 KQ28-6: a counter line's Done reads "Ready" */ ready?: true }
+  | { kind: 'start'; next?: { at: number | null; due?: boolean }; warn?: string; prio?: true }
+  | { kind: 'done'; warn?: string; prio?: true; /** ⚠️ 03b v1.0.48 KQ28-6: a counter line's Done reads "Ready" */ ready?: true }
   | { kind: 'undo'; left_ms: number; warn?: string }
   | { kind: 'not_printed'; title: string }
   | { kind: 'next_round'; at: number | null; due?: boolean }
-  /** ⚠️ 03b v1.0.46 KR3-18: cooking long (dish late a) on a row without pills (no run-pass) */
-  | { kind: 'late'; minutes: number }
-  | { kind: 'priority'; minutes: number | null }
+  /** ⚠️ 03b v1.0.55 KR4-10: done, not handed over — the minutes it stands, orange from `STANDS_ORANGE_MIN` */
+  | { kind: 'stands'; minutes: number; orange: boolean }
+  | { kind: 'priority' }
   | { kind: 'none' };
 
 export interface RowView {
@@ -36,6 +36,8 @@ export interface RowView {
   struck: boolean;
   /** ⚠️ 03b v1.0.46 KR3-18: the row's dish late state (`dishLate`): a soft orange row when cooking long or due now */
   late: DishLate;
+  /** ⚠️ 03b v1.0.55 KR4-2 … KR4-4: what the late dish says under its name ("8 min late", "Press Start", "not served yet") */
+  say: DishLateNow | null;
   end: RowEnd;
 }
 
@@ -51,8 +53,12 @@ export interface RowCtx {
   /** hub ms of this tablet's latest own Done among the row's parts (for its Undo), or null */
   ownDoneAt: number | null;
   nowMs: number;
-  /** ⚠️ 03b v1.0.46 KR3-18: the branch's `dish_late_pct` (default 150 = 1.5 ×); absent = the default */
+  /** ⚠️ 03b v1.0.46 KR3-18: the branch's `dish_late_pct` (default 125); absent = the default */
   latePct?: number;
+  /** ⚠️ KR4-2: the parts of a merged row (the row says its latest part); absent = the line alone */
+  parts?: readonly PointLine[];
+  /** ⚠️ KR4-4: the line's station has no Start to press (one tap) */
+  oneTap?: boolean;
   /** ⚠️ KR3-18: a line not fired: its fire time from the station plan (`station_plan.lines[].fire_ms`), or null / absent */
   dueAt?: number | null;
 }
@@ -67,29 +73,32 @@ export function passStarts(station: RowCtx['station']): boolean {
 
 // ------------------------------------------------------------------------------------------------ the dish late state
 
-/** ⚠️ 03b v1.0.46 KR3-18: the hub default of `dish_late_pct` (1.5 × the dish's cooking time) */
-export const DISH_LATE_PCT_DEFAULT = 150;
+/** ⚠️ 03b v1.0.55 KR4-3: the default of `dish_late_pct` (a dish turns orange at 1.25 × its own time) */
+export const DISH_LATE_PCT_DEFAULT: number = DISH_LATE.orange_pct;
+/** ⚠️ KR4-10: a ready dish not sent is orange from this many minutes */
+export const STANDS_ORANGE_MIN = 5;
+
+type LateLine = Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'> & Partial<Pick<PointLine, 'from_stock' | 'weight_pending'>>;
+
+/** ⚠️ KR4-2: the line as `@pos/domain` counts it (the one place of a dish's minutes). */
+export function lateDishOf(line: LateLine, counter = false, oneTap = false): LateDish {
+  return { stage: line.handed_over ? 'served' : line.stage, fired_at: line.fired_at ?? null, started_at: line.started_at ?? null, prep_ms: line.prep_ms, cook_ms: line.cook_ms, cooked: !counter, start: !oneTap && line.from_stock !== true, weigh: line.weight_pending === true };
+}
 
 /**
- * ⚠️ KR3-18: a dish's late state — `cooking_long` (dish late a: cooking past `latePct` % of its cooking time; `minutes` =
- * whole minutes since its Start), `due_now` (a line not fired whose fire time has come: orange ⏲ + one-tap Start),
- * `next` (not fired, its fire time ahead: "⏲ 8:00"), or null.
+ * ⚠️ KR3-18, KR4-2: a row's late state — `dish` (late by its own time, or its Start not pressed: `now`), `due_now` (a line
+ * not fired whose fire time has come: orange ⏲ + one-tap Start), `next` (not fired, its fire time ahead), or null.
  */
-export type DishLate = { kind: 'cooking_long'; minutes: number } | { kind: 'due_now'; at: number } | { kind: 'next'; at: number } | null;
+export type DishLate = { kind: 'dish'; now: DishLateNow } | { kind: 'due_now'; at: number } | { kind: 'next'; at: number } | null;
 
-/** ⚠️ KR3-18: THE rule for a dish's late state — read by the row (`rowView`) and the motion / buzz, nothing else. */
+/** ⚠️ KR3-18: THE late state of a row — read by the row (`rowView`) and the motion / buzz, nothing else. */
 export function dishLate(
-  line: Pick<PointLine, 'stage' | 'handed_over' | 'started_at' | 'fired_at' | 'cook_ms'>,
-  ctx: { nowMs: number; latePct?: number; dueAt?: number | null },
+  line: LateLine,
+  ctx: { nowMs: number; latePct?: number | undefined; dueAt?: number | null | undefined; counter?: boolean; /** KR4-4: its station has no Start (one tap) */ oneTap?: boolean | undefined },
 ): DishLate {
   if (line.handed_over) return null;
-  if (line.stage === 'cooking') {
-    const start = line.started_at;
-    if (start == null || !(line.cook_ms > 0)) return null;
-    const pct = ctx.latePct ?? DISH_LATE_PCT_DEFAULT;
-    if (ctx.nowMs < start + (line.cook_ms * pct) / 100) return null;
-    return { kind: 'cooking_long', minutes: Math.floor((ctx.nowMs - start) / 60_000) };
-  }
+  const now = lateNow(lateDishOf(line, ctx.counter, ctx.oneTap), ctx.nowMs, ctx.latePct);
+  if (now !== null) return { kind: 'dish', now };
   if (line.stage === 'added' && line.fired_at === null && ctx.dueAt != null) {
     return ctx.nowMs >= ctx.dueAt ? { kind: 'due_now', at: ctx.dueAt } : { kind: 'next', at: ctx.dueAt };
   }
@@ -103,8 +112,10 @@ export function rowView(line: PointLine, ctx: RowCtx): RowView {
   const cooks = line.stage === 'cooking' && ctx.station?.ready_at_once !== true;
   const icon: RowIcon = done ? 'tick' : cooks ? 'flame' : 'ring';
   const tone = done ? (ctx.cardReady ? 'ok' : 'mute') : cooks ? 'amber' : 'mute';
-  const late = dishLate(line, ctx);
-  return { icon, tone, muted: done, struck: false, late, end: rowEnd(line, ctx, late) };
+  const late = (ctx.parts ?? [line])
+    .map((p) => dishLate(p, { nowMs: ctx.nowMs, latePct: ctx.latePct, dueAt: ctx.dueAt, counter: ctx.station?.ready_at_once === true, oneTap: ctx.oneTap }))
+    .reduce((a, b) => (b?.kind === 'dish' && (a?.kind !== 'dish' || (b.now.minutes ?? -1) > (a.now.minutes ?? -1)) ? b : (a ?? b)), null as DishLate);
+  return { icon, tone, muted: done, struck: false, late, say: late?.kind === 'dish' ? late.now : null, end: rowEnd(line, ctx, late) };
 }
 
 /** ⚠️ KR3-2: a refunded line kept on its card until the dock's notice is dismissed. */
@@ -118,7 +129,7 @@ export function dishName(name: string | null): string {
 }
 
 export function refundedRow(): RowView {
-  return { icon: 'refunded', tone: 'danger', muted: true, struck: true, late: null, end: { kind: 'none' } };
+  return { icon: 'refunded', tone: 'danger', muted: true, struck: true, late: null, say: null, end: { kind: 'none' } };
 }
 
 function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
@@ -127,17 +138,16 @@ function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   // too (the cook may not know about the dish: never hidden by the Start / Done / Undo)
   const warn = ctx.tags.find((tag) => tag.key === 'not_printed');
   const w = warn === undefined ? {} : { warn: warn.label };
-  // STAB-7 (m-6): a priority line = the orange ⏱, with its minutes late when the hub knows them (> 0); beside the pills too
-  const prio = !line.handed_over && line.stage !== 'done' && line.priority != null ? { minutes: line.priority.minutes_late !== null && line.priority.minutes_late > 0 ? line.priority.minutes_late : null } : null;
-  const pw = prio === null ? w : { ...w, prio };
+  // STAB-7 (m-6), ⚠️ v1.0.55 KR4-2: a priority line says so; its forecast minutes are no minutes late and are not shown
+  const prio = !line.handed_over && line.stage !== 'done' && line.priority != null;
+  const pw = prio ? { ...w, prio: true as const } : w;
   // ⚠️ 03b v1.0.46 KR3-18: a line not fired shows its fire time ("⏲ 8:00"), orange once it is due
   const next = late?.kind === 'next' ? { at: late.at } : late?.kind === 'due_now' ? { at: late.at, due: true } : { at: null };
-  const long = late?.kind === 'cooking_long' ? { late: { minutes: late.minutes } } : {};
   // ⚠️ 03b v1.0.48 KQ28-1 / KQ28-6 (QA27 #28, owner ruling 17): a "Ready at once" station's line never shows a Start; it
   // is started at its fire (03a v1.2.24 LN-10) and shows ONE pill, Ready (its Done), then Undo as any Done
   const counter = ctx.station?.ready_at_once === true;
   if (ctx.canRun && !line.handed_over) {
-    if (line.stage === 'cooking') return counter ? { kind: 'done', ready: true, ...pw, ...long } : { kind: 'done', ...pw, ...long };
+    if (line.stage === 'cooking') return counter ? { kind: 'done', ready: true, ...pw } : { kind: 'done', ...pw };
     // ⚠️ owner ruling 14 Dec 2026 (KR3-1, STAB-3): every station — Start and Done on a waiting line
     if (line.stage === 'added' && !counter) return notFired ? { kind: 'start', next, ...pw } : { kind: 'start', ...pw };
     if (line.stage === 'done' && ctx.ownDoneAt !== null) {
@@ -148,15 +158,18 @@ function rowEnd(line: PointLine, ctx: RowCtx, late: DishLate): RowEnd {
   if (warn !== undefined) return { kind: 'not_printed', title: warn.label };
   // ⚠️ KR3-18: the fire time from the station plan (the icon alone without one)
   if (notFired) return next.due === true ? { kind: 'next_round', at: next.at, due: true } : { kind: 'next_round', at: next.at };
-  if (late?.kind === 'cooking_long') return { kind: 'late', minutes: late.minutes };
-  if (prio !== null) return { kind: 'priority', minutes: prio.minutes };
+  if (prio) return { kind: 'priority' };
+  if (line.stage === 'done' && !line.handed_over && line.done_at != null) {
+    const minutes = Math.floor((ctx.nowMs - line.done_at) / 60_000);
+    return { kind: 'stands', minutes: Math.max(0, minutes), orange: minutes >= STANDS_ORANGE_MIN };
+  }
   return { kind: 'none' };
 }
 
 // ------------------------------------------------------------------------------------------------ the card's late state
 
 /** ⚠️ KR3-5: b = order late (past its ready-by, still cooking), c = ready and not collected past the ready window. */
-export type CardLate = { kind: 'order'; minutes: number } | { kind: 'waiting'; minutes: number } | null;
+export type CardLate = { kind: 'order'; minutes: number; /** ⚠️ v1.0.55 KR4-2: the latest dish; null = a promise passed while it still waits to start */ name: string | null } | { kind: 'waiting'; minutes: number } | null;
 
 export interface LateCtx {
   nowMs: number;
@@ -166,31 +179,11 @@ export interface LateCtx {
   promiseMs: number | null;
   /** the branch's ready window (engine_settings.ready_window_ms, hub default) — dine-in c */
   readyWindowMs: number;
+  /** ⚠️ v1.0.55 KR4-3: the branch's `dish_late_pct`; absent = the default */
+  latePct?: number;
+  /** ⚠️ KR4-3: the "Ready at once" stations (their dishes are not cooked) */
+  counterStations?: ReadonlySet<string>;
 }
-
-/** A line's planned done by the KDS rule without the engine's T (LineTimer plannedDoneMs): null when it has no plan. */
-export function plannedDone(l: Pick<PointLine, 'started_at' | 'fired_at' | 'cook_ms' | 'prep_ms'>): number | null {
-  if (l.started_at != null) return l.started_at + l.cook_ms;
-  if (l.fired_at != null) return l.fired_at + l.prep_ms + l.cook_ms;
-  return null;
-}
-
-/** ⚠️ KR3-5 b: the ready-by of a bag's open lines — the promise / pickup when known, else their latest planned done. */
-export function readyByOf(orders: readonly PointOrder[], promiseMs: number | null): number | null {
-  const open = orders.flatMap((o) => o.lines.filter((l) => !l.handed_over && l.stage !== 'done'));
-  if (open.length === 0) return null;
-  const pickup = orders.reduce<number | null>((n, o) => (o.pickup_at_ms == null ? n : n === null ? o.pickup_at_ms : Math.max(n, o.pickup_at_ms)), null);
-  if (promiseMs !== null || pickup !== null) return Math.max(promiseMs ?? Number.NEGATIVE_INFINITY, pickup ?? Number.NEGATIVE_INFINITY);
-  let by = Number.NEGATIVE_INFINITY;
-  for (const l of open) {
-    const p = plannedDone(l);
-    if (p === null) return null; // a line not fired yet: no ready-by, never late by b
-    by = Math.max(by, p);
-  }
-  return by;
-}
-
-const minutesPast = (nowMs: number, at: number) => Math.max(1, Math.ceil((nowMs - at) / 60_000));
 
 /** ⚠️ KR3-5: the card's late state — the ONE function the card's edge / ground, its head ⏱, its foot ⏱ and the motion read. */
 export function cardLate(orders: readonly PointOrder[], ctx: LateCtx): CardLate {
@@ -213,11 +206,13 @@ export function cardLate(orders: readonly PointOrder[], ctx: LateCtx): CardLate 
     if (at === null || ctx.nowMs < at + ctx.readyWindowMs) return null;
     return { kind: 'waiting', minutes: Math.floor((ctx.nowMs - at) / 60_000) };
   }
-  if (ctx.state === 'none' || ctx.state === 'hold') return null;
-  // b · still cooking past the ready-by
-  const by = readyByOf(open, ctx.promiseMs);
-  if (by === null || ctx.nowMs <= by) return null;
-  return { kind: 'order', minutes: minutesPast(ctx.nowMs, by) };
+  if (ctx.state === 'none') return null;
+  // b · ⚠️ v1.0.55 KR4-1, KR4-2: as late as its latest dish, also while the others stand ready (HOLD)
+  const lines = open.flatMap((o) => o.lines);
+  const pickup = open.reduce<number | null>((n, o) => (o.pickup_at_ms == null ? n : Math.max(n ?? o.pickup_at_ms, o.pickup_at_ms)), null);
+  const promise_ms = ctx.promiseMs === null && pickup === null ? null : Math.max(ctx.promiseMs ?? 0, pickup ?? 0);
+  const late = orderLate({ dishes: lines.map((l) => lateDishOf(l, ctx.counterStations?.has(l.station_id))), promise_ms, now_ms: ctx.nowMs, ...(ctx.latePct === undefined ? {} : { orange_pct: ctx.latePct }) });
+  return late === null ? null : { kind: 'order', minutes: late.minutes, name: late.index === null ? null : dishName(lines[late.index]!.item_name) };
 }
 
 /**

@@ -33,7 +33,7 @@ describe('[05 v1.0.55 QA5-25 R5-25] the kitchen screen never shows a manager req
   it('a discount and a void request are not among its lock lines; a kitchen alert is', () => {
     const rows = [row({ alert_id: 'R1', kind: 'discount', family: 'action', lock: { kind_label_key: 'alert.discount.lock', table_code: '12', point_code: null, requester_name: 'Sana', device_name: null } }), row({ alert_id: 'R2', kind: 'void_approval', family: 'urgent' }), kitchen[0]!];
     const m = mount();
-    m.render(<LockLines rows={rows} utcOffsetMs={0} />);
+    m.render(<LockLines rows={rows} utcOffsetMs={0} nowMs={0} />);
     expect(m.container.querySelectorAll('.lockp__r')).toHaveLength(1);
     expect(m.text()).not.toContain(lockText(rows[0]!));
     m.unmount();

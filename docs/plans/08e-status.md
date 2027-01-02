@@ -2,7 +2,11 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: READY FOR MERGE, step 2 of the last scope, the last one, build 22, `3756790ac` (2027-01-01), branch `claude/08e-old-faults`.** QA CLEAN on that commit; after it only this file. Built by the lead, spec 05 v1.0.117: CT-1 (R-85, more card money after the slip total was typed), RL-1 (R-99, the desk's "To pay" list at 1280 × 800), R-90 (only a test; P9-57 had repaired it), SB-1 (P9-82, the send bar on a phone). QA tested these four and one day close with more card money after the slip total in it: day DR-0071 is 6,290 (cash 3,380, card 2,910, 6 bills), equal to QA's own sum on the desk, the shift (difference 0), the paper and the owner app. Next: one PR to `main`, one full CI; after that the fixer and QA stop. No migration, no event.
+**State: KITCHEN ROUND, READY FOR MERGE, build 29, `840649cf5` (2027-01-02), branch `claude/kitchen-round`, PR #770.** QA CLEAN on that commit: KR-1 to KR-12 closed, all 12 rows of the owner's list passed. At the owner's word QA ran two things once more on build 29: the tandoor with 40 places (2, 18, 18 and 5 naan, also with Done late) and a rush with delivery (every order cooked, handed out and paid, two deliveries settled, shift difference 0): PASS. After QA's commit: tests and documents only. Spec 03b v1.0.55, rows KR4-1 to KR4-13; cloud migration 0052 only.
+
+**Not run by QA on build 29:** closing the day (last PASS on builds 23 to 25); the karahi itself 25 minutes late (build 27); the drink at 1, 3 and 4 minutes (build 28); an order from a guest's phone.
+
+**Before it, on `main` (PR #767): step 2 of the last scope, build 22, `3756790ac` (2027-01-01), branch `claude/08e-old-faults`.** QA CLEAN on that commit; after it only this file. Built by the lead, spec 05 v1.0.117: CT-1 (R-85, more card money after the slip total was typed), RL-1 (R-99, the desk's "To pay" list at 1280 × 800), R-90 (only a test; P9-57 had repaired it), SB-1 (P9-82, the send bar on a phone). QA tested these four and one day close with more card money after the slip total in it: day DR-0071 is 6,290 (cash 3,380, card 2,910, 6 bills), equal to QA's own sum on the desk, the shift (difference 0), the paper and the owner app. Next: one PR to `main`, one full CI; after that the fixer and QA stop. No migration, no event.
 
 **After QA CLEAN, one line of style, by the lead for the red CI of PR #767:** Close the day in English at 1280: on a day with many rows a row was pressed to 58 px and its text crossed the border. The rule Urdu already had (QA P9-50) holds in every language now. No amount and no button touched.
 
@@ -171,6 +175,56 @@ Build 21, 2026-12-31: P9-75, P9-76, P9-78, P9-79 (1), P9-80 and P9-81; the pages
 - Close the day on the phone names wallet money still to verify "from DR-0069"; the paper says DR-0070, which is right. The amounts are the same.
 - Cash desk at 1280 with two suppliers to pay on top: "To pay" shows no whole bill until one scrolls.
 - The rest is under "Later" at the end of this file.
+
+Kitchen round, QA's list on build 29 (`840649cf5`), 2027-01-01. From the kitchen report, not repaired in the round:
+
+- The owner's own (2027-01-01): **take back after a wrong hand-over**, no time limit while the bill is open, with the name in the activity log. Today food handed over for the wrong table cannot be taken back, neither in the app nor by the hub.
+- The owner's own: a strip "Late: F2, G4" that jumps to the card.
+- The owner's own: kitchen alerts as one thin line.
+- The owner's own, if small, and it is not (2027-01-02): the words "when the place is free" on a next dish that comes while its place is still taken. It needs the places each dish takes, on two screens and in two languages, its own rule beside "Press Start", and a QA round.
+- Decided by the owner (causes a, 2027-01-02): Done pressed late, the next dish keeps coming at its time although the place is still taken. Stays.
+- Decided by the owner (causes b): the batch tandoor stays as it is; the restaurant uses "slot". (causes c): no extra button, 2 taps for 30 roti and 6 for 90.
+- Batch tandoor: 31 roti go in as 1 and then 30; different breads go in one load after another (14 min, slot 5).
+- Start never pressed: new dishes still come, 4 dishes on 2 places after 15 min (KR4-4 keeps it so).
+- 5 seekh of one order on 3 places: the first 3 stand ready 10 min until the last 2 are done.
+- Three orders of the same karahi on one place are cooked one after another, never together.
+- Pass with 40 orders: 8 whole cards at 1280 and also at 1920, 4 upright; late orders do not come to the top.
+- Pass held upright shows no clock.
+- Pass, "Who takes it?" on a card in the second row: the names lie under the lower edge at 1280.
+- Kitchen screen at 1280: only 4 of 8 cards in sight; several alerts cover "Next".
+- Ready time on a dine-in card is the dish's own plan, not the time told to the guest.
+- After a reload, Pass and waiter tablet must sign in again.
+
+Seen in the kitchen round and left:
+
+- A takeaway token's order note is not shown in the waiter's token view.
+- A kitchen screen left on overnight still shows orders the hub gave up after 12 hours; Done says "This order is no longer in the kitchen", a reload clears them.
+- When a dish goes early because a place is free, the bread of its order can show a start time that is too late ("start 5:25"); the bread itself came in time (5:17).
+- A restart of the hub in its maintenance hour makes one more nightly backup (harmless).
+- CI only: `windows installer`, check `backup-no-stick`, is red when it runs between 04:00 and 05:00 UTC (PR #770, 2027-01-02 04:17): the runner's clock is in the test hub's `maintenance_hour` 4, so the nightly backup runs at the restart, as it should, and the check takes it for a second boot backup.
+- Pass in Urdu: "1 of 2 done" beside a dish's Latin name stands in the wrong order.
+- Pass upright (800): the "All 16" button covers "Pass / Gulberg".
+- Store tablet at 1280: the Pass's header runs off the screen; clock, inbox and user menu are not seen.
+- One card with two dishes started apart: the ring counts the first, "Done already?" the second.
+- A station's alert goes only to its first paired screen; with an old paired screen left over, the screen in use shows no alert (its cards are red).
+- Dish started late: the bread of the same order on another station does not wait for it (engine plan).
+- Alert "5 x Naan not started" although 4 of them were cooking.
+- Floor tile and delivery board keep the old promised time when a dish is started late. (On build 28 QA saw the tile take the new time at Start; the delivery board is open.)
+- A counter drink promised for 3:54 counts as late from 3:51.
+- A table's age read 8 min live and 15 min after a reload.
+- Pass takes a station's new setting only after a reload.
+- Waiter's sheet: the green "Serve, n at the Pass" only scrolls to rows already in view, so the tap looks dead.
+- Pass: one dish of a card served, the card gets lower and the cards under it move up (KR3-16 (5), by spec).
+- Pass: a table's card that comes back with a dish made again is taller than before and pushes the card under it down (KR3-16 (5), by spec).
+- Kitchen screen: with many alerts the "waiting for the Karahi" line under "Later" has no room and is not shown.
+- Pass: an older card can stand below the fold while a newer one has the visible place; the first card on an empty Pass may stand in place 3.
+- Pass, upright: empty gaps between cards.
+- Pass: the orange late row covers the card's lower edge.
+- Pass: "Ready by2:43 PM" without a space, and cut with the Takeaway filter on; "Seekh kebab (4 pcs)" squeezed; the message band cuts long text.
+- Waiter's floor map in Urdu: a button in two lines touches the line above it.
+- A row not yet sent shows a clock sign beside a time of day.
+- Close the day: the wallet rows run together.
+- Not tested: an order from a guest's phone (QR ordering is off in the kit).
 
 Build 18, the small round before the trial, 2026-12-31: P9-43 and P9-56 (the lead's), P9-44, P9-45, P9-48, P9-54, P9-55, P9-57, P9-59, P9-62, the rest of P9-50 and P9-51, each of the fixer's with a test that failed first. Cloud migration 0048. Checks: typecheck; lint; the related tests 15,533; browser: the tablet 241 of 241 with one worker, the golden day 51 of 51. The counter's files ran with two workers first: 317 passed, 42 failed; those again with one worker: all but `02b-tk-late` (both languages). That file fails as often on the lane before this round (5 of 6 runs on `9186a6f20`, 6 of 6 now, on this server): it moves the page's clock forward and the page takes the hub's time again. No test loosened; one expected name in `05-golden-day` follows 05 v1.0.114 TR-1 (a carried token says its date). In one run the golden day's slip toast (R10-9) was not seen; the runs before and after it passed. No CI ran.
 

@@ -1,6 +1,7 @@
-import { nextFoodAt, waiterLate, type PromisedRound } from '@pos/domain';
+import { lateFromDishes, nextFoodAt, type LateFacts, type PromisedRound } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { roundCooking, roundInFlight, roundPromise } from '../orders/round-promise.js';
+import { NOT_LATE, roundLate, roundsLate } from '../orders/round-late.js';
 import { pointOfLine } from '../kds/details.js';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile numbers read from engine memory (0 statements),
@@ -12,8 +13,9 @@ import { pointOfLine } from '../kds/details.js';
 //   round promise still owed — live, not held rounds of any bill with food still to cook; was the latest, not billed). Each round's promise is the one the sheet reads
 //   (`roundPromise`, seating-orders' own helper), so the tile equals the sheet's "Food together at".
 // - `late_promise_ms` = the smallest round promise P among the rounds with a line in flight (`roundInFlight`: EQ1-1 /
-//   EQ1-8; ⚠️ 03a v1.2.24 LN-10: a counter line until its Ready tap), null when none; `late_min` = `waiterLate` at the read (now − P when
-//   now > P, else null). The client recomputes the minutes every second from `late_promise_ms`.
+//   EQ1-8; ⚠️ 03a v1.2.24 LN-10: a counter line until its Ready tap), null when none; kept for an older client only.
+// - ⚠️ 03b v1.0.55 KR4-2: late is each dish by its own time. `late_dishes` / `late_queue_ms` (orders/round-late.ts) are the
+//   facts the client counts from every second (`@pos/domain` lateFromDishes); `late_min` is that number at the read.
 
 /** One live order of the seating as statement 3 reads it (02a §6.17). */
 export interface TileOrderFacts {
@@ -26,7 +28,7 @@ export interface TileOrderFacts {
   unserved_food: boolean;
 }
 
-export interface TileTimes {
+export interface TileTimes extends LateFacts {
   next_promise_ms: number | null;
   /** ⚠️ 02a v1.1.17 DN-35 (additive, R29) */
   late_promise_ms: number | null;
@@ -35,7 +37,7 @@ export interface TileTimes {
   cooking_rounds: number;
 }
 
-export const NO_TIMES: TileTimes = { next_promise_ms: null, late_promise_ms: null, late_min: null, cooking_rounds: 0 };
+export const NO_TIMES: TileTimes = { next_promise_ms: null, late_promise_ms: null, late_min: null, cooking_rounds: 0, ...NOT_LATE };
 
 /** The tile times of one seating from its live orders at `now`. */
 export function tileTimes(state: Readonly<EngineState>, orders: readonly TileOrderFacts[], now: number): TileTimes {
@@ -50,7 +52,8 @@ export function tileTimes(state: Readonly<EngineState>, orders: readonly TileOrd
     // ⚠️ 02a v1.1.29 DN-87 (QA21-14): any bill — a paid round still cooking is still owed
     rounds.push({ promise_ms, held: o.held, cancelled: false, cooking: owed });
   }
-  return { next_promise_ms: nextFoodAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }), cooking_rounds: cooking };
+  const facts = roundsLate(orders.map((o) => roundLate(state, o, now)));
+  return { next_promise_ms: nextFoodAt(rounds), late_promise_ms: late, late_min: lateFromDishes({ ...facts, now_ms: now })?.minutes ?? null, cooking_rounds: cooking, ...facts };
 }
 
 /** Statement 3's `order_facts` column: `order_id|ready_at_ms|held|billed|unserved_food` per live order, comma-joined. */

@@ -64,6 +64,7 @@ export const StrictLockView = AlertViewSchema.pick({
   outcome: true,
   by_name: true, // ⚠️ 01d v1.3.15 (05 F32): lock-safe as the display's requester_name
   request_label_key: true, // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8): a label key, lock-safe
+  late: true, // ⚠️ 03b v1.0.55 KR4-3: since when a dish is late and why, lock-safe (no item)
 })
   .extend({ lock: StrictLock, target: StrictTarget }) // 01d v1.3 §3.13.1: ids only, lock-safe (G1-13e, AD-81)
   .strict();
@@ -339,10 +340,14 @@ export interface LockViewRow {
   display_json: string;
   values_json: string;
   raised_at: number;
+  /** ⚠️ 03b v1.0.55 KR4-3: read for `late` only; the details themselves never leave on a lock view */
+  details_json?: string | null;
 }
 
 /** A signed-in view also reads the details and the request part (answers, needs_pin; AD-23). */
 export interface ViewRow extends LockViewRow {
+  /** the inbox reads closed alerts too: those keep the details of their raise */
+  state?: 'open' | 'closed';
   details_json: string | null;
   request_json: string | null;
   /** AD-165: the raising device, on a request's signed-in view only */
@@ -375,7 +380,7 @@ function byNameOf(row: LockViewRow): string | null {
 }
 
 /** The fields `lockView` builds: v1.3 adds `target`, always present (null when the kind has no place). */
-export type LockViewFields = Pick<AlertView, 'alert_id' | 'kind' | 'family' | 'step' | 'lock' | 'raised_at' | 'outcome' | 'by_name' | 'request_label_key'> & {
+export type LockViewFields = Pick<AlertView, 'alert_id' | 'kind' | 'family' | 'step' | 'lock' | 'raised_at' | 'outcome' | 'by_name' | 'request_label_key' | 'late'> & {
   target: AlertLinkTarget | null;
 };
 
@@ -414,6 +419,8 @@ export function lockView(
     raised_at: row.raised_at,
     target: targetOf(row, kind),
   };
+  const details = row.details_json == null ? null : (JSON.parse(row.details_json) as AlertDetails);
+  if (details?.late_why !== undefined && details.late_since_ms !== undefined) view.late = { since_ms: details.late_since_ms, why: details.late_why };
   if (row.kind === REQUEST_RESULT_KIND) {
     view.outcome = outcomeOf(row);
     view.by_name = byNameOf(row); // ⚠️ 01d v1.3.15 (05 v1.0.47 F32)
@@ -443,7 +450,8 @@ export function lockOnlyView(row: LockViewRow, kind: AlertKind, step: number, pl
  * own staff sockets, inbox, catch-up and requests-to-answer rows (cardRule); the strict lock pick refuses it.
  */
 export function signedInView(row: ViewRow, kind: AlertKind, step: number, place: ViewPlace): z.infer<typeof StrictCardView> {
-  const details = row.details_json === null ? null : (JSON.parse(row.details_json) as AlertDetails);
+  const raised = row.details_json === null ? null : (JSON.parse(row.details_json) as AlertDetails);
+  const details = raised === null || kind.details_now === undefined || row.state === 'closed' ? raised : kind.details_now(JSON.parse(row.values_json) as Record<string, unknown>, raised);
   const request = row.request_json === null ? null : (JSON.parse(row.request_json) as Pick<AlertRequestPart, 'answers' | 'needs_pin'>);
   return StrictCardView.parse({
     ...lockView(row, kind, step),

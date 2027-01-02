@@ -578,9 +578,7 @@ export const en = {
   // ⚠️ 01a v2.20 ST-1 – ST-3 (QA28): no cooking time for an item not cooked by its own time; sold nowhere; New batch recipe
   'item.no_cook': 'No cooking time needed: {why}.',
   'item.no_cook.ready': 'it’s a ready item',
-  'item.no_cook.counter': 'Ready at once at every branch',
   'item.no_cook.batch': 'the batch recipe sets it',
-  'item.no_cook.mixed': 'ready at once or set by the batch recipe',
   'item.sold_nowhere': 'Not on sale yet: choose a station at a branch, then staff can sell it.',
   'item.sold_nowhere_short': 'Not on sale at any branch',
   'item.choose_station': 'Choose a station',
@@ -605,6 +603,11 @@ export const en = {
   'item.save': 'Save item',
   'item.price_was': 'Was Rs {old}. Open orders keep the old price.',
   'item.cook_n': 'Cooks {n} min',
+  // ⚠️ 03b v1.0.55 KR4-3: an item at a "Ready at once" station
+  'item.ready_in': 'Ready in (min)',
+  'item.ready_in_help': 'How long until it should be served. Empty means 1 minute.',
+  'item.ready_in_n': 'Ready in {n} min',
+  'item.need_ready_in': 'Enter a time from 1 minute to 4 hours.',
   'item.reach_branches': 'Each branch gets the new price within a minute.',
   'item.save_price': 'Save price',
   'item.group_help': 'Half and Full show side by side when ordering.',
@@ -2177,6 +2180,8 @@ export const en = {
   'alerts.waiting_for_none': 'waiting for a manager to sign in',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
+  'alerts.late_station': '{station} station',
+  'alerts.late_more': '+ {n} more',
   'alerts.open_inbox': 'Open inbox',
   // 05a §8 (M-11): a deep link to a screen this device does not have
   'alerts.open_elsewhere': 'Open this on a device with {screen}',
@@ -3754,6 +3759,7 @@ export const en = {
   'stage.badge.weight_pending': 'Weight pending',
   'stage.badge.billed': 'Billed',
   'late.title': '{table} — about {n} min late',
+  'late.title_dish': '{table} — {dish}',
   'late.wait': 'Wait',
   'late.send_ready': "Send what's ready",
   'served.title': 'Mark served',
@@ -3861,6 +3867,11 @@ export const en = {
   'alert.station_not_started.lock': 'Lines not started',
   'alert.line_cooking_long.card': '{table} · {item} · {station} · cooking long',
   'alert.line_cooking_long.lock': '{table} · Cooking long',
+  // ⚠️ 03b v1.0.55 KR4-3: the notice of a late dish says its minutes; one with nothing to cook is "not served yet"
+  'alert.line_late.card': '{table} · {item} {minutes} min late · {station}',
+  'alert.line_late.lock': '{table} · {minutes} min late',
+  'alert.line_not_served.card': '{table} · {item} not served yet · {minutes} min late · {station}',
+  'alert.line_not_served.lock': '{table} · Not served yet · {minutes} min late',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
   'alert.zone_stock_out.card': 'A zone item ran out',
@@ -4237,7 +4248,6 @@ export const en = {
   'kds.round.this': 'this round',
   'kds.round.next': 'next round',
   'kds.round.n': 'round {n}',
-  'kds.priority': 'Priority · {n} min late',
   'kds.priority_short': 'Priority',
   // Pass (03b-S02, S03, D01)
   'pass.title': '{point}',
@@ -4482,6 +4492,10 @@ export const en = {
   'kds.ring.waiting': 'waiting',
   'kds.ring.done': 'done',
   'kds.ring.min_late': 'min late',
+  // ⚠️ 03b v1.0.55 KR4-6: why a dish of Later waits ("2 Seekh, waiting for the Karahi, start 1:46")
+  'kds.wait': '{what}, start {time}',
+  'kds.wait_for': '{what}, waiting for the {dish}, start {time}',
+  'kds.wait_more': '+ {n} more',
   'kds.to_fire': 'to fire',
   'kds.empty_sub': 'New lines show here when they fire.',
   'kds.mark.moved_time': 'new time {time}',
@@ -6400,11 +6414,21 @@ export const en = {
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
   'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  // 03b v1.0.55 KR4
+  'allergy.word': 'ALLERGY',
+  'pass.r4.late': '{n} min late',
+  'pass.r4.item_late': '{item} {n} min late',
+  'pass.r4.item_late_apart': '{item} · {n} min late',
+  'pass.r4.press_start': 'Press Start',
+  'pass.r4.not_served': 'Not served yet',
+  'pass.r4.split': '{cooking} cooking, {waiting} waiting',
+  'pass.r4.stands': 'Ready for {n} min',
+  'pass.r4.made_again': 'Made again',
+  'pass.r4.made_again_ready': 'ready {time}',
+  'pass.r4.guest_waits': 'guest waits {n} min',
   'pass.r3.next_round': "Next round", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.next_round_at': "Next round · {time}", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.priority': "Late {n} min", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.due_now': "Due now · start it", // ⚠️ 03b v1.0.46 KR3-18
-  'pass.r3.dish_late': "Cooking {n} min — longer than usual", // ⚠️ 03b v1.0.46 KR3-18
   'pass.r3.who_table': "Who takes it to the table?", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.who_counter': "Who takes it?", // ⚠️ 03b v1.0.46 KR3-17
   'pass.r3.refunded': "Refunded · don't cook", // ⚠️ 03b v1.0.45 KR3
@@ -6413,7 +6437,6 @@ export const en = {
   'pass.r3.undo': "Undo", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.paid': "Paid", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.unpaid': "Unpaid", // ⚠️ 03b v1.0.45 KR3
-  'pass.r3.order_late': "Order late: {n} min past ready-by", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.waiting_pass': "Waiting at the pass: {n} min", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.ready_at': "Ready {time}", // ⚠️ 03b v1.0.45 KR3
   'pass.r3.min': "{n} min", // ⚠️ 03b v1.0.45 KR3

@@ -91,6 +91,9 @@ export const StationPlanLine = z.object({
   // ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25): the engine-planned ready time (the line's group target); the
   // KDS calls a line late only after it. Additive; absent from an older hub.
   planned_ready_ms: z.number().int().nullable().optional(),
+  // ⚠️ 03b v1.0.55 KR4-6: the dish this line waits for — the slowest open dish of its serve group (the latest planned
+  // land), when that is another dish; `units` = that dish's open pieces in the group. Additive; absent = it waits for none.
+  waits_for: z.object({ name: z.string().min(1), units: z.number().int().min(1).optional() }).optional(),
 });
 export type StationPlanLine = z.infer<typeof StationPlanLine>;
 
@@ -153,6 +156,11 @@ export const LineDetailSchema = z.object({
   wanted_g: z.number().int().min(1).optional(),
 });
 
+// ⚠️ 03b v1.0.55 KR4-11: a dish made again after the guest sent it back. `since_ms` = when it was sent back (the guest
+// waits from here); `ready_ms` = its own planned ready time (when it was done, once done), null without a plan.
+export const MadeAgainSchema = z.object({ since_ms: z.number().int(), ready_ms: z.number().int().nullable() });
+export type MadeAgain = z.infer<typeof MadeAgainSchema>;
+
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.
 export const WsKdsLines = z.object({ type: z.literal('kds_lines'), station_id: Id, lines: z.array(LineDetailSchema) });
 export type WsKdsLines = z.infer<typeof WsKdsLines>;
@@ -202,6 +210,13 @@ export const WsPointLines = z.object({
       // ⚠️ 03b v1.0.13 §6.16 (STAB-6, STAB-7): additive; absent from an older hub = null
       load_id: Id.nullable().optional(),
       priority: LinePrioritySchema.nullable().optional(),
+      // ⚠️ 03b v1.0.55 KR4-10, KR4-11: when the dish was done (null = not done), and the made-again mark (null = not one);
+      // the same two fields on the `point_view` catch-up's lines. Additive; absent from an older hub.
+      done_at: z.number().int().nullable().optional(),
+      made_again: MadeAgainSchema.nullable().optional(),
+      // ⚠️ 03b v1.0.55 KR4-4, KR4-13 (QA KR-1): when the kitchen got the dish (null = not yet). Without it an open Pass never
+      // knew it for an order that came live. Additive; absent from an older hub = unknown.
+      fired_at: z.number().int().nullable().optional(),
     }),
   ),
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): additive; may come with an empty `lines`; absent from an older hub

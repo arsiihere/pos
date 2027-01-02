@@ -2,6 +2,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { TableState } from '@pos/domain';
 import { withYouRowText } from './FloorTile';
+import { lateText } from '../../orders/late/late-now';
 import { Legend } from './Legend';
 import type { NeedsItem, NeedsKind } from './filters';
 import { MapIco, type MapIconName } from './Tile';
@@ -18,7 +19,7 @@ function title(item: NeedsItem): string {
     case 'bill':
       return t('tables.ny.bill');
     case 'late':
-      return item.minutes === null ? t('tables.flag.late_unknown') : fill(t('tables.flag.late'), { n: String(item.minutes) });
+      return item.minutes === null ? t('tables.flag.late_unknown') : item.dish !== undefined ? lateText({ name: item.dish, minutes: item.minutes ?? 0 }) : fill(t('tables.flag.late'), { n: String(item.minutes) });
     case 'call':
       return t('tables.ny.call');
     case 'with_you':

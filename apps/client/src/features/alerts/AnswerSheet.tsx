@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseE
 import type { AlertView, DoorReturnNow } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { lateNow } from './kitchen-line';
 import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type DecisionValues, type HubLink } from './answer';
-import { alertText, cardAmountText, closedText, inPersonTitle, reasonText, timeText, titleText, waitingText } from './labels';
+import { alertText, cardAmountText, closedText, inPersonTitle, lateDishText, reasonText, timeText, titleText, waitingText } from './labels';
 import { PinStep, type OpenerTap, type PinError } from './PinStep';
 import { usePadKeys } from './pad-keys';
 import { VoidFacts } from '../voids/VoidFacts';
@@ -179,7 +180,7 @@ function Facts({ row }: { row: SheetRow }) {
         <div className="fact">
           <span>{t('answer.item')}</span>
           <b>
-            <bdi>{shareWords(d.item)}</bdi>
+            <bdi>{lateDishText(d) ?? shareWords(d.item)}</bdi>
           </b>
         </div>
       )}
@@ -448,7 +449,7 @@ export function AnswerSheet({
           <CloseX onClose={onClose} />
         </div>
         <div className="dlg__body">
-          {row.kind === DOOR_RETURN ? <DoorReturnFacts r={back} order={doorOrder(row.card?.details?.identifier ?? table ?? '')} whose={whose} onWhose={setWhose} locked={busy || closed || !canAnswer} /> : <Facts row={row} />}
+          {row.kind === DOOR_RETURN ? <DoorReturnFacts r={back} order={doorOrder(row.card?.details?.identifier ?? table ?? '')} whose={whose} onWhose={setWhose} locked={busy || closed || !canAnswer} /> : <Facts row={lateNow(row, nowMs)} />}
           {!up ? <Msg tone="danger" icon="wifioff" text={t('answer.error.offline')} /> : message !== null && <Msg tone={stale || served ? 'warn' : 'danger'} icon="warn" text={message} />}
           {closed && (
             <div className="ro ro--result" role="status">
