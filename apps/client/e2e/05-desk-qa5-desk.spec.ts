@@ -1,3 +1,4 @@
+import { scan } from './helpers/scan';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { deviceFor, escapeRe, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { apiSession, closeAll, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
@@ -88,7 +89,7 @@ test('[05 v1.0.55 QA5-11 R5-11, QA5-41 R5-41] T9: the keypad never moves when th
     const at = async () => [await pad.boundingBox(), await code.boundingBox()].map((b) => (b === null ? null : [Math.round(b.x), Math.round(b.y)]));
     const before = await at();
     // junk from a scanner: refused out loud, the box emptied, Paid waits — and the keypad stays where it was
-    await page.keyboard.type(']C1POSB<>&"\';9x');
+    await scan(page, ']C1POSB<>&"\';9x');
     await expect(page.locator('.dk-pay [role=alert]')).toContainText('Only letters and digits');
     await expect(page.locator('[data-code]')).not.toHaveText('C1POSB');
     await expect(page.locator('[data-paid]')).toHaveAttribute('aria-disabled', 'true');
