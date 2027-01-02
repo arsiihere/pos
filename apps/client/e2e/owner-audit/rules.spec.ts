@@ -6,8 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 // usual. `RULES_SHOTS=<folder>` also saves the pictures.
 
 const words = {
-  en: { a: 'Saddar Branch', b: 'Clifton Branch', karahi: 'Karahi', drinks: 'Drinks', dish: 'Chicken Karahi', half: 'Half', full: 'Full', cola: 'Cola' },
-  ur: { a: 'صدر برانچ', b: 'کلفٹن برانچ', karahi: 'کڑاہی', drinks: 'مشروبات', dish: 'چکن کڑاہی', half: 'ہاف', full: 'فل', cola: 'کولا' },
+  en: { a: 'Saddar Branch', b: 'Clifton Branch', karahi: 'Karahi', drinks: 'Drinks', dish: 'Chicken Karahi', half: 'Half', full: 'Full', cola: 'Cola', roles: ['Waiter', 'Pass', 'Shift manager'] },
+  ur: { a: 'صدر برانچ', b: 'کلفٹن برانچ', karahi: 'کڑاہی', drinks: 'مشروبات', dish: 'چکن کڑاہی', half: 'ہاف', full: 'فل', cola: 'کولا', roles: ['ویٹر', 'پاس', 'شفٹ مینیجر'] },
 };
 type Lang = keyof typeof words;
 /** a name with no place to break */
@@ -37,6 +37,7 @@ async function open(page: Page, lang: Lang, hash: string, old_hubs: string[] = [
     let answer: unknown = null;
     if (p === '/v1/admin/branches') answer = { branches: [{ branch_id: 'B1', name: w.a, status: 'active' }, { branch_id: 'B2', name: w.b, status: 'active' }] };
     if (p === '/v1/admin/menu') answer = menu;
+    if (p === '/v1/admin/roles') answer = { roles: [...w.roles, LONG].map((name, i) => ({ role_id: `R${i}`, name })) };
     if (p === '/v1/admin/rules') {
       if (request.method() === 'PUT') {
         puts.push(request.postDataJSON() as (typeof puts)[number]);
@@ -63,7 +64,7 @@ const faults = (page: Page) =>
       if (r.width === 0) continue;
       if (says && parseFloat(getComputedStyle(el).fontSize) < 14) out.push(`small: ${what}`);
       if (r.left < -1 || r.right > window.innerWidth + 1) out.push(`outside: ${what}`);
-      if (el.matches('button, .pos-content input, [role="dialog"] input, .pos-content a') && r.height < 44) out.push(`tap ${r.height}: ${what}`);
+      if (el.matches('button, .pos-content input, [role="dialog"] input, .pos-content a') && (el.closest('label.tfo-when, label.tfo-check') ?? el).getBoundingClientRect().height < 44) out.push(`tap ${r.height}: ${what}`); // a round or square box: its whole line is the tap target
       const card = el.closest('.tfo-card')?.getBoundingClientRect();
       if (card !== undefined && (r.left < card.left - 1 || r.right > card.right + 1)) out.push(`outside its card: ${what}`);
     }
@@ -122,6 +123,22 @@ for (const lang of ['en', 'ur'] as const) {
     await press(page, 'Save', 'محفوظ کریں');
     await expect.poll(() => puts.length).toBe(2);
     expect(puts[1]).toMatchObject({ changes: [{ key: PCT, value: null }] });
+  });
+
+  test(`24 T-8, picture 28 giving out: the usual way, only some roles, paid bills · ${lang}`, async ({ page }, info) => {
+    const puts = await open(page, lang, '#/rules');
+    await page.locator('[data-rule="handover.back_who"] a').click();
+    await expect(page.locator('.rul-choice')).toHaveCount(6);
+    await seen(page, info.project.name, '28-giving-out');
+    await page.locator('input[name="handover.back_who"]').nth(1).check();
+    await seen(page, info.project.name, '28-no-role');
+    for (const id of ['R1', 'R3']) await page.locator(`input[name="role"][value="${id}"]`).check();
+    await page.locator('input[name="handover.back_ok"][value="yes"]').check();
+    await page.locator('input[name="handover.back_paid"][value="no"]').check();
+    await seen(page, info.project.name, '28-changed');
+    await press(page, 'Save', 'محفوظ کریں');
+    await expect.poll(() => puts.length).toBe(1);
+    expect(puts[0]).toMatchObject({ branch_id: null, changes: [{ key: 'handover.back_who', value: ['R1', 'R3'] }, { key: 'handover.back_ok', value: 'yes' }, { key: 'handover.back_paid', value: 'no' }] });
   });
 
   test(`a branch whose hub needs the update · ${lang}`, async ({ page }, info) => {
