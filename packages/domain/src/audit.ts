@@ -100,6 +100,8 @@ export const AUDIT_ACTIONS = [
   'line_weight_set',
   'order_boosted',
   'order_cancelled',
+  // 21 R-24 (04 v1.0.20 CO-3): an order's type changed, or dishes went to another order
+  'order_changed',
   'day_opened',
   'day_closed',
   'table_lock_force_released',
@@ -460,12 +462,33 @@ const BUILT_IN: Record<string, AuditMap> = {
     };
   },
 
-  ItemRemoved: (e) => ({
-    action: 'item_removed',
-    ...order(e),
-    reason: reasonText(e.payload), // ⚠️ 02b v1.0.64 DN-B90: the removal's reason when it cancelled the order (else null)
-    detail: { order_item_id: str(e.payload, 'order_item_id'), units: num(e.payload, 'units') },
-  }),
+  ItemRemoved: (e) => {
+    if (str(e.payload, 'cause') === 'order_change') return null; // 04 v1.0.20 CO-2: the charge of a delivery that is none any more; order_changed says it
+    return {
+      action: 'item_removed',
+      ...order(e),
+      reason: reasonText(e.payload), // ⚠️ 02b v1.0.64 DN-B90: the removal's reason when it cancelled the order (else null)
+      detail: { order_item_id: str(e.payload, 'order_item_id'), units: num(e.payload, 'units') },
+    };
+  },
+
+  // 21 R-24: one row per change, from its first event; the other rounds of the same change say nothing
+  OrderLinesMoved: (e) => {
+    const p = e.payload;
+    const log = rec(p, 'log');
+    if (Object.keys(log).length === 0) return null;
+    return {
+      action: 'order_changed',
+      ...order(e),
+      detail: {
+        change_id: str(p, 'change_id'),
+        from_order_id: str(p, 'from_order_id'),
+        first_placed_by: str(rec(p, 'order'), 'first_placed_by'),
+        guest_has_not: p['guest_has_not'],
+        ...log,
+      },
+    };
+  },
 
   // line_comped: as item_voided (§3.6).
   LineComped: (e, l) => {

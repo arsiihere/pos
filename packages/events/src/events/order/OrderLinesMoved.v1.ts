@@ -45,6 +45,16 @@ const movedGroup = z.strictObject({
   order_item_ids: z.array(z.string()).min(1),
 });
 
+// 21 R-24: what the log says of the whole change, on its first event only. A label is "T7", "#12", "D4" or a car's number.
+const side = z.strictObject({ order_type: z.enum(['dine_in', 'takeaway', 'delivery', 'parking']), label: z.string(), old_minor: minor.nullable(), new_minor: minor });
+const changeLog = z.strictObject({
+  from: side,
+  to: side, // old_minor null = a new order
+  lines: z.array(z.strictObject({ order_item_id: z.string(), units: z.number().int().positive() })).min(1),
+  /** the settings of 21 §0 that decided something here */
+  settings: z.array(z.enum(['started_old', 'started_new', 'started_staff_old', 'started_staff_new', 'served_moves'])),
+});
+
 export const OrderLinesMovedPayload = z
   .strictObject({
     order_id: z.string(),
@@ -73,6 +83,7 @@ export const OrderLinesMovedPayload = z
     fall_minor: minor,
     ok_alert_id: z.string().nullable(),
     guest_has_not: z.array(z.string()),
+    log: changeLog.optional(),
   })
   .superRefine((p, ctx) => {
     if (p.order_id === p.from_order_id) ctx.addIssue({ code: 'custom', path: ['order_id'], message: 'the target is a new order' });

@@ -3,6 +3,7 @@ import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { movedTo, type MovedTo } from '../change/moved.js';
 import { orderCovered } from '../commands/mark-served.js';
 import type { OrderView } from '../contracts.js';
 import { HELD_AFTER_SQL, HELD_FIRED_AT_PAY_SQL, heldPaid, orderLines } from '../exports.js';
@@ -43,7 +44,7 @@ type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 
 };
 
 /** 02b v1.0.15 §6.18a: the §6.15 element plus `order_type` and the current `seating_id` (01d v1.3 L-4b). */
-export type OrderViewBody = SeatingOrder & { order_type: OrderView['order_type']; seating_id: string | null };
+export type OrderViewBody = SeatingOrder & { order_type: OrderView['order_type']; seating_id: string | null; /** 21 §4: its dishes are there now; not a cancelled order */ moved_to?: MovedTo };
 
 export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompLog): OrderViewBody {
   const r = ctx.db.prepare(ORDER).get(order_id) as OrderRow | undefined;
@@ -72,7 +73,8 @@ export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompL
   };
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a token's lines say which printer they wait on, as a seating's (03c PQ8-3)
   const printedOn = notPrintedOn(notPrinted(ctx.db, [order.order_id]));
-  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log), printedOn), order_type: r.order_type, seating_id };
+  const moved_to = order.cancelled ? movedTo(ctx.db, order_id) : null;
+  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log), printedOn), order_type: r.order_type, seating_id, ...(moved_to === null ? {} : { moved_to }) };
 }
 
 export function registerOrderViewQuery(app: FastifyInstance): void {

@@ -38,6 +38,8 @@ export interface CarryInput {
   started_price: 'old' | 'new';
   fall_minor: number;
   ok_alert_id: string | null;
+  /** R-24, known after the trial; on the first event */
+  log?: OrderLinesMovedPayload['log'];
   free_table: boolean | undefined;
   /** the bill of the target after the move, for the cash a delivery asks at the door */
   dueOf: (order_id: string) => number;
@@ -342,6 +344,7 @@ function movedPayload(ctx: CommandCtx, f: Facts, o: CarryInput, state: EngineSta
     fall_minor: o.fall_minor,
     ok_alert_id: o.ok_alert_id,
     guest_has_not: f.guest_has_not,
+    ...(o.log === undefined || out.rounds.length > 0 ? {} : { log: o.log }),
   };
 }
 

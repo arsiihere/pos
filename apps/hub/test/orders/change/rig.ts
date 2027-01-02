@@ -57,12 +57,14 @@ async function people(): Promise<DirectoryInput> {
     directory_version: base.directory_version + 1,
     roles: [
       ...base.roles,
-      role('R_CH_DESK', ['take-order', 'take-order-anywhere', 'take-payment', 'manage-own-shift', 'dispatch-delivery', 'apply-discount', 'apply-comp', 'mark-served', 'mark-item-returned', 'clean-table', 'set-line-weight'].map((p) => grant(p))),
+      role('R_CH_DESK', ['take-order', 'take-order-anywhere', 'take-payment', 'manage-own-shift', 'dispatch-delivery', 'apply-discount', 'apply-comp', 'mark-served', 'mark-item-returned', 'clean-table', 'set-line-weight', 'close-business-day'].map((p) => grant(p))),
       role('R_CH_WAIT', [grant('take-order')]),
+      role('R_CH_RIDE', [grant('deliver-orders')]),
+      role('R_CH_LOG', [grant('view-audit-log')]),
       role('R_CH_PAY', [grant('take-payment')]),
       role('R_CH_ASK', [grant('take-order'), grant('take-order-anywhere'), grant('take-payment'), ...['apply-discount', 'apply-comp'].map((p) => ({ ...grant(p), grant_type: 'requires_approval', approver_role_id: 'R_CH_DESK', approver_role_ids: ['R_CH_DESK'] }))]),
     ],
-    staff: [...base.staff, person('S_CH_DESK', 'R_CH_DESK'), person('S_CH_WAIT', 'R_CH_WAIT'), person('S_CH_ASK', 'R_CH_ASK'), person('S_CH_PAY', 'R_CH_PAY'), { ...person('S_CH_NEVER', 'R_CH_DESK'), denied_permissions: ['change-order'] }],
+    staff: [...base.staff, person('S_CH_DESK', 'R_CH_DESK'), person('S_CH_WAIT', 'R_CH_WAIT'), person('S_CH_LOG', 'R_CH_LOG'), person('S_CH_RIDE', 'R_CH_RIDE'), person('S_CH_ASK', 'R_CH_ASK'), person('S_CH_PAY', 'R_CH_PAY'), { ...person('S_CH_NEVER', 'R_CH_DESK'), denied_permissions: ['change-order'] }],
   };
 }
 

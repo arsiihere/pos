@@ -18,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { orderMoved } from '../../orders/change/moved.js';
 import { heldItems } from '../lanes/day-close.js';
 
 /** §6.24 `{ order_ids: string[1..40], reason_code ∈ CARRY_OVER_REASONS, note? }`; §4.4 `note` ≤ 200. */
@@ -75,7 +76,7 @@ export function registerCarryOverOrders(app: FastifyInstance): void {
         const rows = ctx.tx.db.prepare(READ).all(JSON.stringify(p.order_ids)) as Row[]; // 1
         for (const r of rows) {
           if (r.known !== 1) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: `order_ids.${r.i}`, message: 'order not found' }] });
-          if (r.cancelled_at !== null) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: `order_ids.${r.i}`, message: 'order cancelled' }] });
+          if (r.cancelled_at !== null) throw orderMoved(ctx.tx.db, r.order_id) ?? new DomainError('VALIDATION_FAILED', { issues: [{ path: `order_ids.${r.i}`, message: 'order cancelled' }] });
           if (r.billed_at !== null) throw new DomainError('ORDER_BILLED', { order_id: r.order_id });
         }
         // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a held round is never carried — the day close lists it (Send now or

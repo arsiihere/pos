@@ -48,6 +48,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   line_weight_set: { group: 'orders_tables', tone: 'info', icon: 'check' },
   order_boosted: { group: 'orders_tables', tone: 'brand', icon: 'clock' },
   order_cancelled: { group: 'orders_tables', tone: 'danger', icon: 'x' },
+  order_changed: { group: 'orders_tables', tone: 'info', icon: 'list' }, // 21 R-24
   guest_orders_paused: { group: 'orders_tables', tone: 'warn', icon: 'lock' }, // 02q V-12
   guest_orders_allowed: { group: 'orders_tables', tone: 'info', icon: 'lock' },
   table_qr_code_set: { group: 'orders_tables', tone: 'info', icon: 'lock' },
@@ -236,8 +237,46 @@ export function differenceText(d: NonNullable<AuditEntryView['difference']>): st
   return [side, reasonText('shift_difference_explained', d.reason_code), d.note_text === '' ? null : d.note_text].filter((x): x is string => x !== null).join(' · ');
 }
 
+interface ChangeSide {
+  order_type: string;
+  label: string;
+  old_minor: number | null;
+  new_minor: number;
+}
+const isSide = (v: unknown): v is ChangeSide => typeof v === 'object' && v !== null && typeof (v as ChangeSide).label === 'string';
+
+/** 21 R-24: "T7", "Token 12", "Parking · LEB 1234" */
+function placeText(s: ChangeSide): string {
+  if (s.order_type === 'parking') return `${t('order.parking')} · ${s.label}`;
+  return s.order_type === 'dine_in' ? s.label : (billLabel(s.label) ?? s.label);
+}
+
+/** 21 R-24: "T7 → Token 12 · 2 × Roghni Naan" */
+function changeText(e: Pick<AuditEntryView, 'changed_items'>, detail: Record<string, unknown>): string | null {
+  const { from, to } = detail;
+  if (!isSide(from) || !isSide(to)) return null;
+  const dishes = (e.changed_items ?? [])
+    .flatMap((i) => (i.name === null ? [] : [itemText(i.name, { units: i.units, sale_unit: (i.sale_unit ?? 'piece') as QtyLine['sale_unit'], quantity: i.quantity ?? null })]))
+    .join(', ');
+  return [fill(t('audit.change.way'), { from: placeText(from), to: placeText(to) }), dishes].filter((x) => x !== '').join(' · ');
+}
+
+/** 21 R-24: old and new total ("Rs 3,200 → Rs 3,000"; of both bills when both live on), the settings that decided, who took the order first */
+function changeReason(e: Pick<AuditEntryView, 'first_taken_by'>, detail: Record<string, unknown>): string | null {
+  const { from, to, settings, guest_has_not } = detail;
+  if (!isSide(from) || !isSide(to)) return null;
+  const totals = (a: number, b: number) => fill(t('audit.change.total'), { old: amountText(a), new: amountText(b) });
+  const whole = from.new_minor === 0 && to.old_minor === null;
+  const money = whole ? [totals(from.old_minor ?? 0, to.new_minor)] : [from, to].map((s) => `${placeText(s)}: ${s.old_minor === null ? amountText(s.new_minor) : totals(s.old_minor, s.new_minor)}`);
+  const used = Array.isArray(settings) ? settings.filter((s): s is string => typeof s === 'string' && `audit.change.${s}` in en).map((s) => t(`audit.change.${s}` as MessageKey)) : [];
+  const not_had = Array.isArray(guest_has_not) && guest_has_not.length > 0 ? [t('audit.change.guest_has_not')] : [];
+  const first = e.first_taken_by == null ? [] : [fill(t('audit.change.first_taken_by'), { name: e.first_taken_by })];
+  return [...money, ...used, ...not_had, ...first].join(' · ');
+}
+
 /** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
-export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor'>): string | null {
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference' | 'owed_back_minor' | 'first_taken_by'> & { detail_json?: string }): string | null {
+  if (e.action === 'order_changed') return changeReason(e, detailOf({ detail_json: e.detail_json ?? '{}' })); // 21 R-24
   if (e.owed_back_minor != null) return owedBackText(e);
   // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
   if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
@@ -410,7 +449,7 @@ export function shortId(id: string): string {
   return id.length <= 10 ? id : `${id.slice(0, 5)}…${id.slice(-4)}`;
 }
 
-export function detailOf(e: AuditEntryView): Record<string, unknown> {
+export function detailOf(e: Pick<AuditEntryView, 'detail_json'>): Record<string, unknown> {
   try {
     const v: unknown = JSON.parse(e.detail_json);
     return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -432,6 +471,7 @@ export function tappedAt(e: AuditEntryView, detail: Record<string, unknown> = de
 
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
+  if (e.action === 'order_changed') return { table: null, text: changeText(e, detail) }; // 21 R-24
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): a payment row names its bill (the hub's `bill_identifier`: a token, a table bill's
   // identifier); any other row keeps its table, else the bill
   // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads "Token 6"; a payment row's text is its method (the hub's payment_mode_name)

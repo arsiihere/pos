@@ -396,7 +396,10 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const ls = (JSON.parse(row.detail_json) as { lines?: unknown }).lines;
     return Array.isArray(ls) ? ls.filter((l): l is { order_item_id: string; units: number } => typeof l === 'object' && l !== null && typeof (l as { order_item_id?: unknown }).order_item_id === 'string' && typeof (l as { units?: unknown }).units === 'number') : [];
   };
-  const lineIds = [...new Set([...page.map(lineIdOf).filter((x): x is string => x !== null), ...page.flatMap((r) => returnLinesOf(r).map((l) => l.order_item_id))])];
+  /** 21 R-24: the dishes of a changed order, and the person who first took it */
+  const changeOf = (row: Row): { lines: Array<{ order_item_id: string; units: number }>; first_placed_by: string | null } | null =>
+    row.action !== 'order_changed' ? null : (JSON.parse(row.detail_json) as { lines: Array<{ order_item_id: string; units: number }>; first_placed_by: string | null });
+  const lineIds = [...new Set([...page.map(lineIdOf).filter((x): x is string => x !== null), ...page.flatMap((r) => (changeOf(r)?.lines ?? []).map((l) => l.order_item_id)), ...page.flatMap((r) => returnLinesOf(r).map((l) => l.order_item_id))])];
   const lines =
     lineIds.length === 0
       ? new Map<string, LineFacts>()
@@ -477,6 +480,9 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       row.action === 'bill_items_returned'
         ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, share: plans.get(returnInvoiceOf(row) ?? '') ?? null, sale_unit: lines.get(l.order_item_id)?.sale_unit ?? null, quantity: lines.get(l.order_item_id)?.quantity ?? null }))
         : null,
+    // 21 R-24: additive; null on every other row
+    changed_items: changeOf(row)?.lines.map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units, sale_unit: lines.get(l.order_item_id)?.sale_unit ?? null, quantity: lines.get(l.order_item_id)?.quantity ?? null })) ?? null,
+    first_taken_by: ((id) => (id == null ? null : (ctx.directory.get(id)?.display_name ?? null)))(changeOf(row)?.first_placed_by),
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

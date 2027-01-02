@@ -48,6 +48,8 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'ItemsReleased',
   'OrderBoosted',
   'OrderCancelled',
+  'OrderLinesMoved', // 21 §4
+  'OrderEmptied',
   'OrderFoodServed',
   'OrderFoodCleared',
   'OrdersBilled',

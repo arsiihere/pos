@@ -13,6 +13,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
 import { tokenDate } from '../../kds/token-date.js';
+import { orderMoved } from '../../orders/change/moved.js';
 import { clock12, shortDay } from '../render/jobs.js';
 import { counterOnlyOrders, tokenReadyOf } from '../render/ready-at.js';
 import { slipDue, type SlipDue } from '../slip-due.js';
@@ -203,7 +204,12 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
     throw new DomainError('TAKEAWAY_SLIP_NOT_ALLOWED', { order_id: payload.order_id, reason });
   };
   if (named.order_type !== 'takeaway') refuse('not_takeaway');
-  if (named.n_cancelled_at !== null) refuse('cancelled');
+  if (named.n_cancelled_at !== null) {
+    // 21 R-20, §4: its dishes went elsewhere. The token lives on with another round, or the staff is told where they are
+    const moved = orderMoved(db, payload.order_id);
+    if (moved === null) refuse('cancelled');
+    else if (!rows.some((o) => o.order_id !== payload.order_id && o.cancelled_at === null)) throw moved;
+  }
   if (named.n_billed_at !== null) refuse('billed');
   const orders = rows as TokenOrder[];
   // Step 5: the root.

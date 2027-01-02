@@ -229,6 +229,8 @@ export const STATION_LOAD_EVENTS: ReadonlySet<string> = new Set([
   'ItemsReleased',
   'OrderBoosted',
   'OrderCancelled',
+  'OrderLinesMoved', // 21 §4
+  'OrderEmptied',
   'FireDispatched',
   'ItemStarted',
   'ItemDone',

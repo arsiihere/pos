@@ -32,9 +32,26 @@ function labelOf(r: EndRow): string {
   return tablesIdentifier(ids.length > 0 ? ids : [r.primary_table_id ?? ''], (t) => names.get(t));
 }
 
+/** Where the dishes of an order are now: the end of its chain; `n` = how many changes away. 1 statement. */
+function endOf(db: Database.Database, order_id: string): { n: number; at: MovedTo } | null {
+  const r = db.prepare(END).get(order_id) as EndRow | undefined;
+  return r === undefined ? null : { n: r.n, at: { to_order_id: r.order_id, order_type: r.order_type, label: labelOf(r) } };
+}
+export type MovedTo = { to_order_id: string; order_type: OrderType; label: string };
+/** of an order that moved away; null for every other one */
+export function movedTo(db: Database.Database, order_id: string): MovedTo | null {
+  const end = endOf(db, order_id);
+  return end === null || end.n === 0 ? null : end.at;
+}
+/** an order's own name for the log: "T7", "#12" */
+export function nameOfOrder(db: Database.Database, order_id: string): { order_type: OrderType; label: string } {
+  const { at } = endOf(db, order_id)!;
+  return { order_type: at.order_type, label: at.label };
+}
+
 /** `409 ORDER_MOVED { to_order_id, order_type, label }`, or null for an order that did not move. `itself`: also for the last one of the chain. 1 statement. */
 export function orderMoved(db: Database.Database, order_id: string, o: { itself?: boolean } = {}): DomainError | null {
-  const r = db.prepare(END).get(order_id) as EndRow | undefined;
-  if (r === undefined || (r.n === 0 && o.itself !== true)) return null;
-  return new DomainError('ORDER_MOVED', { to_order_id: r.order_id, order_type: r.order_type, label: labelOf(r) });
+  const end = endOf(db, order_id);
+  if (end === null || (end.n === 0 && o.itself !== true)) return null;
+  return new DomainError('ORDER_MOVED', { ...end.at });
 }

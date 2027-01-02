@@ -7,8 +7,9 @@ import type { LineView } from '../contracts.js';
 import { orderLines } from '../exports.js';
 import type { Blocker } from './blockers.js';
 import type { ChangeBody } from './body.js';
-import { carryOut, tableUsed, type Carried } from './carry.js';
+import { carryOut, tableUsed, type Carried, type CarryInput } from './carry.js';
 import { openRounds, type BillGroup } from './dishes.js';
+import { nameOfOrder } from './moved.js';
 import { factsOf, type Facts } from './facts.js';
 
 // 21 §4: one function for the preview and the command. The preview carries the change out inside the writer and takes it
@@ -98,7 +99,7 @@ function before(ctx: CommandCtx, f: Facts): Before {
 const sameBody = (b: ChangeBody) => ({ from: b.from, lines: b.lines, to: b.to, held: b.held ?? null, free_table: b.free_table ?? null, guest_has_not: b.guest_has_not ?? [] });
 
 /** the change with one price answer, done and measured; the caller decides whether it stays */
-function measured(ctx: CommandCtx, body: ChangeBody, f: Facts, b: Before, change: { change_id: string; started_price: 'old' | 'new'; fall_minor: number }): { carried: Carried; variant: Variant; fall_minor: number } {
+function measured(ctx: CommandCtx, body: ChangeBody, f: Facts, b: Before, change: Pick<CarryInput, 'change_id' | 'started_price' | 'fall_minor' | 'log'>): { carried: Carried; variant: Variant; fall_minor: number } {
   const carried = carryOut(ctx, f, { ...change, ok_alert_id: null, free_table: body.free_table, dueOf: (order_id) => moneyOf(ctx, f, { order_id }).total });
   const source = moneyOf(ctx, f, refOf(ctx, f.source));
   const target = moneyOf(ctx, f, { order_id: carried.rounds[0]!.order_id });
@@ -179,6 +180,16 @@ export function previewChange(ctx: CommandCtx, body: ChangeBody, deliveryReady: 
   return { ...shown, price_choice, ...common };
 }
 
+/** R-24: the settings that decided something, in the log's words */
+function settingsUsed(f: Facts, chosen: 'old' | 'new'): NonNullable<CarryInput['log']>['settings'] {
+  const used = new Set<NonNullable<CarryInput['log']>['settings'][number]>();
+  for (const g of f.going) {
+    if (g.started && g.prices !== null) used.add(g.rule === 'staff' ? `started_staff_${chosen}` : `started_${g.rule}`);
+    if (f.source.order_type === 'dine_in' && f.target.type !== 'dine_in' && f.kitchen.servedPieces(g.dish).some((l) => (l.served_as ?? 'dine_in') === 'dine_in')) used.add('served_moves');
+  }
+  return [...used].sort();
+}
+
 export interface ChangeResult {
   change_id: string;
   /** the first new round: the root of a new token or delivery */
@@ -205,10 +216,21 @@ export function changeOrder(ctx: CommandCtx, body: ChangeBody, seen: string, del
   }
   const change_id = ctx.ids.next();
   const started_price = body.started_price ?? 'old';
-  // the fall stands in the event, so it is measured first
-  const trial = ctx.tx.dryRun(() => measured(ctx, body, f, b, { change_id, started_price, fall_minor: 0 }));
+  const from = nameOfOrder(ctx.tx.db, f.going[0]!.dish.order_id);
+  // the fall, the totals and the target's name stand in the event, so they are found first
+  const trial = ctx.tx.dryRun(() => {
+    const m = measured(ctx, body, f, b, { change_id, started_price, fall_minor: 0 });
+    return { ...m, to: nameOfOrder(ctx.tx.db, m.carried.rounds[0]!.order_id) };
+  });
   if (trial.variant.seen !== seen) throw new DomainError('ORDER_CHANGED', { preview: previewChange(ctx, body, deliveryReady) });
-  const { carried, variant } = measured(ctx, body, f, b, { change_id, started_price, fall_minor: trial.fall_minor });
+  const t = trial.variant;
+  const log: CarryInput['log'] = {
+    from: { ...from, old_minor: t.source.old_total, new_minor: t.source.new_total! },
+    to: { ...trial.to, old_minor: t.target.old_total, new_minor: t.target.new_total! },
+    lines: f.going.map((g) => ({ order_item_id: g.dish.root.order_item_id, units: g.units ?? g.dish.live })),
+    settings: settingsUsed(f, started_price),
+  };
+  const { carried, variant } = measured(ctx, body, f, b, { change_id, started_price, fall_minor: trial.fall_minor, log });
   return {
     change_id,
     order_id: carried.rounds[0]!.order_id,

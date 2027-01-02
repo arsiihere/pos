@@ -27,7 +27,7 @@ export interface GuestRoundView {
 /** V-8: a seating may have had other parties; an order on another party's bill only is theirs. A round of a phone that the staff cancelled stays, as removed (R11-8). */
 const ROUNDS = `
 SELECT o.order_id, o.placed_by, o.guest_member_id, o.placed_at, o.held, o.ready_at_ms, o.cancelled_at IS NOT NULL AS cancelled FROM seating_orders so JOIN orders o ON o.order_id = so.order_id
- WHERE so.seating_id = @seating_id AND (o.cancelled_at IS NULL OR o.guest_member_id IS NOT NULL)
+ WHERE so.seating_id = @seating_id AND o.moved_to_order_id IS NULL AND (o.cancelled_at IS NULL OR o.guest_member_id IS NOT NULL)
    AND (NOT EXISTS (SELECT 1 FROM bill_orders x JOIN qr_bills q ON q.bill_id = x.bill_id WHERE x.order_id = o.order_id)
         OR EXISTS (SELECT 1 FROM bill_orders x JOIN qr_bills q ON q.bill_id = x.bill_id WHERE x.order_id = o.order_id AND q.seating_id = @seating_id AND q.party_no = @party_no))
    AND (o.cancelled_at IS NULL OR o.guest_member_id IN (SELECT m.member_id FROM qr_members m JOIN qr_visits v ON v.visit_id = m.visit_id WHERE v.seating_id = @seating_id AND v.party_no = @party_no))

@@ -15,6 +15,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { addressUsedDrafts, blacklistedAmong } from '../../customers/exports.js';
 import { servedDrafts, type ServeEntry } from '../../orders/commands/mark-served.js';
+import { orderMoved } from '../../orders/change/moved.js';
 import { orderLines } from '../../orders/exports.js';
 import { allPointsReady } from '../../kds/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
@@ -68,7 +69,7 @@ SELECT w.order_id, k.bill_key, k.state, k.pay_plan, k.customer_id, k.address_id,
   (SELECT o.business_date FROM orders o WHERE o.order_id = k.root_order_id) AS business_date,
   (SELECT o.placed_at FROM orders o WHERE o.order_id = k.root_order_id) AS placed_at,
   (SELECT json_group_array(json_object('order_id', d.order_id, 'cancelled', d.cancelled, 'billed', d.billed))
-     FROM delivery_orders d WHERE d.bill_key = k.bill_key) AS orders_json,
+     FROM delivery_orders d WHERE d.bill_key = k.bill_key AND d.moved_to_order_id IS NULL) AS orders_json, -- 21 §4: a round that moved away is no cancelled one
   ${REQUEST_OPEN} AS request_open,
   EXISTS (SELECT 1 FROM delivery_invoices i WHERE i.bill_key = k.bill_key AND i.dead = 0 AND i.units_returned > 0) AS returned
 FROM wanted w LEFT JOIN delivery_keys k ON k.root_order_id = w.order_id
@@ -153,6 +154,8 @@ function dispatchTrip(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
   for (const k of keys) {
     if (k.bill_key === null || k.state === null) refuse(k.order_id, 'not_delivery');
     if (k.state === 'out' || k.state === 'delivered' || k.state === 'settled') refuse(k.order_id, 'already_out');
+    const moved = k.state === 'cancelled' ? orderMoved(db, k.order_id) : null;
+    if (moved !== null) throw moved; // 21 §4: no delivery any more, and not a cancelled one
     if (k.state === 'cancelled') refuse(k.order_id, 'cancelled');
     const orders = ordersOf.get(k.order_id)!;
     const live = orders.filter((o) => o.cancelled === 0);

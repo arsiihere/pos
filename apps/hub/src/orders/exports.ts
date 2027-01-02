@@ -201,7 +201,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
          LEFT JOIN order_lines l ON l.order_id = o.order_id
-        WHERE so.seating_id = ?
+        WHERE so.seating_id = ? AND o.moved_to_order_id IS NULL -- 21 §4: a round that went elsewhere is not one of this table
         ORDER BY o.placed_at, o.order_id, l.added_at, l.rowid`,
     )
     .all(seating_id) as OrderRow[];

@@ -231,6 +231,36 @@ export function createTokenBook(live: LiveBus): TokenBook {
         if (line.pieces !== null) line.pieces = line.live_units;
         return changed();
       }
+      case 'OrderLinesMoved': {
+        // 21 §4: the dishes go to a new round. The frame names no dish: what came from a token of this book is known here,
+        // any other round shows its open-orders row's own text
+        const to = (p['order'] ?? {}) as { order_type?: unknown; token?: unknown; business_date?: unknown; adds_to_order_id?: unknown };
+        const moved = (Array.isArray(p['lines']) ? p['lines'] : []) as Array<{ order_item_id: string; from_units: number; units: number; new_order_item_id?: string }>;
+        const from = typeof p['from_order_id'] === 'string' ? orders.get(p['from_order_id']) : undefined;
+        const taken: BookLine[] = [];
+        for (const m of moved) {
+          const line = from?.lines.get(m.order_item_id);
+          if (from === undefined || line === undefined) continue;
+          if (m.new_order_item_id === undefined) {
+            from.lines.delete(m.order_item_id);
+            taken.push(line);
+            continue;
+          }
+          line.live_units = Math.max(0, line.live_units - m.units);
+          if (line.pieces !== null) line.pieces = line.live_units;
+          taken.push({ ...line, order_item_id: m.new_order_item_id, live_units: m.units, pieces: line.pieces === null ? null : m.units });
+        }
+        if (to.order_type === 'takeaway' && typeof p['order_id'] === 'string') {
+          const o = ensure(p['order_id']);
+          if (typeof to.token === 'number') o.token = to.token;
+          if (typeof to.business_date === 'string') o.business_date = to.business_date;
+          if (typeof to.adds_to_order_id === 'string') o.adds_to_order_id = to.adds_to_order_id;
+          if (taken.length === moved.length) for (const l of taken) o.lines.set(l.order_item_id, l);
+          for (const l of o.lines.keys()) lineOrder.set(l, o.order_id);
+        } else for (const l of taken) lineOrder.delete(l.order_item_id);
+        return changed();
+      }
+      case 'OrderEmptied': // gone from here, not cancelled: nothing of it is to hand over
       case 'OrderCancelled': {
         const o = typeof p['order_id'] === 'string' ? orders.get(p['order_id']) : undefined;
         if (o === undefined) return;

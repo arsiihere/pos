@@ -19,7 +19,7 @@ import { RefillSheet } from './RefillSheet';
 
 type Pick = { kind: 'refill' | 'count'; zone_id: string; item_id: string };
 
-const ZONE_FRAMES: ReadonlySet<string> = new Set(['ZoneStockSet', 'ZoneStockAdded', 'ItemAdded', 'ItemRemoved', 'OrderCancelled']);
+const ZONE_FRAMES: ReadonlySet<string> = new Set(['ZoneStockSet', 'ZoneStockAdded', 'ItemAdded', 'ItemRemoved', 'OrderCancelled', 'OrderLinesMoved']);
 
 
 function seed(part: unknown): ZoneStockBody[] | null {

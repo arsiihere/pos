@@ -133,6 +133,17 @@ export function fixtures(): Array<{ action: string; event: AuditEvent }> {
     { action: 'line_weight_set', event: ev('LineWeightSet', { order_item_id: 'F1', quantity: 750, line_total_minor: 337500 }) },
     { action: 'order_boosted', event: ev('OrderBoosted', { order_id: 'O7' }) },
     { action: 'order_cancelled', event: ev('OrderCancelled', { order_id: 'O7' }) },
+    {
+      action: 'order_changed',
+      event: ev('OrderLinesMoved', {
+        order_id: 'O7', from_order_id: 'O6', change_id: 'CH1', order: {
+          first_placed_by: 'st-hamza', order_type: 'takeaway', table_key: 'O7', bill_key: 'O7', adds_to_order_id: null, token: 12,
+          business_date: '2026-11-12', held: false, pickup_at_ms: null, first_placed_at_ms: 1_000,
+        },
+        lines: [{ order_item_id: 'K1', from_units: 1, units: 1, stage: 'sent', point_id: null }], groups: [], replan: [], pack: [], fall_minor: 20_000, ok_alert_id: null, guest_has_not: [],
+        log: { from: { order_type: 'dine_in', label: 'T7', old_minor: 320000, new_minor: 0 }, to: { order_type: 'takeaway', label: '#12', old_minor: null, new_minor: 300000 }, lines: [{ order_item_id: 'K1', units: 1 }], settings: [] },
+      }),
+    },
     { action: 'day_opened', event: ev('BusinessDayOpened', { business_date: '2026-11-12', stock_units: {}, draws: {} }, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'day_closed', event: ev('BusinessDayClosed', {}, { stream_type: 'hub', stream_id: 'br-1' }) },
     { action: 'table_lock_force_released', event: ev('TableLockReleased', { table_id: 'tbl-4', seating_id: 'se-1', staff_id: 'st-ali', reason: 'force', by_staff_id: ENV_ACTOR }, { stream_type: 'table', stream_id: 'tbl-4' }) },

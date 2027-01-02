@@ -12,6 +12,7 @@ import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, dra
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
+import { orderMoved } from '../../orders/change/moved.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { computeRulesAt, hubBilling, type HubBilling } from '../defaults.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
@@ -391,7 +392,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
       throw new DomainError('TABLE_NOT_OPEN', { table_id: head.seating?.primary_table_id ?? null });
     }
   }
-  if (head.ref_order?.cancelled === true) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'cancelled' });
+  if (head.ref_order?.cancelled === true) throw orderMoved(ctx.tx.db, head.ref_order.order_id) ?? new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'cancelled' });
   // a takeaway / parking order not yet sent cannot exist (B16); an order folded before 0021 has no bill_key
   if (head.scope === 'key' && head.bill_key === null) throw new DomainError('ORDER_NOT_FOUND', { order_id: head.ref_order?.order_id ?? null });
 

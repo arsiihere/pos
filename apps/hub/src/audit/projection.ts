@@ -6,10 +6,10 @@ import type { Projection } from '../projections/registry.js';
 // 04 §5, §3.6: projection `audit`, events only. It reads and writes its own three tables and nothing else (test 54), so
 // its registration order does not matter, and a rebuild from seq 0 equals live, row for row (tests 48, 55). Lookups are
 // folded here: audit_requests from AlertRaised (request ≠ null) + RequestAnswered (answerer), audit_orders from
-// OrderPlaced. Names are never stored (joined from staff_names at read, §6.5).
+// OrderPlaced and OrderLinesMoved. Names are never stored (joined from staff_names at read, §6.5).
 
 /** The lookup folds' event types beside the mapped ones (§6.6). AlertRaised is mapped too; RequestAnswered is mapped. */
-const LOOKUP_EVENT_TYPES = ['AlertRaised', 'RequestAnswered', 'OrderPlaced'] as const;
+const LOOKUP_EVENT_TYPES = ['AlertRaised', 'RequestAnswered', 'OrderPlaced', 'OrderLinesMoved'] as const;
 
 /**
  * §6.6: the `audit` projection, with `reset` (AD-2: catch-up with no checkpoint rebuilds from seq 0). Its event types
@@ -62,6 +62,10 @@ function applyAudit(tx: Database.Database, event: PosEvent): void {
     case 'OrderPlaced':
       // §3.6 tableOf: the table the order was placed at (a later move does not change it).
       tx.prepare('INSERT INTO audit_orders (order_id, table_id) VALUES (?, ?)').run(str(p, 'order_id'), str(p, 'table_id'));
+      break;
+    case 'OrderLinesMoved':
+      // 21 §4: a moved round stands at its own table, or at none
+      tx.prepare('INSERT INTO audit_orders (order_id, table_id) VALUES (?, ?)').run(str(p, 'order_id'), str((p['order'] ?? {}) as Record<string, unknown>, 'table_id'));
       break;
     default:
       break;

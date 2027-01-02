@@ -13,6 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { orderMoved } from '../../orders/change/moved.js';
 import { orderLines } from '../../orders/exports.js';
 import { printRiderSlips } from '../slips.js';
 
@@ -64,7 +65,7 @@ export const ReprintRiderSlip = defineCommand({
     const db = ctx.tx.db;
     const k = db.prepare(KEY).get(p.order_id) as KeyRow | undefined; // 1
     if (k === undefined) throw new DomainError('ORDER_NOT_DELIVERY', { order_id: p.order_id });
-    if (k.state === 'cancelled') throw new DomainError('DELIVERY_NOT_EDITABLE', { order_id: p.order_id, state: k.state });
+    if (k.state === 'cancelled') throw orderMoved(db, p.order_id) ?? new DomainError('DELIVERY_NOT_EDITABLE', { order_id: p.order_id, state: k.state });
     if (db.prepare(USED).get(p.order_id, p.reprint_id) !== undefined) return { events: [], result: { changed: false, printed: false } }; // 1
     const orders = (JSON.parse(k.orders_json) as Array<{ order_id: string; cancelled: number; billed: number }>).filter((o) => o.cancelled === 0);
     const sent = ON_TRIP.has(k.state) && k.trip_id !== null && k.rider_staff_id !== null;

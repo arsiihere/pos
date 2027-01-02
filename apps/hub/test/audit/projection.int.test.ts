@@ -111,6 +111,7 @@ const MAPPED_EVENT_TYPES = [
   'BusinessDayClosed', 'TableLockReleased', 'TableHolderChanged', 'GuestOrdersPaused', 'TableQrCodeSet', 'StaffPinLockedOut', 'DevicePinLockedOut', 'PinLockoutCleared',
   'DevicePaired', 'DeviceRevoked', 'DevicePairingTokenGenerated', 'DeviceProfileSet' /* 05a row A-1 */, 'StationPauseSet', 'StationCapacitySet', 'ItemMadeAvailable',
   'ItemMadeUnavailable', 'AlertClosed', 'StockSet', 'StockAdded', 'ZoneStockSet', 'ZoneStockAdded', 'StockTransferredOut',
+  'OrderLinesMoved', // 21 R-24
   'SessionStarted', 'DeviceTokenRotated' /* 04 v1.0.11 (QA28 HA-4): admin_signed_in, device_token_rotated */,
 ];
 
