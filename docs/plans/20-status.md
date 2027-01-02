@@ -83,8 +83,10 @@ Results so far on `a8df07a10aca`: A (nothing set, the same evening on both build
 |---|---|---|
 | T-1 delivery read-back says "750×" for 0.75 kg (older than this step) | A minor | CLOSED by QA |
 | T-2 a wrong percentage was not shown | A major | CLOSED by QA |
-| T-3 an owner of one branch may change its prices | question | for the lead, point 7 |
+| T-3 an owner of one branch may change its prices | question | CLOSED: the lead, as built (P-17) |
 | T-4 no X in the sheets, the list opened scrolled down, no icons on the tabs | A major | CLOSED by QA |
-| T-5 a held delivery and a delivery in Open orders were called Takeaway (older) | A minor | repaired, to re-test |
-| T-6 "e.g. 4 naan" in a cafe (older) | question | for the lead, point 8 |
-| T-7 twelve small looks | A minor | six repaired, to re-test: Enter takes the fixed price, steady columns, the line under the price in the deal and choice forms, the red "cannot be reached" goes when the cloud is back, a copy says under which types prices are replaced, a surcharge far off is marked; the rest: point 9 |
+| T-5 a held delivery and a delivery in Open orders were called Takeaway (older) | A minor | CLOSED by QA |
+| T-6 "e.g. 4 naan" in a cafe (older) | question | LATER (the lead) |
+| T-7 twelve small looks | A minor | six repaired, to re-test: Enter takes the fixed price, steady columns, the line under the price in the deal and choice forms, the red "cannot be reached" goes when the cloud is back, a copy says under which types prices are replaced, a surcharge far off is marked; the rest: LATER (the lead) |
+
+The build in the kit is `0eeaf518cc95`; QA does its last round on it. `origin/main` was looked at on 2027-01-02: nothing there that is not in this branch.
