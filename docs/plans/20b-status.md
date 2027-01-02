@@ -7,7 +7,7 @@ Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Pl
 | Step | What | Spec | State |
 |---|---|---|---|
 | B1 | Late times as settings, and the one mechanism for settings | 23 | building |
-| B2 | Take back a wrong hand-over | 24 | spec rows being written |
+| B2 | Take back a wrong hand-over | 24 v0.1 | in its hostile review, pictures being drawn |
 | B3 | Cooked and ready | 22 v0.5 READY, ours since 2027-01-02 | after B2 |
 | End | Both lines together | 20 to 24 | after B3 and A2 |
 
