@@ -50,8 +50,8 @@ function lineCopy(db: Database.Database, order_item_id: string, return_order_ite
     .prepare(
       `SELECT l.order_id AS order_id,
               (SELECT e.payload FROM events e
-                WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemAdded'
-                  AND json_extract(e.payload, '$.order_item_id') = l.order_item_id
+                WHERE e.stream_type = 'order' AND e.stream_id = l.added_order_id AND e.event_type = 'ItemAdded'
+                  AND json_extract(e.payload, '$.order_item_id') = l.added_order_item_id
                 ORDER BY e.seq LIMIT 1) AS copy,
               EXISTS (SELECT 1 FROM order_lines r WHERE r.order_item_id = ?) AS in_use
          FROM (SELECT 1) one
@@ -74,8 +74,8 @@ function optionChildren(db: Database.Database, order_id: string, order_item_id: 
   const rows = db
     .prepare(
       `SELECT (SELECT e.payload FROM events e
-                WHERE e.stream_type = 'order' AND e.stream_id = c.order_id AND e.event_type = 'ItemAdded'
-                  AND json_extract(e.payload, '$.order_item_id') = c.order_item_id
+                WHERE e.stream_type = 'order' AND e.stream_id = c.added_order_id AND e.event_type = 'ItemAdded'
+                  AND json_extract(e.payload, '$.order_item_id') = c.added_order_item_id
                 ORDER BY e.seq LIMIT 1) AS copy
          FROM order_lines c
         WHERE c.order_id = ? AND c.parent_order_item_id = ? AND c.line_kind = 'option_child'
@@ -233,6 +233,7 @@ function returnToKitchen(ctx: CommandCtx, payload: Payload): { events: EventDraf
     line_total_minor: 0,
     stock_draws: [],
     served_from_zone_id: null,
+    order_id, // 21 §4: where the dish is now, not where its copy stands
     return_of: id,
   };
   // The engine knobs and station of the served line as the engine holds it (03a §3.8a: its station, alternates allowed).

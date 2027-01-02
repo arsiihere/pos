@@ -7,7 +7,7 @@
 // ⚠️ 12r QA R-76: 1 for a door payment's answer and for a payment taken off its bill.
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
-import type { PosEvent } from '@pos/events';
+import type { OrderLinesMovedPayload, PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { deviceProfile } from '../auth/device-profile.js';
 import type { HubDeps } from '../server.js';
@@ -18,7 +18,7 @@ const KEY = 'delivery:';
 /** what can still change the board's row of an order that has left the engine; a request about it (01d) changes nothing there */
 const CHANGES_GONE: ReadonlySet<string> = new Set([
   'OrderCancelled', 'ItemVoided', 'ItemRemoved', 'ItemReturned', 'LineComped', 'LineCompRemoved', 'LinePriceSet', 'LineWeightSet',
-  'OrderLinesAdded', 'OpenOrderBillChanged', 'OrderContactSet', 'OrdersBilled', 'OrdersUnbilled',
+  'OrderLinesAdded', 'OrderEmptied', 'OpenOrderBillChanged', 'OrderContactSet', 'OrdersBilled', 'OrdersUnbilled',
 ]);
 /** ⚠️ 12r QA R-76: what a manager's answer (or a payment taken off its bill) changes on Rider cash → Door payments; its key by the bill */
 const OF_BILL = 'SELECT bill_key FROM delivery_bills WHERE bill_id = ?';
@@ -48,6 +48,14 @@ export function boardKeysOf(appended: readonly PosEvent[], state: EngineState, d
       continue;
     }
     if (e.stream_type !== 'order') continue;
+    if (e.event_type === 'OrderLinesMoved') {
+      // 21 §4 (12 v1.13 CO-3): both rows change; a round no kitchen makes is never in the engine, so its key is the event's
+      const p = e.payload as OrderLinesMovedPayload;
+      const left = state.orders[p.from_order_id]?.table_key;
+      if (left === undefined) gone.add(p.from_order_id);
+      for (const k of [p.order.table_key, left]) if (k?.startsWith(KEY) === true) keys.add(k);
+      continue;
+    }
     const placed = e.event_type === 'OrderPlaced' ? (e.payload as { table_key?: unknown }).table_key : undefined;
     if (placed === undefined && state.orders[e.stream_id] === undefined && CHANGES_GONE.has(e.event_type)) gone.add(e.stream_id);
     const table_key = typeof placed === 'string' ? placed : state.orders[e.stream_id]?.table_key;

@@ -18,6 +18,8 @@ import type {
   InvoiceIssuedPayload,
   ItemsReturnedPayload,
   OrderCancelledPayload,
+  OrderEmptiedPayload,
+  OrderLinesMovedPayload,
   OrderPlacedPayload,
   OrdersBilledPayload,
   OrdersUnbilledPayload,
@@ -45,6 +47,8 @@ import type { Projection, ProjectionRegistry } from '../projections/registry.js'
 export const DELIVERY_EVENT_TYPES = [
   'OrderPlaced',
   'OrderCancelled',
+  'OrderLinesMoved', // 21 §4 (12 v1.13 CO-1, CO-3)
+  'OrderEmptied',
   'OrdersBilled',
   'OrdersUnbilled',
   'BillOpened',
@@ -252,6 +256,19 @@ function applyDelivery(tx: Database.Database, event: PosEvent): void {
     case 'OrderCancelled': {
       const p = event.payload as OrderCancelledPayload;
       const row = tx.prepare('UPDATE delivery_orders SET cancelled = 1 WHERE order_id = ? RETURNING bill_key').get(p.order_id) as { bill_key: string } | undefined;
+      if (row !== undefined) cancelIfAllCancelled(tx, row.bill_key);
+      return;
+    }
+    case 'OrderLinesMoved': {
+      // 21 §4: dishes came to a delivery: its root, or an addition to one (the key's row comes from DeliveryDetailsSet)
+      const p = event.payload as OrderLinesMovedPayload;
+      if (p.order.order_type !== 'delivery') return;
+      tx.prepare('INSERT INTO delivery_orders (order_id, bill_key, is_root) VALUES (?, ?, ?)').run(p.order_id, p.order.table_key, p.order.adds_to_order_id === null ? 1 : 0);
+      return;
+    }
+    case 'OrderEmptied': {
+      const p = event.payload as OrderEmptiedPayload;
+      const row = tx.prepare('UPDATE delivery_orders SET cancelled = 1, moved_to_order_id = ? WHERE order_id = ? RETURNING bill_key').get(p.moved_to_order_id, p.order_id) as { bill_key: string } | undefined;
       if (row !== undefined) cancelIfAllCancelled(tx, row.bill_key);
       return;
     }

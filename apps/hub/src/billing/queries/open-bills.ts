@@ -10,7 +10,7 @@
 import { carriedSql, labelDate } from '../../kds/token-date.js';
 import { billCodeOf, computeBill, coversOwnTable, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillInput, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
-import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
+import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT, ON_BILL_SINCE } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -111,7 +111,7 @@ SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SEL
        ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
        (SELECT COUNT(*) FROM so x WHERE x.seating_id = s.seating_id) AS order_count,
        -- ⚠️ 05 v1.0.64 D2: when the seating's newest live line was added (its open, unbilled orders; +0 statements)
-       (SELECT MAX(l.added_at) FROM so x JOIN order_lines l ON l.order_id = x.order_id
+       (SELECT MAX(${ON_BILL_SINCE('lo', 'l.added_at')}) FROM so x JOIN orders lo ON lo.order_id = x.order_id JOIN order_lines l ON l.order_id = x.order_id
          WHERE x.seating_id = s.seating_id AND l.units - l.removed_units - l.voided_units > 0) AS last_added_at,
        ${PRICING_HASH_SQL('NULL', 's.seating_id', 'NULL')} AS pricing_hash,
        ${lineRows(`so x JOIN orders o ON o.order_id = x.order_id JOIN order_lines l ON l.order_id = o.order_id WHERE x.seating_id = s.seating_id`, true)} AS sums

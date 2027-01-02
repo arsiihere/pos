@@ -39,9 +39,9 @@ describe('[12 Q-1 (a), (b)] 0048_orders_delivery', () => {
     insert(db, 'O1', 'takeaway', 7);
     db.prepare("INSERT OR REPLACE INTO projection_checkpoints (branch_id, projection, last_seq) VALUES ('b1', 'orders', 9), ('b1', 'alerts', 9)").run();
     const before = { columns: columns(db), indexes: indexes(db) };
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 66, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_purchase_orders.sql', '0055_purchase_goods.sql', '0056_petty_joins.sql', '0057_table_qr.sql', '0058_guest_suggestions.sql', '0059_rider_device.sql', '0060_rider_outcomes.sql', '0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql'] });
-    // ⚠️ 02q §5.1: 0057 runs after it and adds one column at the end
-    expect((columns(db) as Array<{ name: string }>).filter((c) => c.name !== 'guest_member_id')).toEqual(before.columns);
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T) })).toMatchObject({ from: 47, to: 67, applied: ['0048_orders_delivery.sql', '0049_delivery.sql', '0050_delivery_design.sql', '0051_inventory_reach.sql', '0052_inventory_bills.sql', '0053_suppliers.sql', '0054_purchase_orders.sql', '0055_purchase_goods.sql', '0056_petty_joins.sql', '0057_table_qr.sql', '0058_guest_suggestions.sql', '0059_rider_device.sql', '0060_rider_outcomes.sql', '0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql', '0067_order_changes.sql'] });
+    // ⚠️ 02q §5.1: 0057 runs after it and adds one column at the end; 21 §4: 0067 three more
+    expect((columns(db) as Array<{ name: string }>).filter((c) => !['guest_member_id', 'first_placed_at', 'moved_to_order_id', 'moved_from_order_id'].includes(c.name))).toEqual(before.columns);
     expect(indexes(db)).toEqual([...before.indexes, 'orders_token_delivery', 'orders_token_other'].sort());
     expect({ columns: columns(db), indexes: indexes(db) }).toEqual(after);
     expect(db.prepare("SELECT order_id, token FROM orders").all()).toEqual([{ order_id: 'O1', token: 7 }]);

@@ -67,7 +67,7 @@ describe('hub migrations 0059_rider_device and 0060_rider_outcomes', () => {
       INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES ('P1','not_received','S',77,NULL), ('P2','verified','S',88,'N1');
       INSERT INTO delivery_texts VALUES ('O1','bag_note','lost');
       INSERT INTO projection_checkpoints (projection, branch_id, last_seq) VALUES ('delivery','B',5), ('audit','B',5), ('billing','B',5), ('shifts','B',5);`);
-    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied).toEqual(['0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']);
+    expect((await runMigrations(db, { dir: ALL, clock: fixedClock(T) })).applied).toEqual(['0061_rider_money.sql', '0062_rider_relay_keys.sql', '0063_rider_track.sql', '0064_door_returns.sql', '0065_door_payments_per_trip.sql', '0066_door_photo_due.sql', '0067_order_changes.sql']);
     expect(db.prepare('SELECT * FROM payment_verifications ORDER BY 1').all()).toEqual([
       { payment_id: 'P1', outcome: 'not_received', by_staff_id: 'S', at: 77, note_id: null, charge: null, cashier_from: 77, cashier_until: null, given_back_minor: null, cashier_minor: null },
       { payment_id: 'P2', outcome: 'verified', by_staff_id: 'S', at: 88, note_id: 'N1', charge: null, cashier_from: null, cashier_until: null, given_back_minor: null, cashier_minor: null },

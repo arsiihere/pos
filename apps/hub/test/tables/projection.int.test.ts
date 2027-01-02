@@ -169,7 +169,7 @@ describe('02a tables projection', () => {
     for (const cleanup of cleanups.splice(0)) await cleanup();
   });
 
-  it('[02a §5] eventTypes = the eleven §6.19 types + the ten 02b / 05 folds; not ItemServed (AD-4) ⚠️ 05 row T-3', () => {
+  it('[02a §5] eventTypes = the eleven §6.19 types + the twelve 02b / 05 folds; not ItemServed (AD-4) ⚠️ 05 row T-3', () => {
     expect([...TABLES_EVENT_TYPES].sort()).toEqual(
       [
         'TableOpened',
@@ -195,6 +195,8 @@ describe('02a tables projection', () => {
         'SeatingReopened',
       'TableQrCodeSet' /* 02q §5.1 */,
         'BillClosedEmpty',
+        'OrderLinesMoved', // 21 §4
+        'OrderEmptied',
       ].sort(),
     );
     expect(TABLES_EVENT_TYPES).not.toContain('ItemServed');

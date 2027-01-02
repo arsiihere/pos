@@ -2,6 +2,7 @@ import type {
   BillClosedPayload,
   BillRequestedPayload,
   OrderFoodClearedPayload,
+  OrderLinesMovedPayload,
   OrderPlacedPayload,
   PosEvent,
   SeatingReopenedPayload,
@@ -53,6 +54,8 @@ const FOLDED_EVENTS = [
   'LineComped',
   'BillClosed',
   'BillClosedEmpty',
+  'OrderLinesMoved', // 21 §4 (02a v1.1.40 CO-2): the new round of a target table
+  'OrderEmptied', // 21 §4: as OrderCancelled; the seating stays (CO-1)
 ] as const;
 
 export const TABLES_EVENT_TYPES: readonly string[] = [...TABLE_EVENTS, ...FOLDED_EVENTS];
@@ -229,9 +232,15 @@ function applyState(tx: Database.Database, event: PosEvent, log: (line: UnknownS
       return;
     }
     case 'OrderPlaced':
-      return applyPlaced(tx, event, log);
+      return applyPlaced(tx, event.payload as OrderPlacedPayload, log);
+    case 'OrderLinesMoved': {
+      // a round like an ordered one; the writer says with OrderFoodServed / OrderFoodCleared what of it is on the table
+      const p = event.payload as OrderLinesMovedPayload;
+      return applyPlaced(tx, { order_id: p.order_id, order_type: p.order.order_type, table_key: p.order.table_key }, log);
+    }
     case 'OrderLinesAdded':
     case 'OrderCancelled':
+    case 'OrderEmptied':
     case 'OrderFoodServed':
     case 'OrderFoodCleared':
       return applyOrderFold(tx, event);
@@ -252,7 +261,8 @@ function applyOrderFold(tx: Database.Database, event: PosEvent): void {
       refold(tx, seatingId);
       return;
     }
-    case 'OrderCancelled': {
+    case 'OrderCancelled':
+    case 'OrderEmptied': {
       tx.prepare('UPDATE seating_orders SET cancelled = 1 WHERE order_id = ?').run(orderId);
       // §3.1: OrderCancelled clears the bill request when no live order is left.
       tx.prepare(
@@ -283,8 +293,7 @@ function applyOrderFold(tx: Database.Database, event: PosEvent): void {
 const DINE_IN_PREFIX = 'dine_in:';
 
 // §5 / T21: only `dine_in`; the seating = table_key without its `dine_in:` prefix, if that is an open seating.
-function applyPlaced(tx: Database.Database, event: PosEvent, log: (line: UnknownSeatingLine) => void): void {
-  const p = event.payload as OrderPlacedPayload;
+function applyPlaced(tx: Database.Database, p: Pick<OrderPlacedPayload, 'order_id' | 'order_type' | 'table_key' | 'has_food'>, log: (line: UnknownSeatingLine) => void): void {
   if (p.order_type !== 'dine_in') return;
   const seatingId = p.table_key.startsWith(DINE_IN_PREFIX) ? p.table_key.slice(DINE_IN_PREFIX.length) : null;
   const open =
@@ -415,7 +424,13 @@ function refold(tx: Database.Database, seatingId: string): void {
 function refreshActivity(tx: Database.Database, event: PosEvent): void {
   if (event.actor_id === null) return;
   const seatingId = activitySeating(tx, event);
-  if (seatingId === null) return;
+  if (seatingId !== null) touchLock(tx, event, seatingId);
+  // 21 §4: on both tables somebody is at work
+  const key = event.event_type === 'OrderLinesMoved' ? (event.payload as OrderLinesMovedPayload).order.table_key : '';
+  if (key.startsWith(DINE_IN_PREFIX)) touchLock(tx, event, key.slice(DINE_IN_PREFIX.length));
+}
+
+function touchLock(tx: Database.Database, event: PosEvent, seatingId: string): void {
   tx.prepare('UPDATE table_locks SET last_activity_at = ? WHERE seating_id = ? AND staff_id = ? AND device_id = ?').run(
     event.recorded_at,
     seatingId,
@@ -446,6 +461,10 @@ function activitySeating(tx: Database.Database, event: PosEvent): string | null 
       const p = event.payload as OrderPlacedPayload;
       if (p.order_type !== 'dine_in' || !p.table_key.startsWith(DINE_IN_PREFIX)) return null;
       return p.table_key.slice(DINE_IN_PREFIX.length);
+    }
+    case 'OrderLinesMoved': {
+      // the source's; the target's in refreshActivity
+      return orderSeating(tx, (event.payload as OrderLinesMovedPayload).from_order_id);
     }
     case 'OrderLinesAdded':
       return orderSeating(tx, (event.payload as { order_id: string }).order_id);

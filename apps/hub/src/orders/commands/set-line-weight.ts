@@ -30,21 +30,24 @@ interface Row {
   comped_units: number;
   removed_units: number;
   voided_units: number;
+  /** 21 R-8: the price per kg in force, and its options' charges */
+  price_minor: number;
+  option_prices_json: string | null;
   /** the line's ItemAdded payload (JSON), the copy priced at submit (D25) */
   added: string | null;
 }
 
 // One statement: the line, its order's billed_at and its ItemAdded copy (stream order:<order_id>, events_stream index).
-const READ = `SELECT l.order_id, o.order_type, o.billed_at, l.units, l.comped_units, l.removed_units, l.voided_units,
+const READ = `SELECT l.order_id, l.price_minor, l.option_prices_json, o.order_type, o.billed_at, l.units, l.comped_units, l.removed_units, l.voided_units,
        (SELECT e.payload FROM events e
-         WHERE e.stream_type = 'order' AND e.stream_id = l.order_id AND e.event_type = 'ItemAdded'
-           AND json_extract(e.payload, '$.order_item_id') = l.order_item_id
+         WHERE e.stream_type = 'order' AND e.stream_id = l.added_order_id AND e.event_type = 'ItemAdded'
+           AND json_extract(e.payload, '$.order_item_id') = l.added_order_item_id
          ORDER BY e.seq LIMIT 1) AS added
   FROM order_lines l
   JOIN orders o ON o.order_id = l.order_id
  WHERE l.order_item_id = ?`;
 
-type Copy = Pick<ItemAddedPayload, 'line_kind' | 'requires_weighing' | 'price_minor' | 'sale_unit' | 'options' | 'return_of'>;
+type Copy = Pick<ItemAddedPayload, 'line_kind' | 'requires_weighing' | 'sale_unit' | 'return_of'>;
 
 function setLineWeight(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: unknown } {
   const row = ctx.tx.db.prepare(READ).get(p.order_item_id) as Row | undefined;
@@ -58,13 +61,13 @@ function setLineWeight(ctx: CommandCtx, p: Payload): { events: EventDraft[]; res
   if (copy.return_of !== undefined) throw new DomainError('LINE_NOT_WEIGHED', { order_item_id: p.order_item_id });
   // §3.4 Weights / §3.6: a correction is refused once any unit left billing (comped, removed or voided).
   if (hasUnitOutOfBilling(row)) throw new DomainError('LINE_ALREADY_SETTLED', { order_item_id: p.order_item_id });
-  // 01c M7: orderLineTotalMinor over the ItemAdded copy (its price_minor and options as copied), never re-priced.
+  // 01c M7: orderLineTotalMinor over the line's price in force (its ItemAdded's, or the target's after a change, 21 R-8).
   const line_total_minor = orderLineTotalMinor({
     line_kind: 'item',
-    price_minor: copy.price_minor,
+    price_minor: row.price_minor,
     quantity: p.quantity,
     sale_unit: copy.sale_unit,
-    option_charges_minor: copy.options.map((o) => o.charge_minor),
+    option_charges_minor: row.option_prices_json === null ? [] : (JSON.parse(row.option_prices_json) as Array<{ charge_minor: number }>).map((o) => o.charge_minor),
   }) as number;
   // §3.4 line guard (⚠️ 04 row Q-3): the line itself, after LINE_ALREADY_SETTLED, before scope. ⚠️ 05 row Q-3: the list,
   // with the line after the weight: no unit out of billing (settled above), so units_after = units, comped_after = 0 and

@@ -26,6 +26,8 @@ export function lineMoneyTouched(appended: readonly PosEvent[]): string[] {
   for (const e of appended) {
     if (e.stream_type !== 'order') continue;
     if (MONEY_LINE_EVENTS.has(e.event_type)) out.add(e.stream_id);
+    // 21 R-9: dishes left one bill and came to another
+    else if (e.event_type === 'OrderLinesMoved') out.add(e.stream_id).add(e.payload['from_order_id'] as string);
     else if (e.event_type === 'OrderPlaced' && typeof e.payload['adds_to_order_id'] === 'string') out.add(e.stream_id);
   }
   return [...out];

@@ -20,6 +20,7 @@ import type {
   ItemRemovedPayload,
   ItemsReturnedPayload,
   ItemVoidedPayload,
+  OrderLinesMovedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
   CardMethodSettlementRecordedPayload,
@@ -78,6 +79,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'ItemRemoved',
   'TablesMerged', // 02a; §3.9 bill re-pointing
   'SeatingSplit', // 02a; §3.9 / H2-15 by order_id
+  'OrderLinesMoved', // 21 R-17 (05 v1.0.120 CO-2): an open item plan loses the dishes that leave
   'BusinessDayOpened', // 01a; the current day key
   'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12: bill_returns / bill_return_lines
   'AdvanceInvoiceNumbers', // ⚠️ 05 v1.0.97 B-1: invoice_number_floors (hub stream)
@@ -332,6 +334,19 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       // 02b: no `units` = every live unit of the line.
       const p = event.payload as ItemRemovedPayload;
       return takeUnits(tx, p.order_item_id, p.units ?? Number.MAX_SAFE_INTEGER);
+    }
+    case 'OrderLinesMoved': {
+      // the dishes leave an open plan (a bill with a closed part is refused, R-16); a part of a line as a removal takes it
+      const p = event.payload as OrderLinesMovedPayload;
+      const whole = p.lines.filter((l) => l.new_order_item_id === undefined).map((l) => l.order_item_id);
+      tx.prepare(
+        `DELETE FROM bill_split_lines
+         WHERE order_item_id IN (SELECT value FROM json_each(?))
+           AND EXISTS (SELECT 1 FROM bill_splits s WHERE s.bill_id = bill_split_lines.bill_id
+                         AND s.split_no = bill_split_lines.split_no AND s.state = 'open')`,
+      ).run(JSON.stringify(whole));
+      for (const l of p.lines) if (l.new_order_item_id !== undefined) takeUnits(tx, l.order_item_id, l.units);
+      return;
     }
     case 'TablesMerged':
       return applyMerged(tx, event.payload as TablesMergedPayload);

@@ -126,6 +126,8 @@ function untrackedOpOf(event: PosEvent): UntrackedOp | null {
     const p = event.payload as { order_id?: string; order_item_ids?: readonly string[] };
     return p.order_item_ids?.length === 0 ? { op: 'add', id: p.order_id ?? event.stream_id } : null;
   }
+  // 21 §4: a round of dishes no kitchen makes
+  if (event.event_type === 'OrderLinesMoved') return (event.payload as { groups: readonly unknown[] }).groups.length === 0 ? { op: 'add', id: event.stream_id } : null;
   if (event.event_type === 'OrderLinesAdded') {
     const p = event.payload as { order_id?: string; order_item_ids?: readonly string[]; order_header?: unknown };
     return p.order_header != null && (p.order_item_ids?.length ?? 0) > 0 ? { op: 'remove', id: p.order_id ?? event.stream_id } : null;

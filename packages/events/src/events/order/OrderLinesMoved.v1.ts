@@ -25,10 +25,10 @@ const movedLine = z.strictObject({
   price: z
     .strictObject({
       price_minor: minor,
-      extra_price_minor: minor,
+      extra_price_minor: minor.nullable(),
       allocated_price_minor: minor.nullable(),
       options: z.array(z.strictObject({ option_id: z.string(), price_minor: minor, charge_minor: minor })),
-      line_total_minor: minor.nullable(),
+      line_total_minor: minor.nullable(), // for `units` pieces; null = the weight is missing
     })
     .optional(),
   point_id: z.string().nullable(),

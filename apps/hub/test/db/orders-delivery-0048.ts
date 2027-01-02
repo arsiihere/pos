@@ -98,11 +98,22 @@ function undoInventoryReach0051(db: Database.Database): void {
   }
 }
 
+/** Undoes 21 §4's 0067_order_changes: its table and the new columns. */
+export function undoOrderChanges0067(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS order_change_drafts');
+  const added = [['orders', ['first_placed_at', 'moved_to_order_id', 'moved_from_order_id']], ['order_lines', ['added_order_id', 'added_order_item_id', 'pack', 'served_as', 'price_minor', 'extra_price_minor', 'allocated_price_minor', 'option_prices_json']], ['delivery_orders', ['moved_to_order_id']]] as const;
+  for (const [table, columns] of added) {
+    const cols = (db.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name);
+    for (const c of columns) if (cols.includes(c)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${c}`);
+  }
+}
+
 // ⚠️ 12 v1.5 §5 (task 11a): hub migration 0050_delivery_design — undone before 0049 by the rewind tests.
 export const DELIVERY_DESIGN_MIGRATION = '0050_delivery_design.sql';
 
 /** Undoes 0050's schema: the area pauses and rider attendance tables, and delivery_keys' two new columns. */
 export function undoDeliveryDesign0050(db: Database.Database): void {
+  undoOrderChanges0067(db); // 21 §4: 0067 first
   undoInventoryReach0051(db); // ⚠️ 08 v1.4.6 §5.2: 0051 first
   db.exec('DROP TABLE IF EXISTS delivery_area_pauses; DROP TABLE IF EXISTS rider_attendance;');
   const cols = (db.pragma('table_info(delivery_keys)') as Array<{ name: string }>).map((c) => c.name);

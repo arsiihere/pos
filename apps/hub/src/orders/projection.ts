@@ -1,3 +1,4 @@
+import type { LedgerLine } from './ledger.js';
 import { phoneKey } from './phone-key.js';
 import { readyAtAccept } from './ready-at-accept.js';
 import type {
@@ -10,8 +11,11 @@ import type {
   LineCompRemovedPayload,
   LineWeightSetPayload,
   LinePriceSetPayload,
+  LinesPackSetPayload,
   OrderCancelledPayload,
   OrderContactSetPayload,
+  OrderEmptiedPayload,
+  OrderLinesMovedPayload,
   OrderPlacedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
@@ -64,6 +68,10 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   // ⚠️ 05 v1.0.77 QA17-F1: ... and by a paid fire (FireDispatched `paid: true`, 05 S6 / DN-B61): a
   // round fired by a payment — the split holding it paid while the bill stays open, or the whole bill — is held nowhere
   'FireDispatched',
+  // 21 §4 (02b v1.0.79 CO-1): dishes go to a new order; the order they leave empty; the pack mark
+  'OrderLinesMoved',
+  'OrderEmptied',
+  'LinesPackSet',
 ];
 
 /** §5: the `orders` projection. */
@@ -133,7 +141,8 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       const servedBy = p.source === 'tap' ? event.actor_id : null;
       // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): a return's close marks the line `served_refunded` (the tablet's "Refunded")
       tx.prepare(
-        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?, served_refunded = ?
+        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?, served_refunded = ?,
+                served_as = (SELECT o.order_type FROM orders o WHERE o.order_id = order_lines.order_id) -- 21 R-4, R-25
          WHERE served_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
       ).run(servedAt, p.source, servedBy, p.reason === 'refunded' ? 1 : 0, JSON.stringify(p.order_item_ids));
       return;
@@ -153,7 +162,7 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       // ⚠️ 12 v1.4 §3.4 CH-2 (02b v1.0.69 row Q-1 (f)): a charge line's new price (quantity 1, one unit): its unit price,
       // total and refundable amount, as LineWeightSet sets a weighed line's (same statement)
       const p = event.payload as LinePriceSetPayload;
-      tx.prepare('UPDATE order_lines SET line_total_minor = ?, refundable_minor = ?, unit_price_minor = ? WHERE order_item_id = ?').run(p.price_minor, p.price_minor, p.price_minor, p.order_item_id);
+      tx.prepare('UPDATE order_lines SET line_total_minor = ?, refundable_minor = ?, unit_price_minor = ?, price_minor = ? WHERE order_item_id = ?').run(p.price_minor, p.price_minor, p.price_minor, p.price_minor, p.order_item_id);
       return;
     }
     case 'LineComped': {
@@ -234,6 +243,19 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       tx.prepare('UPDATE orders SET carried_over = 1 WHERE order_id IN (SELECT value FROM json_each(?))').run(JSON.stringify(p.order_ids));
       return;
     }
+    case 'OrderLinesMoved':
+      return applyLinesMoved(tx, event.payload as OrderLinesMovedPayload, at);
+    case 'OrderEmptied': {
+      // 21 §4: the columns of a cancelled order, so "is it live?" stays right everywhere; moved_to_order_id tells them apart
+      const p = event.payload as OrderEmptiedPayload;
+      tx.prepare('UPDATE orders SET cancelled_at = COALESCE(cancelled_at, ?), moved_to_order_id = ? WHERE order_id = ?').run(at, p.moved_to_order_id, p.order_id);
+      return;
+    }
+    case 'LinesPackSet': {
+      const p = event.payload as LinesPackSetPayload;
+      tx.prepare('UPDATE order_lines SET pack = ? WHERE order_item_id IN (SELECT value FROM json_each(?))').run(p.pack ? 1 : 0, JSON.stringify(p.order_item_ids));
+      return;
+    }
     case 'BusinessDayClosed':
       return applyDayClosed(tx, at);
     case 'ZoneStockAdded': {
@@ -263,8 +285,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
   if (p.business_date === undefined || event.actor_id === null) return;
   tx.prepare(
     `INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, car_type, order_note,
-                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms, guest_member_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms, guest_member_id, first_placed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.order_id,
     p.order_type,
@@ -284,8 +306,157 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
     // ⚠️ 05 v1.0.56 L1 (R5-54; 03a v1.2.15 RT-1): the order's ready time, computed once here at accept
     readyAtAccept(p, event.recorded_at),
     p.guest?.member_id ?? null, // 02q §5.1
+    event.recorded_at, // 21 §4: the same as placed_at on a round that was ordered
   );
 }
+
+// 21 §4: the new round at the target and its lines. `placed_at` is now (the bill's rates are today's), `first_placed_at`
+// the old round's. The note goes along; the guest's own mark (02q) does not: another table's phones must not see it.
+function applyLinesMoved(tx: Database.Database, p: OrderLinesMovedPayload, at: number): void {
+  const o = p.order;
+  // the engine's rule (03a v1.2.31): the latest of what is planned now and, with any dish that keeps its place, the old promise
+  const planned = new Set(p.replan);
+  const isNew = (g: (typeof p.groups)[number]) => g.order_item_ids.every((id) => planned.has(id));
+  const promises = p.groups.flatMap((g) => (g.promise_ms === null || !g.order_item_ids.some((id) => planned.has(id)) ? [] : [g.promise_ms]));
+  const newest = promises.length === 0 ? null : Math.max(...promises);
+  const allNew = p.groups.length > 0 && p.groups.every(isNew);
+  tx.prepare(
+    `INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, car_type, order_note, placed_by,
+                         placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms, held, first_placed_at, moved_from_order_id)
+     SELECT ?, ?, ?, ?, ?, ?, ?, s.order_note, COALESCE(?, s.placed_by), ?, s.follow_up, 0, ?, ?, CASE WHEN ? THEN ? ELSE MAX(COALESCE(s.ready_at_ms, ?), COALESCE(?, s.ready_at_ms)) END, ?, ?, s.order_id
+       FROM orders s WHERE s.order_id = ?`,
+  ).run(
+    p.order_id,
+    o.order_type,
+    o.table_key,
+    o.business_date,
+    o.token,
+    o.parking?.car_number ?? null,
+    o.parking?.car_type ?? null,
+    o.first_placed_by,
+    at,
+    o.order_type === 'dine_in' ? null : o.bill_key, // as OrderPlaced: a table is billed through its seating
+    o.pickup_at_ms,
+    o.held || (allNew && newest !== null) ? 1 : 0,
+    o.held ? null : newest,
+    newest,
+    newest,
+    o.held ? 1 : 0,
+    o.first_placed_at_ms,
+    p.from_order_id,
+  );
+  const pack = new Set(p.pack);
+  const renamed = new Map(p.lines.flatMap((l) => (l.new_order_item_id === undefined ? [] : [[l.order_item_id, l.new_order_item_id] as const])));
+  const move = tx.prepare('UPDATE order_lines SET order_id = ?, pack = ?, guest_units_json = NULL WHERE order_item_id = ?');
+  for (const l of p.lines) {
+    const id = l.new_order_item_id ?? l.order_item_id;
+    const packed = pack.has(l.order_item_id) || pack.has(id) ? 1 : 0;
+    if (l.new_order_item_id === undefined) move.run(p.order_id, packed, id);
+    else divideLine(tx, l.order_item_id, id, l.units, p.order_id, packed, renamed);
+    if (l.price !== undefined) setPrice(tx, id, l.price);
+  }
+}
+
+// 21 §4: n live pieces of one line (never one of the kitchen's) become a line of their own. Uncomped pieces go first, as
+// in 04's partial void; what was removed or voided stays behind with its money. Nothing appears or is lost.
+function divideLine(tx: Database.Database, from: string, to: string, n: number, order_id: string, pack: 0 | 1, renamed: ReadonlyMap<string, string>): void {
+  const l = tx
+    .prepare(
+      `SELECT units, removed_units, voided_units, comped_units, comp_minor, refundable_minor, line_total_minor, quantity, parent_order_item_id, return_of
+         FROM order_lines WHERE order_item_id = ?`,
+    )
+    .get(from) as
+    | (Pick<LedgerRow, 'units' | 'removed_units' | 'voided_units' | 'comped_units' | 'comp_minor' | 'refundable_minor'> & {
+        line_total_minor: number | null;
+        quantity: number | null;
+        parent_order_item_id: string | null;
+        return_of: string | null;
+      })
+    | undefined;
+  if (l === undefined) return;
+  const live = l.units - l.removed_units - l.voided_units;
+  if (n < 1 || n > live || n >= l.units) throw new Error(`OrderLinesMoved: ${n} of ${live} live pieces of ${from} cannot be divided`);
+  const comped = Math.max(0, n - (live - l.comped_units));
+  const out = l.removed_units + l.voided_units + l.comped_units;
+  let money = 0n;
+  for (let i = 0; i < n - comped; i += 1) money += shareOf(l.refundable_minor, l.units, out + i);
+  const q = BigInt(l.refundable_minor) / BigInt(l.units);
+  const compMoney = comped === 0 ? 0 : comped === l.comped_units ? l.comp_minor : Number(q * BigInt(comped));
+  const moved = Number(money) + compMoney;
+  // a line's columns are copied by name from the table itself, so that a column of a later step is not forgotten here
+  const own: Record<string, unknown> = {
+    order_item_id: to,
+    order_id,
+    pack,
+    units: n,
+    quantity: l.quantity === null ? null : n,
+    line_total_minor: l.line_total_minor === null ? null : moved,
+    refundable_minor: moved,
+    removed_units: 0,
+    removed_minor: 0,
+    voided_units: 0,
+    refund_minor: 0,
+    comped_units: comped,
+    comp_minor: compMoney,
+    comp_voided_minor: 0,
+    returned_units: 0,
+    guest_units_json: null,
+    parent_order_item_id: l.parent_order_item_id === null ? null : (renamed.get(l.parent_order_item_id) ?? l.parent_order_item_id),
+    return_of: l.return_of === null ? null : (renamed.get(l.return_of) ?? l.return_of),
+  };
+  const columns = (tx.pragma('table_info(order_lines)') as Array<{ name: string }>).map((c) => c.name);
+  tx.prepare(
+    `INSERT INTO order_lines (${columns.join(', ')}) SELECT ${columns.map((c) => (c in own ? `@${c}` : c)).join(', ')} FROM order_lines WHERE order_item_id = @from_id`,
+  ).run({ ...own, from_id: from });
+  tx.prepare(
+    `UPDATE order_lines SET units = units - ?, quantity = quantity - ?, line_total_minor = line_total_minor - ?, refundable_minor = refundable_minor - ?,
+            comped_units = comped_units - ?, comp_minor = comp_minor - ?,
+            guest_units_json = CASE WHEN json_array_length(guest_units_json) = 1 THEN json_set(guest_units_json, '$[0].units', CAST(units - ? AS INTEGER)) END
+      WHERE order_item_id = ?`, // 02q §3.8: whose pieces went is known only where one guest took them all
+  ).run(n, n, moved, moved, comped, compMoney, n, from);
+}
+
+// 21 R-6, §4: the target's price. `line_total_minor` is for all the row's units; pieces that left billing before (removed,
+// voided, comped) are put at the new share too: §3.4 knows one share per line, so the live uncomped pieces cost the new
+// price and a later Remove leaves nothing. A piece that was comped when it was voided stays one (never a refund, O21).
+function setPrice(tx: Database.Database, id: string, price: NonNullable<OrderLinesMovedPayload['lines'][number]['price']>): void {
+  const l = tx
+    .prepare('SELECT units, removed_units, voided_units, comped_units, comp_voided_minor, refundable_minor, line_kind, return_of FROM order_lines WHERE order_item_id = ?')
+    .get(id) as
+    | (Pick<LedgerLine, 'units' | 'removed_units' | 'voided_units' | 'comped_units' | 'comp_voided_minor' | 'refundable_minor'> & { line_kind: ItemAddedPayload['line_kind']; return_of: string | null })
+    | undefined;
+  if (l === undefined) return;
+  const refundable = refundableMinor({ ...price, line_kind: l.line_kind, return_of: l.return_of ?? undefined });
+  const share = Math.floor(refundable / Math.max(1, l.units));
+  const oldShare = Math.floor(l.refundable_minor / Math.max(1, l.units));
+  const compVoided = oldShare === 0 ? 0 : Math.min(l.voided_units, Math.floor(l.comp_voided_minor / oldShare));
+  // with no piece left to pay, the last share's remainder goes out with them
+  const rest = l.removed_units + l.voided_units + l.comped_units === l.units ? refundable - share * l.units : 0;
+  const comp = l.comped_units * share + (l.comped_units > 0 ? rest : 0);
+  const refund = (l.voided_units - compVoided) * share + (l.comped_units === 0 && l.voided_units > compVoided ? rest : 0);
+  const voidedComp = compVoided * share + (l.comped_units === 0 && compVoided > 0 && l.voided_units === compVoided ? rest : 0);
+  const removed = l.removed_units * share + (l.comped_units === 0 && l.voided_units === 0 ? rest : 0);
+  tx.prepare(
+    `UPDATE order_lines SET price_minor = ?, extra_price_minor = ?, allocated_price_minor = ?, option_prices_json = ?, line_total_minor = ?,
+            refundable_minor = ?, unit_price_minor = ?, removed_minor = ?, refund_minor = ?, comp_minor = ?, comp_voided_minor = ? WHERE order_item_id = ?`,
+  ).run(
+    price.price_minor,
+    price.extra_price_minor,
+    price.allocated_price_minor,
+    optionPrices(price.options),
+    price.line_total_minor,
+    refundable,
+    unitPriceMinor(price.line_total_minor, l.units),
+    removed,
+    refund,
+    comp,
+    voidedComp,
+    id,
+  );
+}
+
+const optionPrices = (options: ReadonlyArray<{ option_id: string; price_minor: number; charge_minor: number }>): string | null =>
+  options.length === 0 ? null : JSON.stringify(options.map((o) => ({ option_id: o.option_id, price_minor: o.price_minor, charge_minor: o.charge_minor })));
 
 // ⚠️ Changed by 05 (row Q-6), 02b v1.0.16 §3.1, §5: takeaway 'takeaway:' + root (an addition takes the bill_key of the
 // order it adds to, which already names its root), parking table_key + ':' + business_date (the normalised plate),
@@ -314,8 +485,10 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq:
     `INSERT INTO order_lines (order_item_id, order_id, parent_order_item_id, line_kind, item_id, deal_id, name, sale_unit,
                               quantity, units, line_total_minor, refundable_minor, return_of, served_from_zone_id, added_at,
                               is_food, kitchen_note, options_json, station_id, option_quantity, tax_profile_id, unit_price_minor, part_of,
-                              option_id, deal_part_id, option_refs_json, added_seq, wanted_g, suggested_from, guest_units_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              option_id, deal_part_id, option_refs_json, added_seq, wanted_g, suggested_from, guest_units_json,
+                              added_order_id, added_order_item_id, price_minor, extra_price_minor, allocated_price_minor, option_prices_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+             ?, ?, ?, ?, ?, ?)
      ON CONFLICT (order_item_id) DO NOTHING`,
   ).run(
     p.order_item_id,
@@ -357,6 +530,13 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq:
     p.wanted_g ?? null,
     p.suggested_from ?? null,
     p.guest_units === undefined ? null : JSON.stringify(p.guest_units),
+    // 21 §4: where this ItemAdded stands, for good; and the price in force
+    p.order_id,
+    p.order_item_id,
+    p.price_minor,
+    p.extra_price_minor,
+    p.allocated_price_minor,
+    optionPrices(p.options),
   );
   if (inserted.changes === 1 && zoneServed && p.item_id !== null) {
     tx.prepare('UPDATE zone_stock SET on_hand = on_hand - ? WHERE zone_id = ? AND item_id = ?').run(units, p.served_from_zone_id, p.item_id);
@@ -388,7 +568,9 @@ function unitPriceMinor(line_total_minor: number | null, units: number): number 
 
 // §3.4 Refundable amount: line_total_minor for item / option_child (0 while a weight is pending, LineWeightSet sets
 // it); a deal_part's allocated_price_minor + its option charges; 0 for a deal line and for a return line (§3.8).
-function refundableMinor(p: ItemAddedPayload): number {
+function refundableMinor(
+  p: Pick<ItemAddedPayload, 'line_kind' | 'allocated_price_minor' | 'line_total_minor' | 'return_of'> & { options: ReadonlyArray<{ charge_minor: number }> },
+): number {
   if (p.line_kind === 'deal' || p.return_of !== undefined) return 0;
   if (p.line_kind === 'deal_part') return (p.allocated_price_minor ?? 0) + p.options.reduce((sum, o) => sum + o.charge_minor, 0);
   return p.line_total_minor ?? 0;

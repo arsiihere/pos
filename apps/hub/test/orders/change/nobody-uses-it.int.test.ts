@@ -181,7 +181,15 @@ async function day(): Promise<Day> {
 const MAIN = join(import.meta.dirname, 'nobody-uses-it.main.json');
 
 /** what may differ, and why */
-const ALLOWED: ReadonlyArray<readonly [RegExp, string]> = [];
+const ALLOWED: ReadonlyArray<readonly [RegExp, string]> = [
+  // migration 0067 (21 §4): columns that did not exist. Not packed, not moved: every other value here is a difference.
+  [/^day\.lines\.\d+\.(added_order_id|added_order_item_id|extra_price_minor|allocated_price_minor|option_prices_json): undefined → /, '21 §4: where a dish was added, its price in force'],
+  [/^day\.lines\.\d+\.price_minor: undefined → \d+$/, '21 §4: the price in force'],
+  [/^day\.lines\.\d+\.pack: undefined → 0$/, '21 R-2: no dish has the pack mark'],
+  [/^day\.lines\.\d+\.served_as: undefined → (null|"(dine_in|takeaway|parking)")$/, '21 R-25: the type a dish was served as'],
+  [/^day\.orders\.\d+\.first_placed_at: undefined → \d+$/, '21 §4: first placed'],
+  [/^day\.orders\.\d+\.(moved_to_order_id|moved_from_order_id): undefined → null$/, '21 §4: no order moved'],
+];
 
 it('[21 §8] a day on which nobody changes an order: the events, lines, bills, papers, Z and answers of `main`', { timeout: 180_000 }, async () => {
   const here = await day();
@@ -193,6 +201,10 @@ it('[21 §8] a day on which nobody changes an order: the events, lines, bills, p
   }
   const out = differences(JSON.parse(readFileSync(MAIN, 'utf8')), here, 'day');
   expect(out.filter((x) => !ALLOWED.some(([rx]) => rx.test(x)))).toEqual([]);
+  // and what stands in the new columns is what they say
+  const rows = (v: readonly unknown[]) => v as Array<Record<string, unknown>>;
+  expect(rows(here.lines).filter((l) => l.added_order_id !== l.order_id || l.added_order_item_id !== l.order_item_id)).toEqual([]);
+  expect(rows(here.orders).filter((o) => o.first_placed_at !== o.placed_at)).toEqual([]);
   // no reason stands here for nothing
   expect(ALLOWED.filter(([rx]) => !out.some((x) => rx.test(x))).map(([rx]) => String(rx))).toEqual([]);
 });

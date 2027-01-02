@@ -311,6 +311,7 @@ describe('[05 §5] billing projection', () => {
         'ItemRemoved',
         'TablesMerged',
         'SeatingSplit',
+        'OrderLinesMoved', // 21 R-17
         'BusinessDayOpened',
         'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
         'AdvanceInvoiceNumbers', // ⚠️ 05 v1.0.97 B-1

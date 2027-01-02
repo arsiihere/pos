@@ -11,6 +11,7 @@ import { lateDishAt } from '../orders/round-late.js';
 import { lineName } from '../kds/line-names.js';
 import type { HubDeps } from '../server.js';
 import { slowestOf } from './waits-for.js';
+import { orderTrailSql } from '../orders/order-trail.js';
 
 // 03a §6.4: the three kinds 03a registers, at module load (index.ts imports this file statically, so the kinds exist
 // before boot replays the `alerts` projection, 01d §3.5 / P-8). §3.8 slip_warning, §3.10 station_overload, AD-8
@@ -87,7 +88,8 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
     .prepare(
       `SELECT stream_id, json_extract(payload, '$.order_item_id') AS order_item_id, json_extract(payload, '$.name') AS name,
               json_extract(payload, '$.item_id') AS item_id,
-              json_extract(payload, '$.category_id') AS category_id,
+              json_extract(payload, '$.category_id') AS category_id, event_type,
+              EXISTS (SELECT 1 FROM order_lines l WHERE l.order_item_id = json_extract(events.payload, '$.order_item_id') AND l.added_order_id = events.stream_id) AS added_here,
               (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
               (SELECT CASE WHEN o.day_closed_at IS NOT NULL THEN -1 ELSE o.placed_at END FROM orders o WHERE o.order_id = events.stream_id) AS placed_at,
               (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL
@@ -95,11 +97,14 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
                            WHEN o.order_type = 'parking' AND o.car_number <> '' THEN json_object('car', o.car_number) END
                  FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
-       WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
+       WHERE stream_type = 'order' AND event_type IN ('ItemAdded', 'OrderLinesMoved') AND stream_id IN (${orderTrailSql('?')})
        ORDER BY seq`,
     )
     .all(JSON.stringify([...new Set(order_ids)])) as Array<{
     stream_id: string;
+    /** 21 §4: an OrderLinesMoved row stands for its order only; its dishes' ItemAdded are on the orders they came from */
+    event_type: 'ItemAdded' | 'OrderLinesMoved';
+    added_here: 0 | 1;
     order_item_id: string;
     name: string;
     item_id: string | null;
@@ -109,16 +114,21 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
     placed_at: number | null;
     ident: string | null;
   }>;
+  const wanted = new Set(order_ids);
   const out = new Map<string, LineFacts>();
   const billed = new Set<string>();
   const dayClosed = new Set<string>();
   const cutoff = dayCutoff(state); // QA9-11: -1 (closed by a day close) is always before it
   const idents = new Map<string, string>();
   for (const r of rows) {
-    if (r.billed_at !== null) billed.add(r.stream_id);
-    if (r.placed_at !== null && r.placed_at < cutoff) dayClosed.add(r.stream_id);
-    if (r.ident !== null && !idents.has(r.stream_id)) idents.set(r.stream_id, identOf(state, JSON.parse(r.ident) as IdentRow));
-    if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
+    // an order the dishes only came through gives their names, nothing of its own
+    if (wanted.has(r.stream_id)) {
+      if (r.billed_at !== null) billed.add(r.stream_id);
+      if (r.placed_at !== null && r.placed_at < cutoff) dayClosed.add(r.stream_id);
+      if (r.ident !== null && !idents.has(r.stream_id)) idents.set(r.stream_id, identOf(state, JSON.parse(r.ident) as IdentRow));
+    }
+    const now = r.event_type === 'ItemAdded' ? state.lines[r.order_item_id]?.order_id : undefined;
+    if (now === undefined || !wanted.has(now) || out.has(r.order_item_id) || (now !== r.stream_id && r.added_here === 0)) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
   }
   return { facts: out, billed, dayClosed, idents };

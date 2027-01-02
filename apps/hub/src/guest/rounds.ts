@@ -1,12 +1,13 @@
 import { GUEST_ACTOR_ID, guestLineStatus, type GuestLineFacts, type GuestLineStatus } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
-import type { BranchConfig } from '@pos/events';
+import type { BranchConfig, OrderLinesMovedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { LineView } from '../orders/contracts.js';
 import { orderLines } from '../orders/exports.js';
 import { linesReady, roundPromise } from '../orders/round-promise.js';
 import { stationPrintModes } from '../print/api.js';
 import type { VisitRow } from './visits.js';
+import { orderTrailSql } from '../orders/order-trail.js';
 
 // 02q §3.6, §6.2: what the party has ordered, by the staff or by a phone, and how far it is. 5 statements.
 
@@ -35,8 +36,8 @@ SELECT o.order_id, o.placed_by, o.guest_member_id, o.placed_at, o.held, o.ready_
 /** Who took each step: neither the engine nor `order_lines` keeps it (§3.6). By the index `events_stream`. */
 const STEPS = `
 SELECT event_type, stream_id AS order_id, payload FROM events
- WHERE stream_type = 'order' AND stream_id IN (SELECT value FROM json_each(?))
-   AND event_type IN ('ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ReadyToServe', 'ReadyToServeUndone')
+ WHERE stream_type = 'order' AND stream_id IN (${orderTrailSql('?')})
+   AND event_type IN ('ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ReadyToServe', 'ReadyToServeUndone', 'OrderLinesMoved')
  ORDER BY seq`;
 
 type Steps = Pick<GuestLineFacts, 'started' | 'done' | 'at_pass'>;
@@ -49,6 +50,22 @@ function stepsOf(db: Database.Database, order_ids: string): Map<string, Steps> {
   const set = (id: string, more: Partial<Steps>) => steps.set(id, { ...(steps.get(id) ?? NONE), ...more });
   for (const e of db.prepare(STEPS).all(order_ids) as Array<{ event_type: string; order_id: string; payload: string }>) {
     const p = JSON.parse(e.payload) as { order_item_id: string; source: 'tap' | 'inferred'; order_item_ids: string[]; point_id: string };
+    if (e.event_type === 'OrderLinesMoved') {
+      // 21 §4: a dish that stood ready goes on standing ready, now as one of its new round
+      const m = p as unknown as OrderLinesMovedPayload;
+      const ids = new Set(m.lines.map((l) => l.order_item_id));
+      for (const [key, at] of [...atPass]) {
+        if (!key.startsWith(`${m.from_order_id} `)) continue;
+        const point = key.slice(m.from_order_id.length + 1);
+        atPass.set(key, at.filter((id) => !ids.has(id)));
+        for (const l of m.lines) {
+          if (!at.includes(l.order_item_id)) continue;
+          const to = `${m.order_id} ${l.point_id ?? point}`;
+          atPass.set(to, [...(atPass.get(to) ?? []), l.order_item_id]);
+        }
+      }
+      continue;
+    }
     const pass = `${e.order_id} ${p.point_id}`;
     if (e.event_type === 'ItemStarted') set(p.order_item_id, { started: p.source });
     else if (e.event_type === 'ItemDone') set(p.order_item_id, { done: p.source });

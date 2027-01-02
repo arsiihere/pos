@@ -9,6 +9,7 @@ import { runMigrations } from '../../src/db/migrate';
 import { purgeReturnRequests, RETURN_REQUEST_KEEP_MS } from '../../src/delivery/door-return';
 import { DELIVERY_TABLES } from '../../src/delivery/projection';
 import type { Reply } from '../customers/fixtures';
+import { undoOrderChanges0067 } from '../db/orders-delivery-0048';
 import { ALI, BILAL, CARD, EP, JC, MANAGER, ok, OWAIS, SANA, startDoor, ulid, type Bag, type DoorHub } from './door-fixtures';
 
 let d: DoorHub;
@@ -622,8 +623,9 @@ describe('[12r R-29] the customer paid a second time on the same trip', () => {
     expect(old).toContain('UNIQUE (bill_key, trip_id)');
     const cols = (d.db().pragma('table_info(delivery_door_payments)') as Array<{ name: string }>).map((c) => c.name).join(', ');
     d.db().exec(`CREATE TEMP TABLE keep AS SELECT * FROM delivery_door_payments; DROP TABLE delivery_door_payments; ${old} INSERT INTO delivery_door_payments (${cols}) SELECT ${cols} FROM keep; DROP TABLE keep; ALTER TABLE payment_verifications DROP COLUMN given_back_minor; ALTER TABLE payment_verifications DROP COLUMN cashier_minor; ALTER TABLE door_payment_proofs DROP COLUMN photo_due; DELETE FROM migration_checksums WHERE version >= 65;`);
+    undoOrderChanges0067(d.db());
     d.db().pragma('user_version = 64');
-    expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0065_door_payments_per_trip.sql', '0066_door_photo_due.sql']);
+    expect((await runMigrations(d.db(), { dir, clock: d.h.hub.clock })).applied).toEqual(['0065_door_payments_per_trip.sql', '0066_door_photo_due.sql', '0067_order_changes.sql']);
     expect(d.db().prepare('SELECT COUNT(*) FROM delivery_door_payments').pluck().get()).toBe(0);
     d.h.hub.deps.projections.catchUp(d.db(), 'branch-1');
     expect(all()).toBe(before);

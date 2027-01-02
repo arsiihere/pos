@@ -10,6 +10,8 @@ export const ItemRemovedPayload = z.object({
   // last live line (the order is cancelled); 04's reason codes, the note as ItemVoided's
   reason_code: z.enum(VOID_REASON_CODES).optional(),
   note: z.string().max(200).nullable().optional(),
+  // 21 §4: the delivery charge of an order that changed its type; no staff reason (the list of void reasons stays as it is)
+  cause: z.literal('order_change').optional(),
 });
 export type ItemRemovedPayload = z.infer<typeof ItemRemovedPayload>;
 

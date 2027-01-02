@@ -104,6 +104,8 @@ export * from './events/order/HeldOrderSent.v1.js'; // ⚠️ 02b v1.0.38 S6b
 export * from './events/order/PassBagReadyChanged.v1.js';
 export * from './events/order/PassPointLinesMoved.v1.js';
 export * from './events/order/OrderLinesMoved.v1.js'; // 21 §4
+export * from './events/order/OrderEmptied.v1.js';
+export * from './events/order/LinesPackSet.v1.js';
 export * from './events/order/ItemsReleased.v1.js';
 export * from './events/order/SlipWarned.v1.js';
 export * from './events/order/LinePrioritized.v1.js'; // 03a v1.2.10 §4.2 (STAB-7)

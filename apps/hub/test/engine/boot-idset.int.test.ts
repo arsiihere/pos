@@ -222,9 +222,10 @@ describe('03a boot step 3: the engine-lane id sets', () => {
   // 03a v1.2 §3.12 (E-4, 15b check S-4, S-5): the full statement, whitespace collapsed.
   const BOOT_READ_SQL = [
     "SELECT event_type, CASE event_type WHEN 'ItemAdded' THEN json_extract(payload, '$.order_item_id') ELSE json_extract(payload, '$.order_id') END AS id FROM events",
-    "WHERE branch_id = ? AND stream_type = 'order' AND seq > ? AND event_type IN ('ItemAdded', 'OrderPlaced', 'OrderLinesAdded')",
+    "WHERE branch_id = ? AND stream_type = 'order' AND seq > ? AND event_type IN ('ItemAdded', 'OrderPlaced', 'OrderLinesAdded', 'OrderLinesMoved')",
     "AND ((event_type = 'ItemAdded' AND (json_extract(payload, '$.served_from_zone_id') IS NOT NULL OR json_extract(payload, '$.line_kind') = 'deal'))",
     "OR (event_type = 'OrderPlaced' AND json_array_length(payload, '$.order_item_ids') = 0)",
+    "OR (event_type = 'OrderLinesMoved' AND json_array_length(payload, '$.groups') = 0)", // 21 §4
     "OR (event_type = 'OrderLinesAdded' AND json_extract(payload, '$.order_header') IS NOT NULL AND json_array_length(payload, '$.order_item_ids') > 0))",
     'ORDER BY seq',
   ].join(' ');

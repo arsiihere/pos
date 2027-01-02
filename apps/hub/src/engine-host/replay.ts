@@ -116,9 +116,10 @@ export function readStockVersion(db: Database.Database, branchId: string): numbe
 // ready-items-only orders (OrderPlaced with empty order_item_ids) add their id; an OrderLinesAdded with order_header and
 // non-empty order_item_ids removes its order id. ORDER BY seq is the index order (no sort step, test 130).
 const UNTRACKED_IDS_SQL = `SELECT event_type, CASE event_type WHEN 'ItemAdded' THEN json_extract(payload, '$.order_item_id') ELSE json_extract(payload, '$.order_id') END AS id FROM events
-WHERE branch_id = ? AND stream_type = 'order' AND seq > ? AND event_type IN ('ItemAdded', 'OrderPlaced', 'OrderLinesAdded')
+WHERE branch_id = ? AND stream_type = 'order' AND seq > ? AND event_type IN ('ItemAdded', 'OrderPlaced', 'OrderLinesAdded', 'OrderLinesMoved')
   AND ((event_type = 'ItemAdded' AND (json_extract(payload, '$.served_from_zone_id') IS NOT NULL OR json_extract(payload, '$.line_kind') = 'deal'))
     OR (event_type = 'OrderPlaced' AND json_array_length(payload, '$.order_item_ids') = 0)
+    OR (event_type = 'OrderLinesMoved' AND json_array_length(payload, '$.groups') = 0)
     OR (event_type = 'OrderLinesAdded' AND json_extract(payload, '$.order_header') IS NOT NULL AND json_array_length(payload, '$.order_item_ids') > 0))
 ORDER BY seq`;
 
