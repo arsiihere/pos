@@ -100,6 +100,12 @@ export interface LineRowProps {
   allergyChips?: readonly string[];
 }
 
+/** "Taken back 8:14, Ali" */
+const takenBackText = (b: NonNullable<PointLine['taken_back']>, utcOffsetMs: number): string => {
+  const time = timeText(b.at, utcOffsetMs);
+  return b.by_name === null ? fill(t('tb.taken_at'), { time }) : fill(t('tb.taken_by'), { time, name: b.by_name });
+};
+
 export function LineRow({ line, view, action, of, split, counter = false, utcOffsetMs = 0, flash = false, nowMs, allergyChips = [] }: LineRowProps) {
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const allergy = isAllergyNote(line.kitchen_note, allergyChips);
@@ -158,6 +164,12 @@ export function LineRow({ line, view, action, of, split, counter = false, utcOff
           <b>{t('pass.r4.made_again')}</b>
           {line.stage !== 'done' && !line.handed_over && line.made_again.ready_ms !== null && <> · {fill(t('pass.r4.made_again_ready'), { time: timeText(line.made_again.ready_ms, utcOffsetMs) })}</>}
           {nowMs !== undefined && !line.handed_over && <> · {fill(t('pass.r4.guest_waits'), { n: String(Math.max(0, Math.floor((nowMs - line.made_again.since_ms) / 60_000))) })}</>}
+        </span>
+      )}
+      {/* 24 §2: given out by mistake and taken back, until it is given out again */}
+      {line.taken_back !== undefined && !line.handed_over && (
+        <span className="pl__o pl__back" data-taken-back="">
+          {takenBackText(line.taken_back, utcOffsetMs)}
         </span>
       )}
       {extra.length > 0 && (

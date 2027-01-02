@@ -283,6 +283,8 @@
 .pu .pc.pc--r3 .pc__lt.pc__lt--what .pi { flex: none; }
 /* KR4-11: made again */
 .pu .pc .pl.pl--r3 .pl__o.pl__again { color: var(--r3-orange); font-size: 14px; font-weight: 700; }
+/* 24 §2: "Taken back 8:14, Ali" */
+.pu .pc .pl.pl--r3 .pl__o.pl__back { color: var(--info-ink, #1d4ed8); font-size: 14px; font-weight: 700; }
 .pu .pc .pl.pl--r3 .pl__o.pl__al { padding-inline-end: 6px; }
 .pu .pc.pc--r3 > .pc__al { padding: 0 10px 6px; }
 /* the late card's edge stays whole beside its orange rows */

@@ -19,6 +19,8 @@ export interface MotionInput {
   lateRows?: readonly string[];
   /** ⚠️ 03b v1.0.48 KQ28-6: the card's rows of a "Ready at once" (counter) station */
   counterRows?: readonly string[];
+  /** 24 T-4: the card's dishes that were taken back, `id:when` — a new one brings no buzz and no flash with it */
+  back?: readonly string[];
 }
 
 export interface MotionMemory {
@@ -51,6 +53,7 @@ export function motionOf(): MotionMemory {
   const activeRows = new Map<string, number>();
   let became = 0;
   const counterSeen = new Set<string>();
+  let backSeen = new Set<string>();
   let arrived = 0;
   const busy = () => active.size + activeRows.size;
   return {
@@ -70,6 +73,7 @@ export function motionOf(): MotionMemory {
       const rowsNow = new Set(cards.flatMap((c) => c.lateRows ?? []));
       if (prev !== null) {
         for (const c of cards) {
+          if ((c.back ?? []).some((b) => !backSeen.has(b))) continue; // 24 T-4
           const p = prev.get(c.key);
           let kind: CardMotion | null = null;
           if (!seen.has(c.key)) kind = 'new';
@@ -90,11 +94,12 @@ export function motionOf(): MotionMemory {
         for (const id of c.counterRows ?? []) {
           if (counterSeen.has(id)) continue;
           counterSeen.add(id);
-          if (prev !== null) arrived += 1;
+          if (prev !== null && !(c.back ?? []).some((b) => b.startsWith(`${id}:`))) arrived += 1;
         }
       for (const c of cards) seen.add(c.key);
       prev = new Map(cards.map((c) => [c.key, { ready: c.ready, late: c.late }]));
       prevRows = rowsNow;
+      backSeen = new Set(cards.flatMap((c) => c.back ?? []));
       return new Map([...active].map(([k, a]) => [k, a.kind]));
     },
     rows: () => new Set(activeRows.keys()),

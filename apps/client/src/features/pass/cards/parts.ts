@@ -46,8 +46,9 @@ export function groupLines(lines: readonly PointLine[]): PassRow[] {
     waiting.delete(of!); // a second load of the same dish keeps its own row
     return { ...row, line: { ...row.line, units: row.line.units + n }, split: { cooking: row.line.units, waiting: n } };
   };
+  // 24 §2: + a piece taken back is its own row (it says so)
   // ⚠️ 03b v1.0.13 §3.4 (STAB-6): + load_id at a batch station, so each round is its own row (card, pick sheet, hand-over)
-  return groupByPartOf(lines.filter((l) => !waits(l)), (l) => (l.part_of === undefined || l.part_of === null ? null : `${l.part_of} ${l.stage} ${l.handed_over ? 1 : 0} ${l.load_id ?? ''}`)).map((parts) => {
+  return groupByPartOf(lines.filter((l) => !waits(l)), (l) => (l.part_of === undefined || l.part_of === null ? null : `${l.part_of} ${l.stage} ${l.handed_over ? 1 : 0} ${l.load_id ?? ''} ${l.handed_over ? '' : (l.taken_back?.at ?? '')}`)).map((parts) => {
     const first = parts[0]!;
     if (parts.length === 1) return { line: first, parts, ...ofPart(first) };
     return {

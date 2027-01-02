@@ -27,6 +27,7 @@ import { Loading, Offline } from './states/Offline';
 import { PointArchived, watchPoint } from './states/PointArchived';
 import { PointRetired } from './states/PointRetired';
 import { ReadOnly } from './states/ReadOnly';
+import { GivenOutSheet } from '../take-back/GivenOutSheet';
 import { PassGrid } from './PassGrid';
 import { cardSpan, dishColumns, estimateHeight, fitsGap, spreadable } from './layout';
 import { buzzSettingsOf, pageBuzz } from './buzz';
@@ -359,22 +360,33 @@ export function PassScreen() {
   const counts = typeCounts(allBags.map((b) => b.card));
   const countKey = PASS_FILTERS.map((f) => (f === 'all' ? allBags.length : counts[f])).join(',');
   const bar = shell.bar;
+  // 24 §2, T-12: "Given out" in the head (picture 25), for who runs the Pass; off without the hub
+  const [givenOut, setGivenOut] = useState(false);
+  const mayRun = shell.permissions.allowed('run-pass') && shell.me !== null && !archived;
+  const givenOutButton = mayRun ? (
+    <button type="button" className="btn pgiven" data-given-out-open="" disabled={!shell.online} title={shell.online ? undefined : t('tb.offline')} onClick={() => setGivenOut(true)}>
+      {t('tb.given_out')}
+    </button>
+  ) : null;
   useEffect(() => {
     if (bar === undefined) return;
     const n = countKey.split(',').map(Number);
     bar.set(
-      <nav className="seg pfilter pfilter--bar" aria-label={t('pass.filter.label')}>
-        {PASS_FILTERS.map((f, i) => (
-          <button key={f} type="button" data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-            {f === 'takeaway' && <BagIcon />}
-            {t(`pass.filter.${f}`)}
-            {/* ⚠️ 03b v1.0.45 KR3-7: a count on every tab, 0 included */}
-            <span className="n num">{n[i] ?? 0}</span>
-          </button>
-        ))}
-      </nav>,
+      <>
+        <nav className="seg pfilter pfilter--bar" aria-label={t('pass.filter.label')}>
+          {PASS_FILTERS.map((f, i) => (
+            <button key={f} type="button" data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {f === 'takeaway' && <BagIcon />}
+              {t(`pass.filter.${f}`)}
+              {/* ⚠️ 03b v1.0.45 KR3-7: a count on every tab, 0 included */}
+              <span className="n num">{n[i] ?? 0}</span>
+            </button>
+          ))}
+        </nav>
+        {givenOutButton}
+      </>,
     );
-  }, [bar, filter, countKey]);
+  }, [bar, filter, countKey, mayRun, shell.online]);
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, replaces the tap hold of v1.0.33 – v1.0.39): one fixed card height for the screen
@@ -472,6 +484,7 @@ export function PassScreen() {
         // ⚠️ KR3-18 / KR3-20: the dishes the ONE rule calls late now (they flash and buzz when they become so)
         // ⚠️ 03b v1.0.48 KQ28-6: the card's counter rows (their arrival buzzes)
         counterRows: b.orders.flatMap((x) => x.lines.filter((l) => counterStations.has(l.station_id)).map((l) => l.order_item_id)),
+        back: b.orders.flatMap((x) => x.lines.flatMap((l) => (l.taken_back === undefined || l.handed_over ? [] : [`${l.order_item_id}:${l.taken_back.at}`]))),
         lateRows: b.orders.flatMap((x) =>
           x.lines.filter((l) => {
             const k = dishLate(l, { nowMs, dueAt: dueOf(l.order_item_id), counter: counterStations.has(l.station_id), oneTap: oneTap.has(l.station_id) })?.kind;
@@ -582,6 +595,7 @@ export function PassScreen() {
           ))}
         </div>
       )}
+      {bar === undefined && givenOutButton}
       <div className="pscroll" ref={listRef}>
         {shown.length === 0 ? (
           <div className="empty empty--pass">
@@ -1033,6 +1047,7 @@ export function PassScreen() {
           )}
         </div>
       </div>
+      {givenOut && <GivenOutSheet onClose={() => setGivenOut(false)} />}
       {askBag !== undefined && (
         <CardLayer>
           <AskSheet
