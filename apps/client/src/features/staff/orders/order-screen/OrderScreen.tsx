@@ -2198,7 +2198,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (l.deal_id !== undefined) return { qty: l.quantity ?? 1, name: config.deals.find((x) => x.deal_id === l.deal_id)?.name ?? '' };
     const item = config.items.find((i) => i.item_id === l.item_id);
     const v = item?.variant_name ?? null;
-    return { qty: l.quantity ?? 1, name: item === undefined ? '' : v !== null && !item.name.includes(v) ? `${item.name} ${v}` : item.name };
+    return { qty: l.quantity, name: item === undefined ? '' : v !== null && !item.name.includes(v) ? `${item.name} ${v}` : item.name, ...(item === undefined ? {} : { sale_unit: item.sale_unit }) };
   });
   const deliveryPanelOf = (part: 'all' | 'address' | 'order') =>
     deliveryCfg === null ? null : (
