@@ -138,7 +138,7 @@ test('[01d QA26-5] escalated requests reach only who may answer: Sana\'s counter
   const phone = await imranPhone(browser, g, PHONE);
   const counter = await ui.screenOn(browser, g.baseURL, g.counter1, { viewport: { width: 1568, height: 711 } });
   try {
-    await ui.signIn(counter.page, PEOPLE.sana.name, PEOPLE.sana.pin);
+    await ui.signInLanded(counter.page, PEOPLE.sana.name, PEOPLE.sana.pin);
     await counter.page.evaluate(() => (window.location.hash = '#/bills'));
     await expect(counter.page.locator('[data-mine]')).toBeVisible({ timeout: 15_000 });
     const comp = await (await seated(request, 'Family 1')).ask();
@@ -217,7 +217,7 @@ for (const lang of ['en', 'ur'] as const)
   test(`[01d QA26-3 integration] (${lang}) every Manager tools page at 390 × 844 and 1568 × 711, top to end: no control ever lies under the alert band or another part of the page; the page's last control is reachable at its end`, async ({ browser }) => {
     for (const vp of [PHONE, { width: 1568, height: 711 }]) {
       const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: vp, lang });
-      await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
+      await ui.signInLanded(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, vp.width < 600);
       try {
         for (const hash of MGR_PAGES) {
           const what = `QA26-3 integ ${lang} ${vp.width} ${hash}`;
