@@ -48,6 +48,8 @@ interface Row {
   weight_pending: 0 | 1; // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): line_total_minor IS NULL (02b §3.6 Weigh later)
   wanted_g: number | null; // 02q §3.9
   qr: 0 | 1; // 02q §8.2
+  taken_back_at: number | null; // 24 §3
+  taken_back_by_name: string | null;
   parent_kind: Row['line_kind'] | null;
   parent_name: string | null;
   children: string; // JSON [{ id, name, live }] of the line's option children
@@ -65,7 +67,7 @@ interface Row {
 const SQL = `
 SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units - l.removed_units - l.voided_units AS live_units,
        l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.wanted_g, (o.guest_member_id IS NOT NULL) AS qr, o.order_type, o.business_date, ${rootPlacedAtSql('o')} AS root_placed_at, o.bill_key, o.token, o.car_number, o.car_type, o.order_note,
-       s.display_name AS placed_by_name,
+       s.display_name AS placed_by_name, l.taken_back_at, tb.display_name AS taken_back_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('id', c.order_item_id, 'name', c.name, 'live', c.units - c.removed_units - c.voided_units))
           FROM (SELECT * FROM order_lines c0
@@ -78,6 +80,7 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.quantity
   JOIN order_lines l ON l.order_item_id = j.value
   JOIN orders o ON o.order_id = l.order_id
   LEFT JOIN staff s ON s.staff_id = o.placed_by
+  LEFT JOIN staff tb ON tb.staff_id = l.taken_back_by
   LEFT JOIN order_lines p ON p.order_item_id = l.parent_order_item_id
   LEFT JOIN order_lines r ON r.order_item_id = l.return_of
   LEFT JOIN orders ro ON ro.order_id = r.order_id`;
@@ -137,18 +140,8 @@ export function plainOptionTexts(
   );
 }
 
-/** §4.2: details of the engine lines among `order_item_ids`; 2 statements (none for an empty list). */
-export function buildLineDetails(db: Database.Database, state: EngineState, order_item_ids: readonly string[]): Map<string, LineDetail> {
-  const out = new Map<string, LineDetail>();
-  if (order_item_ids.length === 0) return out;
-  const rows = (db.prepare(SQL).all(JSON.stringify(order_item_ids)) as Row[]).filter(
-    (r) => state.lines[r.order_item_id] !== undefined && r.line_kind !== 'deal',
-  );
-  const dineIn = new Set<string>();
-  for (const r of rows) {
-    if (r.order_type === 'dine_in') dineIn.add(r.order_id);
-    if (r.r_order_type === 'dine_in' && r.r_order_id !== null) dineIn.add(r.r_order_id);
-  }
+/** How the orders are named on a screen (the current table, "T7 + T8"; "Token 14"; the car): 1 statement with a dine-in order, + 1 for cleared tables. */
+export function identifierOf(db: Database.Database, state: EngineState, dineIn: ReadonlySet<string>): (o: OrderPart) => Identifier {
   const tables = currentTableOf(db, [...dineIn]);
   // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): a dine-in order with no current table whose seating was CLOSED by CleanTable
   // (`close_reason = 'cleaned'`) is "table cleared": its food stays on the Pass. 1 statement, only for such orders.
@@ -157,7 +150,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
   const config = branchConfig();
   const tableNames = new Map((config?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
 
-  const identifier = (o: OrderPart): Identifier => {
+  return (o) => {
     if (o.order_type === 'dine_in') {
       const current = tables.get(o.order_id);
       // Primary first, then the joined tables in join order; with no seating row, the engine's table at submit.
@@ -174,6 +167,21 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
     if (o.order_type === 'delivery') return { kind: 'delivery', token: o.token ?? 0, date: tokenDate(state, o) };
     return { kind: 'parking', car_number: o.car_number ?? '', car_type: o.car_type ?? 'sedan' };
   };
+}
+
+/** §4.2: details of the engine lines among `order_item_ids`; 2 statements (none for an empty list). */
+export function buildLineDetails(db: Database.Database, state: EngineState, order_item_ids: readonly string[]): Map<string, LineDetail> {
+  const out = new Map<string, LineDetail>();
+  if (order_item_ids.length === 0) return out;
+  const rows = (db.prepare(SQL).all(JSON.stringify(order_item_ids)) as Row[]).filter(
+    (r) => state.lines[r.order_item_id] !== undefined && r.line_kind !== 'deal',
+  );
+  const dineIn = new Set<string>();
+  for (const r of rows) {
+    if (r.order_type === 'dine_in') dineIn.add(r.order_id);
+    if (r.r_order_type === 'dine_in' && r.r_order_id !== null) dineIn.add(r.r_order_id);
+  }
+  const identifier = identifierOf(db, state, dineIn);
 
   for (const r of rows) {
     const line = state.lines[r.order_item_id]!;
@@ -237,6 +245,7 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       ...(r.qr === 1 ? { qr: true as const } : {}),
       ...(r.wanted_g !== null && r.weight_pending === 1 ? { wanted_g: r.wanted_g } : {}),
       ...(late === undefined ? {} : { late }),
+      ...(r.taken_back_at === null ? {} : { taken_back: { at: r.taken_back_at, by_name: r.taken_back_by_name, started_at: line.started_at } }), // 24 §2, same statement
     });
   }
   return out;

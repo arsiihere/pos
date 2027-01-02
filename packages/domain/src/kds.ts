@@ -53,6 +53,8 @@ export interface LineDetail {
   wanted_g?: number;
   /** ⚠️ 23 v0.2 E-11a: the dish's own late times, worked out by the hub; absent = all as usual */
   late?: LateRuleValues;
+  /** 24 §2: the dish was given out and taken back: when, by whom (a name) and, when it went back to the kitchen, its old Start */
+  taken_back?: { at: number; by_name: string | null; started_at: number | null };
 }
 
 // 03b v1.0.11 §3.3, §3.4, 03c v1.0.15 §3.3 (STAB-5): a slot-station line of quantity n is sent as n one-unit parts

@@ -9,6 +9,7 @@ export * from './line-total.js';
 export * from './menu-lines.js';
 export * from './alert-constants.js';
 export * from './kds.js';
+export * from './given-out.js'; // 24 v0.3 §2
 export * from './late.js';
 export * from './dish-late.js';
 export * from './allergy.js';

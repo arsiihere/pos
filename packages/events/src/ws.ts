@@ -165,6 +165,8 @@ export const LineDetailSchema = z.object({
       stands_min: z.union([z.number(), z.literal('off')]),
     })
     .optional(),
+  // 24 §2: given out and taken back ("Taken back 8:14, Ali"). Additive, optional
+  taken_back: z.object({ at: z.number().int(), by_name: z.string().nullable(), started_at: z.number().int().nullable() }).optional(),
 });
 
 // ⚠️ 03b v1.0.55 KR4-11: a dish made again after the guest sent it back. `since_ms` = when it was sent back (the guest

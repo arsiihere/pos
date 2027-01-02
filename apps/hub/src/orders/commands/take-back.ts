@@ -1,7 +1,6 @@
 // 24 v0.3 TakeBack: dishes given out by mistake go back to the Pass as ready, or to their station when nobody marked them
 // done. Only where the food is changes: no amount, no stock, no slip (T-1a, T-6). Not queueable (T-12). The right is
 // checked here (HANDLER_CHECKED_COMMANDS, T-8).
-// Order of checks: payload → order (404) → who may hand over this order (403) → cancelled → day closed for it → a delivery
 // Order of checks: payload → order (404) → who may hand over this order, and has one of the roles set (403, T-8) → cancelled
 // → day closed for it → a delivery that is not `waiting` → a paid bill when that is switched off → each named row → the OK
 // (T-10): given at once by who holds `approve-void` (on a device that is not listed with their own PIN), else one request. A row nobody has given out (any more) is skipped, so two people tapping at once
@@ -45,14 +44,22 @@ type TakenBackLine = ItemsTakenBackPayload['lines'][number];
 
 const wrongStage = (order_item_id: string, stage: string): DomainError => new DomainError('ITEM_WRONG_STAGE', { order_item_id, stage });
 
+/** What the checks of the person read: a command's ctx, or a query's (queries/given-out.ts). */
+export interface TakeBackAsk {
+  db: Database.Database;
+  directory: CommandCtx['directory'];
+  staffId: string | null;
+}
+const askOf = (ctx: CommandCtx): TakeBackAsk => ({ db: ctx.tx.db, directory: ctx.directory, staffId: ctx.actor.staffId });
+
 /** T-8 "can hand over": may run the Pass, or may mark this order served (02b §3.14 scope). */
-function requireHandsOver(ctx: CommandCtx, order: ScopedOrder): void {
-  const staffId = ctx.actor.staffId;
+export function requireHandsOver(ctx: TakeBackAsk, order: ScopedOrder): void {
+  const { staffId } = ctx;
   const served = staffId === null ? null : ctx.directory.resolve(staffId, 'mark-served');
   if (staffId !== null) {
     if (ctx.directory.resolve(staffId, 'run-pass').grant === 'allowed') return;
     if (served?.grant === 'allowed') {
-      const tables = order.order_type === 'dine_in' && served.scope === 'my_floors' ? currentTableOf(ctx.tx.db, [order.order_id]) : null;
+      const tables = order.order_type === 'dine_in' && served.scope === 'my_floors' ? currentTableOf(ctx.db, [order.order_id]) : null;
       if (orderCovered(order, { staffId, resolution: served }, tables, (id) => ctx.directory.floorsOf(id))) return;
       throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', order_ids: [order.order_id] });
     }
@@ -61,20 +68,20 @@ function requireHandsOver(ctx: CommandCtx, order: ScopedOrder): void {
 }
 
 /** T-8 `handover.back_who`: one of the roles set, too. A role that is gone falls out; none left = everybody. */
-function requireRole(ctx: CommandCtx): void {
+export function hasRole(ctx: TakeBackAsk): boolean {
   const set = orderRuleNow('handover.back_who');
-  if (set === 'all') return;
+  if (set === 'all') return true;
   const roles = ctx.directory.rolesThere(set);
-  const mine = ctx.directory.get(ctx.actor.staffId!)?.role_ids ?? [];
-  if (roles.length > 0 && !mine.some((id) => roles.includes(id))) throw new DomainError('PERMISSION_DENIED', { reason: 'not_in_roles' });
+  const mine = ctx.directory.get(ctx.staffId!)?.role_ids ?? [];
+  return roles.length === 0 || mine.some((id) => roles.includes(id));
 }
 
-/** T-10: is an OK needed, and who gives it: the caller themself, or somebody who is asked. */
-function okOf(ctx: CommandCtx, pin: string | undefined): 'not_needed' | 'own' | 'ask' {
+/** T-10: is an OK needed, and who gives it: the caller (`own`; `pin` = with their own PIN), or somebody who is asked. */
+export function okOf(ctx: TakeBackAsk): 'not_needed' | 'own' | 'pin' | 'ask' {
   if (orderRuleNow('handover.back_ok') === 'no') return 'not_needed';
-  const held = ctx.directory.resolve(ctx.actor.staffId!, 'approve-void');
-  // a device that is not on the list hides the right (05a L-1): there it counts with the person's own PIN, already checked
-  return held.grant === 'allowed' || (held.masked === 'listed_only' && pin !== undefined) ? 'own' : 'ask';
+  const held = ctx.directory.resolve(ctx.staffId!, 'approve-void');
+  // a device that is not on the list hides the right (05a L-1): there it counts with the person's own PIN
+  return held.grant === 'allowed' ? 'own' : held.masked === 'listed_only' ? 'pin' : 'ask';
 }
 
 interface HandedRow {
@@ -85,7 +92,7 @@ interface HandedRow {
 }
 
 /** 1 statement: the hand-overs the rows are in. */
-function handedRows(db: Database.Database, ids: readonly string[]): Map<string, HandedRow> {
+export function handedRows(db: Database.Database, ids: readonly string[]): Map<string, HandedRow> {
   const rows = db
     .prepare(
       `SELECT l.order_item_id, l.handover_id, h.handed_at, h.receiver_staff_id
@@ -97,7 +104,7 @@ function handedRows(db: Database.Database, ids: readonly string[]): Map<string, 
 }
 
 /** T-7: the rows whose money was given back whole (05's rule: every live invoice with it returned it). */
-function refundedRows(db: Database.Database, lines: readonly LineView[]): Set<string> {
+export function refundedRows(db: Database.Database, lines: readonly LineView[]): Set<string> {
   const ids = JSON.stringify(lines.map((l) => l.order_item_id));
   const bills = db
     .prepare('SELECT DISTINCT r.bill_id FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE l.order_item_id IN (SELECT value FROM json_each(?))')
@@ -111,7 +118,7 @@ function refundedRows(db: Database.Database, lines: readonly LineView[]): Set<st
 }
 
 /** Sent back or remade: 02b §3.8 writes a new row with `return_of`. */
-const sentBack = (l: LineView, lines: readonly LineView[]): boolean => l.returned_units > 0 || lines.some((r) => r.return_of === l.order_item_id && r.live_units > 0);
+export const sentBack = (l: LineView, lines: readonly LineView[]): boolean => l.returned_units > 0 || lines.some((r) => r.return_of === l.order_item_id && r.live_units > 0);
 
 /** Where the row stands now: its own point, or the one the routing picks when that is archived (T-9; as ReturnToKitchen D7). */
 function standsAt(at: { station_id: string; point_id: string | null; carry_ms: number }, order_type: OrderType): { point_id: string | null; carry_ms: number } {
@@ -153,7 +160,7 @@ function rowOf(history: OrderHistory, id: string): RowHistory {
 /** What is read of the order: `servingOrders` (mark-served.ts). */
 export type TakeableOrder = ScopedOrder & HandoverFacts;
 /** The part of a command's ctx the work below needs: the answer to a request has it too. */
-export type TakeBackCtx = Pick<CommandCtx, 'state' | 'clock'> & { tx: Pick<CommandCtx['tx'], 'db'> };
+export type TakeBackCtx = Pick<CommandCtx, 'state'> & { clock: Pick<CommandCtx['clock'], 'branchNow'>; tx: Pick<CommandCtx['tx'], 'db'> };
 
 /** T-7, for the whole order: why nothing of it can be taken back now, or null. */
 export function orderRefusal(db: Database.Database, order: TakeableOrder): 'cancelled' | 'day_closed' | 'on_trip' | 'billed' | null {
@@ -276,18 +283,19 @@ function takeBack(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
   const { order_id } = p;
   const order = servingOrders(db, [order_id]).get(order_id);
   if (order === undefined) throw new DomainError('ORDER_NOT_FOUND', { order_id });
-  requireHandsOver(ctx, order);
-  requireRole(ctx);
+  const ask = askOf(ctx);
+  requireHandsOver(ask, order);
+  if (!hasRole(ask)) throw new DomainError('PERMISSION_DENIED', { reason: 'not_in_roles' });
   requireTakeable(db, order, p.order_item_ids[0]!);
   const rows = rowsToTakeBack(db, order, p.order_item_ids);
   const { skipped } = rows;
   if (rows.back.length === 0) return { events: [], result: { taken_back: [], skipped, request_id: null } };
-  const okBy = okOf(ctx, p.pin);
-  if (okBy === 'ask') {
+  const okBy = okOf(ask);
+  if (okBy === 'ask' || (okBy === 'pin' && p.pin === undefined)) {
     const asked = askTakeBack(ctx, rows);
     return { events: asked.events, result: { taken_back: [], skipped, request_id: asked.alert_id } };
   }
-  const by = { actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId, ok_alert_id: null, ok_by_staff_id: okBy === 'own' ? ctx.actor.staffId : null };
+  const by = { actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId, ok_alert_id: null, ok_by_staff_id: okBy === 'not_needed' ? null : ctx.actor.staffId };
   return { events: [takenBackDraft(ctx, rows, by)], result: { taken_back: rows.back.map((l) => l.order_item_id), skipped, request_id: null } };
 }
 

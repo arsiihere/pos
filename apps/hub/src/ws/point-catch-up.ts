@@ -540,6 +540,25 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
       }
     }
 
+    // 24 §2: dishes taken back → every Pass socket's full view: an order that had left is on the Pass again, with its
+    // placed time, PAID and the time each dish stands. Few a day; the view replaces this commit's frames.
+    if (appended.some((e) => e.event_type === 'ItemsTakenBack')) {
+      const as_of_seq = appended[appended.length - 1]!.seq;
+      const views = new Map<string, PointViewBody>();
+      const ws = wsHubFor(app);
+      for (const s of sessions) {
+        if (refreshed.has(s.sessionId)) continue;
+        const view = views.get(s.point_id) ?? pointViewBody(deps.db, state, s.point_id, now);
+        views.set(s.point_id, view);
+        given.set(s.sessionId, new Set(bodyIds(view)));
+        metaGiven.set(s.sessionId, new Map());
+        holdView(s.sessionId, view);
+        refreshed.add(s.sessionId);
+        const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> };
+        ws.sendToSessions([s.sessionId], frame);
+      }
+    }
+
     // B3-3 (§6.16, v1.0.4): lines whose live units changed in this commit (memory), sent again to sockets holding them.
     const changed = new Set<string>();
     for (const e of appended) {
