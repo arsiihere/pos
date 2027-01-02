@@ -25,18 +25,21 @@ afterEach(() => {
 
 const NAMES = new Map([['BR1', 'Main branch'], ['BR2', 'Second branch']]);
 type Put = (body: PutTypePricesBody) => Response;
-async function open(branches: Record<string, TypePricesData>, put?: Put): Promise<Call[]> {
+async function open(branches: Record<string, TypePricesData>, put?: Put, get?: (id: string) => TypePricesData | 'down' | null, start = 'BR1'): Promise<Call[]> {
   const now = { ...branches };
   const { api, calls } = fakeApi((call) => {
     const id = new URL(call.url, 'http://x').searchParams.get('branch_id')!;
-    if (call.method === 'GET') return ok(TypePricesData.parse(now[id]));
+    if (call.method === 'GET') {
+      const other = get?.(id) ?? null;
+      return other === 'down' ? fail(500, 'INTERNAL', {}) : ok(TypePricesData.parse(other ?? now[id]));
+    }
     const body = PutTypePricesBody.parse(call.body);
     const answer = put?.(body) ?? ok({ branch_id: body.branch_id, version: 'v2' });
     if (answer.ok) now[body.branch_id] = { ...now[body.branch_id]!, percents: body.percents, fixed: body.fixed, version: 'v2' };
     return answer;
   });
   const Host = () => {
-    const [id, setId] = useState('BR1');
+    const [id, setId] = useState(start);
     return <TypePricesView key={id} api={api} branchId={id} branchIds={Object.keys(branches)} onBranch={setId} />;
   };
   await m.render(<BranchNames.Provider value={NAMES}><GuardProvider><Host /></GuardProvider></BranchNames.Provider>);
@@ -160,6 +163,73 @@ describe('[20 §5] prices by order type', () => {
     await click(b('Do not copy'));
     expect(cell('delivery', 'item|I_KARAHI').textContent).toBe('1,400');
     expect(b('Check and save').disabled).toBe(true);
+  });
+
+  const gone = (o: Partial<TypePricesData> = {}): TypePricesData => {
+    const { things, ...menu } = aMenu(o);
+    return { ...menu, things: things.filter((x) => x.ref_id !== 'I_KARAHI') };
+  };
+  const KARAHI = { order_type: 'delivery', kind: 'item', ref_id: 'I_KARAHI', price_minor: 137_500 } as const;
+
+  it('"Use mine" after a dish with a fixed price left the branch: its price is not sent again, the save goes', async () => {
+    const branches = { BR1: aMenu({ fixed: [KARAHI] }) };
+    let first = true;
+    const calls = await open(branches, () => {
+      if (!first) return ok({ branch_id: 'BR1', version: 'v3' });
+      first = false;
+      return fail(409, 'CONFIG_STALE', { entity: 'type_prices', id: 'BR1' });
+    }, () => (first ? null : gone({ version: 'v2', fixed: [KARAHI], sleeping: [{ kind: 'item', ref_id: 'I_KARAHI' }] as never })));
+    setValue(percent('parking'), '5');
+    await click(b('Check and save'));
+    await click(button(dialog(), 'Save for Main branch'));
+    await click(button(dialog(), 'Use mine'));
+    await click(button(dialog(), 'Save for Main branch'));
+    expect(puts(calls).at(-1)).toMatchObject({ version: 'v2', percents: [{ order_type: 'parking', percent_bp: 500 }], fixed: [] });
+  });
+
+  it('a price typed for a dish that left the menu meanwhile: said, the page has the menu of now, the rest is kept and goes', async () => {
+    let first = true;
+    const calls = await open({ BR1: aMenu() }, () => {
+      if (!first) return ok({ branch_id: 'BR1', version: 'v2' });
+      first = false;
+      return fail(422, 'CONFIG_REFERENCE_INVALID', {});
+    }, () => (first ? null : gone()));
+    setValue(percent('parking'), '5');
+    await click(cell('delivery', 'item|I_KARAHI'));
+    await click(dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!);
+    setValue(dialog().querySelector<HTMLInputElement>('input:not([type="radio"])')!, '1375');
+    await click(button(dialog(), 'Use this price'));
+    await click(b('Check and save'));
+    await click(button(dialog(), 'Save for Main branch'));
+    expect(m.container.textContent).toContain('The menu has changed');
+    expect(cell('delivery', 'item|I_KARAHI')).toBeNull();
+    expect(percent('parking').value).toBe('5');
+    await click(b('Check and save'));
+    await click(button(dialog(), 'Save for Main branch'));
+    expect(puts(calls).at(-1)).toMatchObject({ percents: [{ order_type: 'parking', percent_bp: 500 }], fixed: [] });
+  });
+
+  it("P-2: a deal's surcharge that would be replaced is marked like every other price of the count", async () => {
+    const all = (percent_bp: number) => [{ order_type: 'delivery' as const, category_id: null, percent_bp }];
+    await open({ BR1: aMenu({ percents: all(2_000) }), BR2: aMenu({ branch_id: 'BR2', percents: all(500) }) });
+    await click(b('Copy to another branch'));
+    await click(button(dialog(), 'Second branch'));
+    const marks = [...m.container.querySelectorAll('.tp-was')];
+    expect(m.container.querySelector('[data-row="deal|D_FAMILY|I_MUTTON|10000"]')!.textContent).toContain('Was Rs 105 here');
+    expect(m.container.textContent).toContain(`${marks.length} prices of this branch would be replaced`);
+  });
+
+  it('P-2: a copy that could not be opened waits for "Try again", and is gone when the page is left', async () => {
+    let down = true;
+    await open({ BR1: aMenu({ percents: [{ order_type: 'delivery', category_id: null, percent_bp: 1_000 }] }), BR2: aMenu({ branch_id: 'BR2' }) }, undefined, (id) => (id === 'BR2' && down ? 'down' : null));
+    await click(b('Copy to another branch'));
+    await click(button(dialog(), 'Second branch'));
+    expect(m.container.textContent).not.toContain('Copied from');
+    await m.render(<p>elsewhere</p>);
+    down = false;
+    await open({ BR2: aMenu({ branch_id: 'BR2' }) }, undefined, undefined, 'BR2');
+    expect(percent('delivery').value).toBe('');
+    expect(m.container.textContent).not.toContain('Copied from');
   });
 
   it('every word stands in Urdu too', async () => {

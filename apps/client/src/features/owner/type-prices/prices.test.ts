@@ -1,6 +1,6 @@
 import type { TypePricesData } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { cellOf, changesOf, copyOnto, draftOf, farOff, parsePercent, percentText, pricerOf, replacedBy, sameSet, sectionsOf, setOf, surchargeOf, type Draft } from './prices';
+import { cellOf, changesOf, copyOnto, draftOf, onlyHere, farOff, parsePercent, percentText, pricerOf, replacedBy, sameSet, sectionsOf, setOf, surchargeOf, type Draft } from './prices';
 import { aMenu } from './test-data';
 
 // 20 §2, §3: what the owner's page works out; the numbers are the spec's examples.
@@ -72,5 +72,20 @@ describe('[20 P-2] copy to another branch', () => {
       fixed: [{ order_type: 'delivery', kind: 'item', ref_id: 'I_KARAHI', price_minor: 137_500 }, { order_type: 'delivery', kind: 'item', ref_id: 'I_ROTI', price_minor: 2_000 }],
     });
     expect([...replacedBy(here, draftOf(here), next)]).toEqual([['delivery|item|I_KARAHI', 140_000]]);
+  });
+
+  it("a category's own 0 % is an answer of this branch: when it goes, its prices are named too", () => {
+    const here = aMenu({ percents: [{ order_type: 'delivery', category_id: 'C_DRINKS', percent_bp: 0 }] });
+    const next = copyOnto(here, draftOf(here), { percents: { 'delivery|C_DRINKS': '+15 %' }, fixed: {} });
+    expect([...replacedBy(here, draftOf(here), next).entries()]).toEqual(expect.arrayContaining([['delivery|item|I_COLA', 15_000], ['delivery|option|O_COLA', 15_000]]));
+  });
+});
+
+describe('[20 §4, §6] what is not sold here any more', () => {
+  it('leaves the page, or no save would ever go', () => {
+    const { things, categories, ...menu } = aMenu();
+    const now = { ...menu, things: things.filter((x) => x.ref_id !== 'I_KARAHI'), categories: categories.filter((c) => c.category_id !== 'C_DRINKS') };
+    const draft: Draft = { percents: { 'delivery|': '+10 %', 'delivery|C_DRINKS': '0 %', 'parking|C_TANDOOR': '+5 %' }, fixed: { 'delivery|item|I_KARAHI': 1, 'delivery|item|I_NAAN': 2 } };
+    expect(onlyHere(now, draft)).toEqual({ percents: { 'delivery|': '+10 %', 'parking|C_TANDOOR': '+5 %' }, fixed: { 'delivery|item|I_NAAN': 2 } });
   });
 });

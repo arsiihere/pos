@@ -8981,6 +8981,7 @@ export const en = {
   'tp.yours': 'Yours',
   'tp.stale_theirs': 'Keep theirs',
   'tp.stale_mine': 'Use mine',
+  'tp.menu_changed': 'The menu has changed. The prices here are for the menu of now: look at them and save again.',
   'tp.hub_not_ready': 'This branch\'s POS needs its update first. The prices start after it.',
   'tp.sleeping': 'Some prices belong to things that are not sold here now. They stay, and count again when the thing is back.',
   'tp.nothing_sold': 'This branch sells nothing yet.',

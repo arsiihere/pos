@@ -135,6 +135,8 @@ export interface Change {
   menu_minor: number;
   was_minor: number;
   now_minor: number;
+  /** what made the price it was: 'menu' = nobody set it */
+  was_by: TypePriceCell['by'];
   by: TypePriceCell['by'];
   percent_bp: number;
 }
@@ -145,9 +147,10 @@ export function changesOf(data: TypePricesData, from: Draft, to: Draft): Change[
     s.rows.flatMap((row) =>
       TYPES.flatMap((type): Change[] => {
         const now = cellOf(after, type, row);
-        const own = { type, by: now.by, percent_bp: now.percent_bp };
+        const was = cellOf(before, type, row);
+        const own = { type, was_by: was.by, by: now.by, percent_bp: now.percent_bp };
         return [
-          { ...own, key: `${type}|${row.key}`, name: nameOf(row.thing), menu_minor: row.thing.menu_minor, was_minor: cellOf(before, type, row).price_minor, now_minor: now.price_minor },
+          { ...own, key: `${type}|${row.key}`, name: nameOf(row.thing), menu_minor: row.thing.menu_minor, was_minor: was.price_minor, now_minor: now.price_minor },
           ...row.surcharges.map((x) => ({ ...own, key: `${type}|${row.key}|${x.key}`, name: `${nameOf(row.thing)} + ${x.name}`, menu_minor: x.menu_minor, was_minor: surchargeOf(before, type, row, x), now_minor: surchargeOf(after, type, row, x) })),
         ];
       }),
@@ -158,17 +161,23 @@ export function changesOf(data: TypePricesData, from: Draft, to: Draft): Change[
 
 // ------------------------------------------------------------------------------------ P-2 "Copy to another branch"
 
-/** This branch's set with the other's laid over it; what only this branch has stays, what it does not sell is left out. */
-export function copyOnto(data: TypePricesData, here: Draft, from: Draft): Draft {
+/** Only what this branch sells now: the cloud takes nothing else, and the page has no cell to take it away (20 §4). */
+export function onlyHere(data: Pick<TypePricesData, 'categories' | 'things'>, draft: Draft): Draft {
   const categories = new Set(['', ...data.categories.map((c) => c.category_id)]);
   const things = new Set(data.things.map((t) => `${t.kind}|${t.ref_id}`));
   return {
-    percents: { ...here.percents, ...Object.fromEntries(Object.entries(from.percents).filter(([key]) => categories.has(key.split('|')[1]!))) },
-    fixed: { ...here.fixed, ...Object.fromEntries(Object.entries(from.fixed).filter(([key]) => things.has(key.slice(key.indexOf('|') + 1)))) },
+    percents: Object.fromEntries(Object.entries(draft.percents).filter(([key]) => categories.has(key.split('|')[1]!))),
+    fixed: Object.fromEntries(Object.entries(draft.fixed).filter(([key]) => things.has(key.slice(key.indexOf('|') + 1)))),
   };
+}
+
+/** This branch's set with the other's laid over it; what only this branch has stays, what it does not sell is left out. */
+export function copyOnto(data: TypePricesData, here: Draft, from: Draft): Draft {
+  const copy = onlyHere(data, from);
+  return { percents: { ...here.percents, ...copy.percents }, fixed: { ...here.fixed, ...copy.fixed } };
 }
 
 /** P-2: this branch's own prices that would be replaced: cell key → what it was. */
 export function replacedBy(data: TypePricesData, here: Draft, next: Draft): Map<string, number> {
-  return new Map(changesOf(data, here, next).flatMap((c) => (c.was_minor !== c.menu_minor || here.fixed[c.key] !== undefined ? [[c.key, c.was_minor] as const] : [])));
+  return new Map(changesOf(data, here, next).flatMap((c) => (c.was_by !== 'menu' ? [[c.key, c.was_minor] as const] : [])));
 }

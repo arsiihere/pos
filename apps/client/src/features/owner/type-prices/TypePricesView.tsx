@@ -17,12 +17,12 @@ import { useDirtyForm, useLeave } from '../guard';
 import { shownRupees } from '../money';
 import { BranchSelect, Page } from '../Shell';
 import { Changes, Money, OnePrice, typeName } from './parts';
-import { badPercents, cellOf, changesOf, copyOnto, draftOf, farOff, fixedKey, nameOf, nothingToRaise, parsePercent, percentKey, percentText, pricerOf, replacedBy, sameSet, sectionsOf, setOf, surchargeOf, TYPES, type Draft, type Row } from './prices';
+import { badPercents, cellOf, changesOf, copyOnto, draftOf, farOff, fixedKey, nameOf, nothingToRaise, onlyHere, parsePercent, percentKey, percentText, pricerOf, replacedBy, sameSet, sectionsOf, setOf, surchargeOf, TYPES, type Draft, type Row } from './prices';
 
 // 20 §5 (pictures 01 to 03b): Menu → Prices by order type (#/type-prices), one branch at a time. Nothing is live before
 // "Check and save" and the save in its summary.
 
-/** P-2: what "Copy to another branch" carries to that branch's page; gone once it is saved, refused or left. */
+/** P-2: what "Copy to another branch" carries to that branch's page: taken by that page when it opens, gone with it. */
 let carried: { to: string; from: string; draft: Draft } | null = null;
 
 const ONE_TYPE = '(max-width: 1023px)';
@@ -34,6 +34,10 @@ interface Stored {
 }
 
 export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: CloudAdmin; branchId: string; branchIds: readonly string[]; onBranch: (id: string) => void }) {
+  const [copy] = useState(() => (carried !== null && carried.to === branchId ? carried : null));
+  useEffect(() => {
+    carried = null;
+  }, []);
   const [stored, setStored] = useState<Stored | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
@@ -70,8 +74,6 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
       if (!live) return;
       if (!r.ok) return setLoadError(errorText(r.error) ?? t('errors.UNKNOWN'));
       const here = draftOf(r.data);
-      const copy = carried !== null && carried.to === branchId ? carried : null;
-      carried = null;
       setStored({ data: r.data, draft: here });
       setDraft(copy === null ? here : copyOnto(r.data, here, copy.draft));
       setCopiedFrom(copy === null ? null : copy.from);
@@ -79,7 +81,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
     return () => {
       live = false;
     };
-  }, [api, branchId, tries]);
+  }, [api, branchId, tries, copy]);
 
   const sections = useMemo(() => (stored === null ? [] : sectionsOf(stored.data)), [stored]);
   const pricer = useMemo(() => (stored === null || draft === null ? null : pricerOf(stored.data, draft)), [stored, draft]);
@@ -139,6 +141,18 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
       setStep(null);
       if (now.ok) setTheirs({ data: now.data, draft: draftOf(now.data) });
       else setError(errorText(now.error));
+    } else if (r.error.kind === 'api' && r.error.code === 'CONFIG_REFERENCE_INVALID') {
+      // a dish or a category left the branch while the page was open: the menu of now, and the rest of what was typed
+      command.renew();
+      const now = await api.getTypePrices(branchId);
+      setStep(null);
+      if (!now.ok) setError(errorText(now.error));
+      else if (now.data.version !== over.data.version) setTheirs({ data: now.data, draft: draftOf(now.data) });
+      else {
+        setStored({ data: now.data, draft: draftOf(now.data) });
+        setDraft(onlyHere(now.data, draft));
+        setError(t('tp.menu_changed'));
+      }
     } else {
       if (isKeyMismatch(r.error)) command.renew();
       setStep(null);
@@ -176,6 +190,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
       />
     );
   };
+  const wasHere = (minor: number) => fill(t('tp.was'), { p: `Rs ${shownRupees(minor)}` });
   const priceCell = (row: Row, type: PricedOrderType) => {
     const c = cellOf(pricer, type, row);
     const far = farOff(row.thing.menu_minor, c.price_minor);
@@ -190,7 +205,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
           </span>
           {far !== null && <small>{fill(t(far < 0 ? 'tp.less' : 'tp.more'), { n: String(Math.abs(far)) })}</small>}
           {zero && <small>{t('tp.menu_zero')}</small>}
-          {was !== undefined && <small className="tp-was">{fill(t('tp.was'), { p: `Rs ${shownRupees(was)}` })}</small>}
+          {was !== undefined && <small className="tp-was">{wasHere(was)}</small>}
         </button>
       </td>
     );
@@ -263,7 +278,13 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
                         <td className="tp-num tp-menu"><Money minor={x.menu_minor} bare /></td>
                         {shown.map((type) => {
                           const now = surchargeOf(pricer, type, row, x);
-                          return <td key={type} className={`tp-num tp-flat${now === x.menu_minor ? '' : ' is-own'}`}><Money minor={now} bare /></td>;
+                          const was = replaced.get(`${type}|${row.key}|${x.key}`);
+                          return (
+                            <td key={type} className={`tp-num tp-flat${now === x.menu_minor ? '' : ' is-own'}`}>
+                              <Money minor={now} bare />
+                              {was !== undefined && <small className="tp-was">{wasHere(was)}</small>}
+                            </td>
+                          );
                         })}
                       </tr>
                     ))}
@@ -335,7 +356,7 @@ export function TypePricesView({ api, branchId, branchIds, onBranch }: { api: Cl
               <button type="button" className="pos-btn" onClick={() => (setStored(theirs), setDraft(theirs.draft), setCopiedFrom(null), setTheirs(null))}>
                 {t('tp.stale_theirs')}
               </button>
-              <button type="button" className="pos-btn pos-btn--primary" onClick={() => (setStored(theirs), setTheirs(null), setStep('check'))}>
+              <button type="button" className="pos-btn pos-btn--primary" onClick={() => (setStored(theirs), setDraft(onlyHere(theirs.data, draft)), setTheirs(null), setStep('check'))}>
                 {t('tp.stale_mine')}
               </button>
             </>
