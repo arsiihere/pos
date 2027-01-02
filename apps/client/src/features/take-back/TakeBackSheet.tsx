@@ -195,12 +195,12 @@ export function TakeBackSheet({ order_id, from, ident, onClose, onDone }: TakeBa
         ))}
       </div>
       {whereTexts(ticked, shell.clock.nowMs(), shell.clock.utcOffsetMs).map((text) => (
-        <p key={text} className="tb__say" data-tb-where="">
+        <p key={text} className="tkb__say" data-tb-where="">
           {text}
         </p>
       ))}
       {ok !== 'none' && (
-        <p className="tb__say tb__say--ok" data-tb-ok={ok}>
+        <p className="tkb__say tkb__say--ok" data-tb-ok={ok}>
           {t(ok === 'pin' ? 'tb.needs_pin' : 'tb.needs_ok')}
         </p>
       )}

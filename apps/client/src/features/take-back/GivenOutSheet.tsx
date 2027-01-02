@@ -46,12 +46,12 @@ export function GivenOutSheet({ onClose }: { onClose(): void }) {
         </button>
       }
     >
-      <div className="tb" data-given-out="" aria-busy={body === null}>
+      <div className="tkb" data-given-out="" aria-busy={body === null}>
         {(failed || !up) && <p className="msg c-warn">{t('tb.offline')}</p>}
         {body !== null && body.rows.length === 0 && <p className="muted">{t(all || !body.older ? 'tb.empty' : 'tb.empty_hour')}</p>}
         {body?.rows.map((r) => (
-          <div key={`${r.together}:${r.order_item_ids[0]}`} className="tb__r" data-line={r.order_item_ids[0]}>
-            <span className="tb__t">
+          <div key={`${r.together}:${r.order_item_ids[0]}`} className="tkb__r" data-line={r.order_item_ids[0]}>
+            <span className="tkb__t">
               <b>{itemText(r.item_name, r)}</b>
               <small>
                 <b dir="auto">{identifierText(r.identifier)}</b>
@@ -65,7 +65,7 @@ export function GivenOutSheet({ onClose }: { onClose(): void }) {
           </div>
         ))}
         {body?.older === true && !all && (
-          <button type="button" className="btn tb__older" disabled={!up} onClick={() => setAll(true)}>
+          <button type="button" className="btn tkb__older" disabled={!up} onClick={() => setAll(true)}>
             {t('tb.older')}
           </button>
         )}

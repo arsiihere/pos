@@ -150,13 +150,13 @@ describe('[24 §2] the Pass: "Given out"', () => {
             : { rows: [given('A'), given('P', { identifier: { kind: 'token', token: 31, date: null }, given_to: null, paid: true })], older: true },
     });
     await show(s, <GivenOutSheet onClose={() => undefined} />);
-    expect([...document.querySelectorAll('.tb__t')].map((x) => x.textContent)).toEqual(['1 × KarahiT7 · to Bilal · 8:02 PM', '1 × KarahiToken 31 · 8:02 PM · paid']);
+    expect([...document.querySelectorAll('.tkb__t')].map((x) => x.textContent)).toEqual(['1 × KarahiT7 · to Bilal · 8:02 PM', '1 × KarahiToken 31 · 8:02 PM · paid']);
     await tap(button('Take back'));
     expect(document.querySelector('h2')!.textContent).toBe('Take back · T7');
     await tap(button('Not now'));
     await tap(button('Show older'));
     expect(s.paths.at(-1)).toBe('/queries/given-out?older=true');
-    expect(document.querySelectorAll('.tb__r')).toHaveLength(2);
+    expect(document.querySelectorAll('.tkb__r')).toHaveLength(2);
     expect(button('Show older')).toBeUndefined();
   });
 });
