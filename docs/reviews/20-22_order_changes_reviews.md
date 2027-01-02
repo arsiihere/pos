@@ -48,3 +48,19 @@ Not followed: dropping "2 of 5" for a row that is one line (zone counter). The o
 | 12 | `ready.*` in two places; 21 said the late times come with it | §3, 21 §5 |
 | 13 – 15 | no cascade, one audit insert; "Press Start" off; less in B1 | §3, E-10, §2 |
 
+## Spec 22 v0.4, one hostile review (2027-01-02): 4 BLOCKER, 10 MAJOR, 3 MINOR, all taken in v0.5
+
+| # | Found | Answer |
+|---|---|---|
+| 1 B | `StockSet` as the first add of a new day wiped what was kept overnight | §4 Events: `StockSet` only for a box never counted |
+| 2 B | "From the table" had no way into the box, and counted the food twice | §4 `source: 'returned'`, C-4 |
+| 3 B | Another unit or switching off made food in the box vanish | K-2a "a box never changes under its food" |
+| 4 B | The flour sum needed past states that nobody keeps | C-3: from the stock events |
+| 5, 6, 11 | Batches were guessed: stopped, still good, food too old at the pickup | §4 "Batches are named", K-8 |
+| 7 | "From the next day on" was not what the code does | K-2, `BusinessDayOpened.ready` |
+| 8, 9 | Weighed dishes: three closed doors, and a count between order and weight | §4 Weighed dishes, C-3 |
+| 10 | Sizes and changed recipes made flour out of nothing | C-1, C-3a: recipe of the batch |
+| 12 | The close took Wednesday's cake away on Monday; "waste" missed given back pieces | K-15, §4 Close |
+| 13 | "Sold out" could be got round with a note | K-9, K-8 |
+| 14 | Cancelled in the middle of cooking: twice in the box | K-14 "when it is done" |
+| 15 – 17 | last limit, the answers at the close, the tablets' mirror | K-12a, K-15, §4 Tablets |
