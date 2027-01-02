@@ -7,7 +7,7 @@
 | Row | Change |
 |---|---|
 | TP-1 | Two cloud tables, `branch_type_percents` and `branch_type_fixed_prices` (20 §4; next free cloud migration, expand only). They belong to a branch, as its price (S57). Saved through `PUT /v1/admin/type-prices`, which raises that branch's `config_version` once when the set changed, with one `config_audit` row. |
-| TP-2 | The snapshot (§4.3) gains the optional key **`type_prices`**: final prices per order type, only those that differ from the menu price (20 §4). Absent when nothing differs, and then the snapshot is byte for byte as before. `SNAPSHOT_SCHEMA_VERSION` stays 4. |
+| TP-2 | The snapshot (§4.3) gains the optional key **`type_prices`**: final prices per order type, only those that differ from the menu price (20 §4). Absent when nothing differs, and then the snapshot is byte for byte as before. `SNAPSHOT_SCHEMA_VERSION` stays 4. The builder reads the branch's set with **+ 1 statement** (35 now), always, so each bound of `GET /v1/sync/config` moves by one. |
 | TP-3 | `GET /v1/sync/config` takes an optional query `features`: names of what the hub can do, comma-separated, today `type_prices`. An absent or unknown name is no error. The cloud keeps the last one with the branch's sync times (step 6), and the owner's page reads `hub_ready` from it. The answer to the hub does not depend on it. |
 
 
