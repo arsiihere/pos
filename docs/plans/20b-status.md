@@ -2,7 +2,7 @@
 
 Lead: the inventory lead. Builder FIXER 08e, tester QA 08e, inventory server. Plan, files and the talk between the leads: `20-order-changes-plan.md`. Way of working: `08e-loop.md`; who builds after QA CLEAN and the lead's merge as there.
 
-**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 2 read by the lead, no finding.
+**State: B1 DONE, on `main`** (2027-01-02, PR #774, `1cfb297c6`, CI green). **B2 BUILDING** on `claude/20b-2-take-back`: tasks 0 to 4 read by the lead (last `bac0df72a`), no finding. PIN: only the own one, spec 24 T-10.
 
 | Step | What | Spec | State |
 |---|---|---|---|
