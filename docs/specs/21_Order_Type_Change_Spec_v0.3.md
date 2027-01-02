@@ -5,7 +5,7 @@
 | Module | 21: Part 2 of "Order changes" |
 | Version | **v0.3 DRAFT, waits for the owner** (2027-01-01); two hostile reviews, every finding answered (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
-| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.54, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.3 |
+| Extends | 02a v1.1.39, 02b v1.0.77, 03a v1.2.30, 03b v1.0.54, 03c, 04 v1.0.19, 05 v1.0.119, 12 v1.11, 02q v1.2, 20 v0.4 |
 | Examples | invented |
 
 ## 1. Words

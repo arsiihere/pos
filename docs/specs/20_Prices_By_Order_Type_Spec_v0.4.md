@@ -3,10 +3,16 @@
 | | |
 |---|---|
 | Module | 20: Part 1 of "Order changes" |
-| Version | **v0.3 DRAFT, waits for the owner** (2027-01-01); two hostile reviews, every finding answered (`docs/reviews/20-22_order_changes_reviews.md`) |
+| Version | **v0.4 READY** (owner, 2027-01-02: pictures and structure OK, rules unchanged, §0 added); two hostile reviews, every finding answered (`docs/reviews/20-22_order_changes_reviews.md`) |
 | Tier | T2 |
 | Extends | 01a v2.29 (S57 branch price), 01c v1.8 (sizes, extras, deals), 02b v1.0.77 (§3.2 build), 02q v1.2, 12 v1.11 (CH-1) |
 | Examples | every item and price is **invented** |
+
+## 0. The principle (owner, 2027-01-02; the same words in 20, 21 and 22)
+
+**Every business decision is a setting with a sensible default.** Levels: restaurant, branch, category, item; **the nearest one wins**. Nobody has to open a setting: the defaults work. **Fixed in code is only the safety of money and data:** nothing lost, nothing doubled, everything in the log, a paid bill never changed silently. Dishes, numbers and examples in this spec are examples, never rules.
+
+In this part: percentages by type and category and fixed prices by thing are the settings (P-3, the nearest wins, never added: who wants 25 types 25). The restaurant level is "Copy to another branch" (P-2), because menu prices themselves are the branch's. The default is: nothing set, the menu price.
 
 ## 1. Words
 
@@ -61,7 +67,7 @@ Delivery +10 %, category Drinks 0 %, deal "Family" fixed 2,500 for delivery.
 
 5 roti = 75: a price is rounded once, then multiplied. It is not 14 × 5 × 1.1 = 77.
 
-Barbecue has +15 % for delivery and delivery has +10 %: barbecue gets **15 %**, not 25 %. Tikka 400 → 460 (question 1).
+Barbecue has +15 % for delivery and delivery has +10 %: barbecue gets **15 %**, not 25 %. Tikka 400 → 460. Who wants 25 types 25.
 
 Menu price of Karahi goes to 1,300 at 8 PM. The table that sent one at 7:50 pays 1,200; its second at 8:10 is 1,300; two rows on the bill. Delivery is 1,430 from then on; a fixed 1,350 would have stayed 1,350.
 
