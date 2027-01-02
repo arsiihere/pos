@@ -2,7 +2,7 @@
 
 Method: `docs/plans/08e-loop.md`. Lane `lane-05/inventory-08e`. The lead writes this file until `READY FOR QA`; the fixer adds the kit's state with every push until `READY FOR MERGE`.
 
-**State: KITCHEN ROUND, READY FOR MERGE, build 29, `840649cf5` (2027-01-02), branch `claude/kitchen-round`, PR #770.** QA CLEAN on that commit: KR-1 to KR-12 closed, all 12 rows of the owner's list passed. At the owner's word QA ran two things once more on build 29: the tandoor with 40 places (2, 18, 18 and 5 naan, also with Done late) and a rush with delivery (every order cooked, handed out and paid, two deliveries settled, shift difference 0): PASS. After QA's commit: tests and documents only. Spec 03b v1.0.55, rows KR4-1 to KR4-13; cloud migration 0052 only.
+**State: DONE (2027-01-02). KITCHEN ROUND, build 29, `840649cf5`, on `main` with PR #770 (`8b4e828eb`). PR #771 and PR #772 repaired three older browser tests that failed on a slow CI machine (no app code); CI on `main` is green on `9b28d3d57`. Nothing is running; the fixer and QA are stopped.** QA CLEAN on that commit: KR-1 to KR-12 closed, all 12 rows of the owner's list passed. At the owner's word QA ran two things once more on build 29: the tandoor with 40 places (2, 18, 18 and 5 naan, also with Done late) and a rush with delivery (every order cooked, handed out and paid, two deliveries settled, shift difference 0): PASS. After QA's commit: tests and documents only. Spec 03b v1.0.55, rows KR4-1 to KR4-13; cloud migration 0052 only.
 
 **Not run by QA on build 29:** closing the day (last PASS on builds 23 to 25); the karahi itself 25 minutes late (build 27); the drink at 1, 3 and 4 minutes (build 28); an order from a guest's phone.
 
