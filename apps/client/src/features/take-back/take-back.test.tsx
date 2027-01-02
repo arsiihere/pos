@@ -7,6 +7,8 @@ import type { RowView } from '../pass/cards/marks';
 import { groupLines } from '../pass/cards/parts';
 import type { PointLine } from '../pass/contracts';
 import { motionOf } from '../pass/motion';
+import type { SeatingLine } from '../staff/orders/contracts';
+import { takeBackOffered } from '../staff/orders/view/LineActions';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { GivenOutSheet } from './GivenOutSheet';
 import { TakeBackSheet } from './TakeBackSheet';
@@ -97,7 +99,7 @@ describe('[24 §2] the sheet "Take back"', () => {
     const s = setup({ query: () => sheetBody([row('A')], { ok: 'ask' }), command: () => ({ ok: true, data: { taken_back: [], skipped: [], request_id: 'AL1' } }) });
     await open(s);
     expect(document.querySelector('[data-tb-ok="ask"]')).not.toBeNull();
-    expect(button('Type a PIN')).toBeUndefined();
+    expect(button('Type your PIN')).toBeUndefined();
     await tap(button('Ask'));
     expect(s.toasts.mock.calls[0]![0]).toMatchObject({ text: 'Asked. It goes back after the yes.' });
   });
@@ -109,7 +111,7 @@ describe('[24 §2] the sheet "Take back"', () => {
       command: () => (wrong ? { ok: false, error: { kind: 'api', status: 401, code: 'PIN_INVALID', details: {} } } : { ok: true, data: { taken_back: ['A'], skipped: [], request_id: null } }),
     });
     const done = await open(s);
-    await tap(button('Type a PIN'));
+    await tap(button('Type your PIN'));
     const type = async () => {
       for (const d of '1234') act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: d, bubbles: true })));
       await tap(button('Take back'));
@@ -190,5 +192,22 @@ describe('[24 §2, T-4] the row at the Pass', () => {
     expect([mo.takeBecameLate(), mo.takeCounterArrived(), mo.rows().size]).toEqual([0, 0, 0]);
     mo.step([{ ...card, late: 'order', lateRows: ['A', 'B'], back: ['A:900'] }], 3_000);
     expect(mo.takeBecameLate()).toBe(1);
+  });
+});
+
+describe('[24 §2, T-1, T-7] the waiter: "Take back" among the actions of a dish', () => {
+  const dish = (over: Partial<SeatingLine> = {}) =>
+    ({ order_item_id: 'A', line_kind: 'item', live_units: 1, returned_units: 0, served_at: 1, stage: 'served', zone_served: false, return_of: null, ...over }) as SeatingLine;
+  const who = (...may: string[]) => ({ permissions: { allowed: (p: string) => may.includes(p) } }) as unknown as Shell;
+  const offered = (over: Partial<SeatingLine>, more: SeatingLine[] = [], shell = who('mark-served')) => takeBackOffered(shell, dish(over), [dish(over), ...more]);
+
+  it('served, or handed over and not served yet; a part of a deal too', () => {
+    expect([offered({}), offered({ served_at: null, stage: 'done', handed_over: true }), offered({ line_kind: 'deal_part' }), offered({}, [], who('run-pass'))]).toEqual([true, true, true, true]);
+  });
+  it('not what was never given out, the head of a deal, an option, a counter dish, a refunded, sent back, remade or cancelled one; not without the right', () => {
+    const not: Array<Partial<SeatingLine>> = [{ served_at: null, stage: 'done' }, { line_kind: 'deal' }, { line_kind: 'option_child' }, { zone_served: true }, { refunded: true }, { returned_units: 1 }, { stage: 'returned' }, { live_units: 0 }];
+    expect(not.map((o) => offered(o))).toEqual(not.map(() => false));
+    expect(offered({}, [dish({ order_item_id: 'B', return_of: 'A' })])).toBe(false);
+    expect(offered({}, [], who('take-order'))).toBe(false);
   });
 });

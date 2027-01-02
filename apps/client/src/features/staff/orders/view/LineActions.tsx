@@ -19,6 +19,7 @@ import type { OrderType, SeatingLine } from '../contracts';
 import { atStageOne, isReady, isServed, isWeightPending, lineStage, servable } from './stage';
 import { PopupLayer } from '../../shell/popup-layer';
 import { MaskedAction } from '../../shell/MaskedAction';
+import { TakeBackSheet } from '../../../take-back/TakeBackSheet';
 
 // 02b v1.0.11 §8 Table view: the actions of the selected line, from the session's permissions (R5) and the line's
 // stage — Mark served (fired lines, §3.7), Remove (stage 1, §3.5), Void past stage 1 (04 §8, features/voids), Enter
@@ -159,7 +160,7 @@ export function servedCandidatesOf(lines: readonly SeatingLine[]): ServedCandida
 
 // ---------------------------------------------------------------------------------------------- the actions
 
-type Open = 'served' | 'remove' | 'weight' | 'send_back' | 'comp' | 'void' | null;
+type Open = 'served' | 'take_back' | 'remove' | 'weight' | 'send_back' | 'comp' | 'void' | null;
 
 /**
  * 04 §8 (R5): Void is offered to a void-item holder (any grant) on a live item or deal past stage 1 of an open order.
@@ -191,6 +192,24 @@ export function compOffered(shell: Shell, line: SeatingLine, order: Pick<LineOrd
     !order.billed &&
     pendingCompsOf(shell).forLine(line) === null &&
     !inZoneUndo(line, shell.config.config()?.zone_undo_ms ?? null, shell.clock.nowMs())
+  );
+}
+
+/**
+ * 24 T-1, T-2, T-7, T-8: Take back is offered on a dish that was given out (served, or handed over at the Pass), also on a
+ * paid bill, to who may run the Pass or mark served. What depends on the day, the bill or a setting the sheet says.
+ */
+export function takeBackOffered(shell: Shell, line: SeatingLine, lines: readonly SeatingLine[]): boolean {
+  return (
+    (shell.permissions.allowed('run-pass') || shell.permissions.allowed('mark-served')) &&
+    (isServed(line) || line.handed_over === true) &&
+    line.live_units > 0 &&
+    (line.line_kind === 'item' || line.line_kind === 'deal_part') &&
+    !line.zone_served &&
+    line.refunded !== true &&
+    line.returned_units === 0 &&
+    line.stage !== 'returned' &&
+    !lines.some((l) => l.return_of === line.order_item_id && l.live_units > 0)
   );
 }
 
@@ -235,6 +254,12 @@ export function LineActions({ line, order, servedCandidates, canTakeOrder, onCha
         <button type="button" className="btn btn--tone c-ok" onClick={() => setOpen('served')}>
           <Ico name="check" />
           {t('served.title')}
+        </button>
+      )}
+      {takeBackOffered(shell, line, order.lines) && (
+        <button type="button" className="btn" data-take-back="" disabled={!shell.online} onClick={() => setOpen('take_back')}>
+          <Ico name="undo" />
+          {t(shell.online ? 'tb.take_back' : 'tb.offline')}
         </button>
       )}
       {takeOrder && stageOne && line.line_kind !== 'option_child' && !order.billed && (
@@ -291,6 +316,7 @@ export function LineActions({ line, order, servedCandidates, canTakeOrder, onCha
           unpaid={unpaid}
         />
       )}
+      {open === 'take_back' && <TakeBackSheet order_id={order.order_id} from={line.order_item_id} ident={order.ident} onClose={close} onDone={done} />}
       {open === 'remove' && (
         <RemoveSheet
           order={order}

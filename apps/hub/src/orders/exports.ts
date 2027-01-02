@@ -41,10 +41,13 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
   l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of,
-  l.served_refunded, l.taken_back_at, l.taken_back_by, l.wanted_g, ${TICKET_PRINTED('l')} AS ticket_printed`;
+  l.served_refunded, l.taken_back_at, l.taken_back_by, l.wanted_g, ${TICKET_PRINTED('l')} AS ticket_printed,
+  EXISTS (SELECT 1 FROM handover_lines hl WHERE hl.order_item_id = l.order_item_id) AS handed_over`;
 
-type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed' | 'wanted_g'> & {
+type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed' | 'wanted_g' | 'handed_over'> & {
   wanted_g: number | null; // 02q §5.1
+  /** 24 §2, 0 / 1 */
+  handed_over: number;
   l_order_item_id: string;
   l_order_id: string;
   is_food: number;
@@ -104,6 +107,7 @@ function toLine(r: LineRow): LineView {
     ...(r.served_refunded === 1 ? { refunded: true as const } : {}), // ⚠️ 02b v1.0.58 DN-B78, same statement
     ...(r.taken_back_at === null ? {} : { taken_back: { at: r.taken_back_at, by: r.taken_back_by } }), // 24 §3, same statement
     ...(r.wanted_g === null ? {} : { wanted_g: r.wanted_g }), // 02q §3.9, same statement
+    ...(r.handed_over === 1 ? { handed_over: true as const } : {}), // 24 §2, same statement
     ticket_printed: r.ticket_printed === 1, // ⚠️ 02b v1.0.61 DN-B82, same statement
   };
 }

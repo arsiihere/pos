@@ -70,6 +70,21 @@ describe('[24 §2] "Given out"', () => {
     expect((await list()).rows).toEqual([]);
   });
 
+  it('the order as the waiter reads it says which dishes were given out, until they are taken back', async () => {
+    table('O1', [N('A'), N('B')]);
+    cook('A', 'B');
+    const given = async () => {
+      const res = await hub.app.inject({ method: 'GET', url: '/queries/seating-orders?seating_id=SE_O1', headers: { authorization: `Bearer ${waiter.token}`, 'x-session-token': waiter.sessionToken } });
+      const body = JSON.parse(res.body) as { data: { orders: Array<{ lines: Array<{ order_item_id: string; handed_over?: true }> }> } };
+      return body.data.orders[0]!.lines.filter((l) => l.handed_over === true).map((l) => l.order_item_id);
+    };
+    expect(await given()).toEqual([]);
+    ok(await handOver(hub, pass, 'O1', ['A'], waiter));
+    expect(await given()).toEqual(['A']);
+    ok(await takeBack(hub, waiter, 'O1', ['A']));
+    expect(await given()).toEqual([]);
+  });
+
   it('the last hour, then all of it with "Show older"', async () => {
     table('O1', [N('A'), N('B')]);
     cook('A', 'B');
