@@ -1,7 +1,7 @@
 import { RULE_OFF, type LateRuleValues } from '@pos/domain';
 import type { RulesData } from '@pos/events';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { CloudAdmin } from '../../../api/cloud-admin';
+import type { CloudAdmin, Role } from '../../../api/cloud-admin';
 import { usePhone } from '../../../app/phone';
 import type { OwnerRoute } from '../../../app/router';
 import { Banner } from '../../../components/Banner';
@@ -20,11 +20,12 @@ import { errorText, isKeyMismatch, useIdempotencyKey } from '../form';
 import { useDirtyForm, useLeave } from '../guard';
 import { loadWholeMenu, type WholeMenu } from '../menu-pages';
 import { Page } from '../Shell';
-import { aboveOf, ALL, backToUsual, badRows, carryOver, changesOf, differentOnes, draftOf, exampleOf, found, hasOwn, isBad, LATE_KEYS, limitsOf, ownText, setOwn, soldAt, targetKey, valueOf, valuesOf, type Draft, type LateKey, type Sold, withAbove, type Target, type View } from './model';
+import { GivingFields, givingAnswer } from './Giving';
+import { aboveOf, ALL, backToUsual, badRows, carryOver, changesOf, differentOnes, draftOf, exampleOf, found, GIVING_KEYS, hasOwn, isBad, LATE_KEYS, limitsOf, ownText, setOwn, soldAt, targetKey, valueOf, valuesOf, type Draft, type LateKey, type Sold, withAbove, type Target, type View } from './model';
 import '../forms/styles';
 
-// 23 v0.2 §2 (pictures 20 and 22): #/rules says how everything works now, a tap opens one card's numbers. B1 brings the card
-// "Late times"; 21 and 22 add theirs.
+// 23 v0.2 §2 (pictures 20 and 22): #/rules says how everything works now, a tap opens one card's numbers: "Late times", and
+// 24's "Giving out" (picture 28); 21 and 22 add theirs.
 
 const EVERYWHERE = '';
 const COOKING = ['late.orange_pct', 'late.orange_min', 'late.alert_pct', 'late.alert_min', 'late.press_start_min'] as const;
@@ -32,7 +33,7 @@ const LATE = ['late.orange_pct', 'late.orange_min', 'late.alert_pct', 'late.aler
 const isPct = (key: LateKey): boolean => key.endsWith('_pct');
 const FOUND_MAX = 30;
 
-export type RulesRoute = Extract<OwnerRoute, { name: 'rules' | 'rules_late' }>;
+export type RulesRoute = Extract<OwnerRoute, { name: 'rules' | 'rules_late' | 'rules_giving' }>;
 
 interface Loaded {
   scope: string | null;
@@ -43,6 +44,7 @@ interface Loaded {
 export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: RulesRoute; branchIds: readonly string[] }) {
   const asked = route.name === 'rules_late' && route.branch !== null && branchIds.includes(route.branch) ? route.branch : null;
   const [menu, setMenu] = useState<WholeMenu | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
   // one branch only: its own page, there is no "All branches" to choose
   const [scope, setScope] = useState<string | null>(asked ?? (branchIds.length === 1 ? branchIds[0]! : null));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -62,9 +64,11 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
 
   useEffect(() => {
     let live = true;
-    void loadWholeMenu(api).then((r) => {
+    void Promise.all([loadWholeMenu(api), api.listRoles()]).then(([r, list]) => {
       if (!live) return;
       if (!r.ok) return setLoadError(errorText(r.error) ?? t('errors.UNKNOWN'));
+      if (!list.ok) return setLoadError(errorText(list.error) ?? t('errors.UNKNOWN'));
+      setRoles(list.data.roles);
       setMenu(r.data);
       // E-9: "All branches" belongs to an owner of every branch
       if (!r.data.can_edit_tenant) setScope((s) => s ?? branchIds[0] ?? null);
@@ -93,14 +97,16 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
   const bad = badRows(draft);
   const changes = ready ? changesOf(loaded.stored, draft) : [];
   const changed = changes.length > 0 || bad.length > 0;
-  useDirtyForm(changed ? { name: t('rules.title'), fields: [t('rules.late.title')] } : null);
+  useDirtyForm(changed ? { name: t('rules.title'), fields: [t(route.name === 'rules_giving' ? 'rules.giving.title' : 'rules.late.title')] } : null);
 
   const late = route.name === 'rules_late';
-  // "< Rules" keeps this page mounted: what was discarded on the way out is gone on both of its pages
+  const giving = route.name === 'rules_giving';
+  const title = t(late ? 'rules.late.title' : giving ? 'rules.giving.title' : 'rules.title');
+  // "< Rules" keeps this page mounted: what was discarded on the way out is gone on all of its pages
   useEffect(() => {
     setDraft((d) => loaded?.stored ?? d);
     setOpen(null);
-  }, [late]);
+  }, [route.name]);
   const wide = menu?.can_edit_tenant === true;
   const picker = branchIds.length > 1 && ready && (
     <label className="pos-row pos-appbar__branch">
@@ -129,7 +135,7 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
     </label>
   );
   const shell = (body: ReactNode, end?: ReactNode) => (
-    <Page api={api} title={t(late ? 'rules.late.title' : 'rules.title')} start={late ? <BackLink href="#/rules" list={t('rules.title')} label={t('rules.title')} /> : undefined} after={phone ? undefined : picker || undefined} end={phone ? undefined : end}>
+    <Page api={api} title={title} start={late || giving ? <BackLink href="#/rules" list={t('rules.title')} label={t('rules.title')} /> : undefined} after={phone ? undefined : picker || undefined} end={phone ? undefined : end}>
       {phone && picker && <div className="pos-branchpick">{picker}</div>}
       <div className="tfo rul">{body}</div>
     </Page>
@@ -150,7 +156,7 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
   const hubs = old.length > 0 && <Banner tone="warn" text={tooOld ? t(scope === null ? 'rules.hub_old_all' : 'rules.hub_old') : fill(t('rules.hub_old_some'), { branches: old.map(branchName).join(', ') })} />;
   const ownCount = (keys: readonly LateKey[]) => differentOnes(sold, withAbove(view, draft), keys).length;
 
-  if (!late) {
+  if (!late && !giving) {
     const row = (name: string, question: string, answer: string, keys: readonly LateKey[], example?: string) => (
       <li className="tfo-row" data-rule={name}>
         <a className="tfo-name" href="#/rules/late">
@@ -180,6 +186,25 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
               {row('stands', t('rules.late.q_stands'), now.stands_min === RULE_OFF ? t('rules.late.stands_off') : minutesText('rules.late.a_stands', now.stands_min), ['late.stands_min'])}
             </ul>
           </section>
+          <section className="tfo-card" data-card="giving">
+            <h2 className="rul-head">
+              <Icon name="swap" />
+              {t('rules.giving.title')}
+            </h2>
+            <ul className="tfo-rows">
+              {GIVING_KEYS.map((key) => (
+                <li key={key} className="tfo-row" data-rule={key}>
+                  <a className="tfo-name" href="#/rules/giving-out">
+                    <small>{t(`rules.${key}` as const)}</small>
+                    <strong>{givingAnswer(view, draft, key, roles)}</strong>
+                  </a>
+                  <span className="tfo-go" aria-hidden="true">
+                    <Icon name="forward" flip />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </>,
     );
@@ -188,7 +213,8 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
   const save = async () => {
     if (bad.length > 0) {
       const field = document.querySelector<HTMLInputElement>('.rul input[aria-invalid]');
-      if (field === null) setOpen(sold.targets.find((x) => LATE_KEYS.some((k) => isBad(draft, x, k))) ?? null);
+      if (giving) document.querySelector<HTMLInputElement>('.rul input[name="role"]')?.focus();
+      else if (field === null) setOpen(sold.targets.find((x) => LATE_KEYS.some((k) => isBad(draft, x, k))) ?? null);
       else field.focus();
       return;
     }
@@ -229,25 +255,34 @@ export function RulesPage({ api, route, branchIds }: { api: CloudAdmin; route: R
     </BusyButton>
   );
 
+  const keys = giving ? GIVING_KEYS : LATE_KEYS;
+  const usual = scope === null || branchIds.length === 1;
+  const own = hasOwn(draft, ALL, keys);
   return shell(
     <>
-      <p className="tfo-sub">{t(hasOwn(draft, ALL) ? (scope === null ? 'rules.for_all' : 'rules.for_branch') : scope === null || branchIds.length === 1 ? 'rules.are_usual' : 'rules.as_all')}</p>
+      <p className="tfo-sub">
+        {giving ? t(own ? (scope === null ? 'rules.giving.for_all' : 'rules.giving.for_branch') : usual ? 'rules.intro' : 'rules.giving.as_all') : t(own ? (scope === null ? 'rules.for_all' : 'rules.for_branch') : usual ? 'rules.are_usual' : 'rules.as_all')}
+      </p>
       {hubs}
       {stale && <StaleBanner onReload={() => void reload()} />}
       {error !== null && <Banner tone="danger" text={error} />}
-      <div className="tfo-cols">
-        <section className="tfo-card" data-card="numbers">
-          <Fields view={view} draft={draft} target={ALL} onChange={change} disabled={busy} only={tooOld ? 'late.orange_pct' : null} />
-        </section>
-        <div className="tfo-col">
-          <p className="rul-example" data-example="">{exampleText(now)}</p>
-          <Different sold={sold} view={view} draft={draft} disabled={busy || tooOld} onOpen={setOpen} />
+      {giving ? (
+        <GivingFields view={view} draft={draft} roles={roles} disabled={busy || tooOld} onChange={change} />
+      ) : (
+        <div className="tfo-cols">
+          <section className="tfo-card" data-card="numbers">
+            <Fields view={view} draft={draft} target={ALL} onChange={change} disabled={busy} only={tooOld ? 'late.orange_pct' : null} />
+          </section>
+          <div className="tfo-col">
+            <p className="rul-example" data-example="">{exampleText(now)}</p>
+            <Different sold={sold} view={view} draft={draft} disabled={busy || tooOld} onOpen={setOpen} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="rul-foot">
         {phone && <SavedChip shown={saved.shown} />}
-        <button type="button" className="pos-btn pos-btn--lg" disabled={busy || !hasOwn(draft, ALL)} onClick={() => change(backToUsual(draft, ALL))}>
-          {t(scope === null || branchIds.length === 1 ? 'rules.back_to_usual' : 'rules.same_as_all')}
+        <button type="button" className="pos-btn pos-btn--lg" disabled={busy || !own} onClick={() => change(backToUsual(draft, ALL, keys))}>
+          {t(usual ? 'rules.back_to_usual' : 'rules.same_as_all')}
         </button>
         {phone && saveButton}
       </div>

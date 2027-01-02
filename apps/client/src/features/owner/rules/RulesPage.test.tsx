@@ -40,6 +40,7 @@ async function show(route: RulesRoute, { rows = [], old_hubs = [], menu = MENU, 
   let stored = rows;
   const { api, calls } = fakeApi((call) => {
     if (call.url.startsWith('/v1/admin/menu')) return ok(menu);
+    if (call.url.startsWith('/v1/admin/roles')) return ok({ roles: [{ role_id: 'R_W', name: 'Waiter' }, { role_id: 'R_P', name: 'Pass' }, { role_id: 'R_M', name: 'Manager' }] });
     if (call.method === 'PUT') return put?.() ?? ok({ version: 'v2' });
     const branch = new URLSearchParams(call.url.split('?')[1]).get('branch_id');
     return ok({ version: 'v1', rows: stored.filter((r) => r.branch_id === null || r.branch_id === branch), old_hubs });
@@ -57,6 +58,7 @@ async function show(route: RulesRoute, { rows = [], old_hubs = [], menu = MENU, 
 }
 const HOME: RulesRoute = { name: 'rules' };
 const LATE: RulesRoute = { name: 'rules_late', branch: null };
+const GIVING: RulesRoute = { name: 'rules_giving' };
 const words = (el: Element | null) => (el?.textContent ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
 const q = <E extends Element = HTMLElement>(sel: string) => m.container.querySelector<E>(sel);
 const numbers = '[data-card="numbers"] ';
@@ -76,14 +78,14 @@ const choose = async (branch: string) => {
 
 describe('[23 §2] the page Rules', () => {
   it('has its addresses', () => {
-    expect([matchOwnerRoute('/rules'), matchOwnerRoute('/rules/late'), matchOwnerRoute('/rules/late/B1')]).toEqual([HOME, LATE, { name: 'rules_late', branch: 'B1' }]);
+    expect([matchOwnerRoute('/rules'), matchOwnerRoute('/rules/late'), matchOwnerRoute('/rules/late/B1'), matchOwnerRoute('/rules/giving-out')]).toEqual([HOME, LATE, { name: 'rules_late', branch: 'B1' }, GIVING]);
   });
 
-  it('says how it works now, in sentences; only the card that is built stands there; nothing is sent', async () => {
+  it('says how it works now, in sentences; only the cards that are built stand there; nothing is sent', async () => {
     const { puts } = await show(HOME);
     const text = words(m.container);
     for (const s of ['You need not change anything here. This is how it works now.', 'At 125 % of its time, alert at 150 %', 'A dish of 20 minutes: orange at 25, alert at 30.', '“Press Start” after 2 minutes', 'Orange after 5 minutes']) expect(text).toContain(s);
-    expect([m.container.querySelectorAll('[data-card]').length, /\d own/.test(text), puts()]).toEqual([1, false, []]);
+    expect([m.container.querySelectorAll('[data-card]').length, /\d own/.test(text), puts()]).toEqual([2, false, []]);
   });
 
   it('counts who has values of its own, all sizes of a dish once, and says what is switched off', async () => {
@@ -272,5 +274,76 @@ describe('[23 §5] Late times', () => {
     setLanguage('ur');
     await show(LATE);
     expect(words(m.container).replace(/Gulberg|Johar Town/g, '')).not.toMatch(/[A-Za-z]{3,}/);
+  });
+});
+
+describe('[24 T-8] Giving out (picture 28)', () => {
+  const radio = (key: string, value: string) => q<HTMLInputElement>(`input[name="handover.${key}"][value='${value}']`)!;
+  const role = (id: string) => q<HTMLInputElement>(`input[name="role"][value="${id}"]`);
+  const on = () => [...m.container.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked')].map((x) => x.value);
+  const answers = () => ['back_who', 'back_ok', 'back_paid'].map((k) => words(q(`[data-rule="handover.${k}"] strong`)));
+  const change = (key: string, value: unknown) => ({ key: `handover.${key}`, category_id: null, item_id: null, value });
+  const saveOff = () => button(m.container, t('rules.save')).disabled;
+
+  it('Rules says how it works now; the usual choice has its tag and is never sent', async () => {
+    const cloud = await show(HOME);
+    expect(answers()).toEqual(['Everybody who can hand over', 'No', 'Yes']);
+    await cloud.go(GIVING);
+    expect([on(), m.container.querySelectorAll('.rul-choice .rul-chip').length, saveOff()]).toEqual([['all', 'no', 'yes'], 3, true]);
+    await click(radio('back_ok', 'yes'));
+    await click(radio('back_ok', 'no'));
+    expect(saveOff()).toBe(true);
+    await click(radio('back_ok', 'yes'));
+    await click(radio('back_paid', 'no'));
+    await save();
+    expect(cloud.puts()).toEqual([{ branch_id: null, expected_version: 'v1', changes: [change('back_ok', 'yes'), change('back_paid', 'no')] }]);
+    await cloud.go(HOME);
+    expect(answers()).toEqual(['Everybody who can hand over', 'Yes, from those who approve cancellations', 'No']);
+  });
+
+  it('only these roles: at least one; the order of ticking is no change; everybody again takes the row away', async () => {
+    const cloud = await show(GIVING, { rows: [row('handover.back_who', ['R_W', 'R_P'])] });
+    expect([on()[0], role('R_W')!.checked, role('R_P')!.checked, role('R_M')!.checked]).toEqual(['[]', true, true, false]);
+    await click(role('R_P')!);
+    await click(role('R_P')!);
+    expect(saveOff(), 'the same two roles').toBe(true);
+    await click(role('R_P')!);
+    await click(role('R_W')!);
+    expect(words(m.container)).toContain(t('rules.giving.choose_role'));
+    await save();
+    expect(cloud.puts(), 'nothing is sent without a role').toEqual([]);
+    await click(role('R_M')!);
+    await save();
+    expect(cloud.puts()).toMatchObject([{ changes: [change('back_who', ['R_M'])] }]);
+    await click(radio('back_who', 'all'));
+    await save();
+    expect(cloud.puts()[1]).toMatchObject({ changes: [change('back_who', null)] });
+  });
+
+  it('roles that are gone: everybody, as on the hub', async () => {
+    const cloud = await show(HOME, { rows: [row('handover.back_who', ['R_GONE'])] });
+    expect(answers()[0]).toBe('Everybody who can hand over');
+    await cloud.go(GIVING);
+    expect([on()[0], role('R_W')]).toEqual(['all', null]);
+  });
+
+  it('a branch follows all branches, and has its own on top; late times and this card do not touch each other', async () => {
+    const cloud = await show(GIVING, { rows: [row('handover.back_ok', 'yes'), row(PCT, 140)] });
+    await choose('B1');
+    expect([on(), words(m.container).includes(t('rules.giving.as_all'))]).toEqual([['all', 'yes', 'yes'], true]);
+    await click(radio('back_ok', 'no'));
+    await save();
+    expect(cloud.puts()).toEqual([{ branch_id: 'B1', expected_version: 'v1', changes: [change('back_ok', 'no')] }]);
+    await cloud.go(LATE);
+    expect([box(PCT).value, button(m.container, t('rules.same_as_all')).disabled]).toEqual(['140', true]);
+    await cloud.go(GIVING);
+    await click(button(m.container, t('rules.same_as_all')));
+    expect(on()[1]).toBe('yes');
+  });
+
+  it('every text has its Urdu', async () => {
+    setLanguage('ur');
+    await show(GIVING, { rows: [row('handover.back_who', ['R_W'])] });
+    expect(words(m.container).replace(/Gulberg|Johar Town|Waiter|Pass|Manager/g, '')).not.toMatch(/[A-Za-z]{3,}/);
   });
 });

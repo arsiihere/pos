@@ -206,7 +206,7 @@ function Routes({
         {owner.name === 'delivery' && branchId !== null && (
           <DeliveryView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />
         )}
-        {(owner.name === 'rules' || owner.name === 'rules_late') && <RulesPage api={api} route={owner} branchIds={allowed} />}
+        {(owner.name === 'rules' || owner.name === 'rules_late' || owner.name === 'rules_giving') && <RulesPage api={api} route={owner} branchIds={allowed} />}
         {owner.name === 'table_qr' && branchId !== null && <TableQrView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {owner.name === 'type_prices' && branchId !== null && <TypePricesView key={branchId} api={api} branchId={branchId} branchIds={allowed} onBranch={chooseBranch} />}
         {/* ⚠️ 08 v1.4.9 §8.8: the deliveries' rates against the owner's prices, of the picked branch */}

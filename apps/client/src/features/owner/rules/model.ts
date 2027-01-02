@@ -1,4 +1,4 @@
-import { branchRules, dishLateAt, isRuleKey, lateRuleOf, RULE_OFF, RULES, ruleValueOk, type LateRuleValues, type RuleKey, type RuleOff, type RuleRow } from '@pos/domain';
+import { branchRules, dishLateAt, isRuleKey, lateRuleOf, RULE_OFF, RULES, ruleValueOk, sameRuleValue, type AnyRuleValue, type LateRuleValues, type RuleKey, type RuleOff, type RuleRow } from '@pos/domain';
 import type { PutRulesRequest } from '@pos/events';
 import type { WholeMenu } from '../menu-pages';
 
@@ -7,6 +7,9 @@ import type { WholeMenu } from '../menu-pages';
 
 export const LATE_KEYS = ['late.orange_pct', 'late.orange_min', 'late.alert_pct', 'late.alert_min', 'late.press_start_min', 'late.stands_min'] as const satisfies readonly RuleKey[];
 export type LateKey = (typeof LATE_KEYS)[number];
+/** 24 T-8, the card "Giving out" */
+export const GIVING_KEYS = ['handover.back_who', 'handover.back_ok', 'handover.back_paid'] as const satisfies readonly RuleKey[];
+export type GivingKey = (typeof GIVING_KEYS)[number];
 const FIELD: Record<LateKey, keyof LateRuleValues> = {
   'late.orange_pct': 'orange_pct',
   'late.orange_min': 'orange_min',
@@ -25,18 +28,24 @@ export type Target =
 export const ALL: Target = { kind: 'all' };
 export const targetKey = (t: Target): string => (t.kind === 'all' ? 'all' : t.kind === 'category' ? `c|${t.id}` : `i|${t.ids.join('|')}`);
 
-/** The own rows of the scope on the page (all branches, or one), as typed: row → text, or 'off'. */
+/** The own rows of the scope on the page (all branches, or one), as typed: row → text, 'off', or a list of roles as JSON. */
 export type Draft = Readonly<Record<string, string>>;
 const rowId = (key: string, category_id: string | null, item_id: string | null): string => JSON.stringify([key, category_id, item_id]);
 const parts = (id: string) => JSON.parse(id) as [string, string | null, string | null];
-const rowsOf = (t: Target, key: LateKey): string[] => (t.kind === 'all' ? [rowId(key, null, null)] : t.kind === 'category' ? [rowId(key, t.id, null)] : t.ids.map((id) => rowId(key, null, id)));
+const rowsOf = (t: Target, key: RuleKey): string[] => (t.kind === 'all' ? [rowId(key, null, null)] : t.kind === 'category' ? [rowId(key, t.id, null)] : t.ids.map((id) => rowId(key, null, id)));
 
-export function parse(key: RuleKey, text: string): number | RuleOff | null {
+export function parse(key: RuleKey, text: string): AnyRuleValue | null {
+  if (RULES[key].kind !== 'number') {
+    const chosen: unknown = text.startsWith('[') ? JSON.parse(text) : text;
+    return ruleValueOk(key, chosen) ? chosen : null;
+  }
   const value = text === RULE_OFF ? RULE_OFF : /^\d{1,4}$/.test(text.trim()) ? Number(text.trim()) : null;
   return value !== null && ruleValueOk(key, value) ? value : null;
 }
+/** the order of roles says nothing: one list, one text */
+export const textOf = (value: unknown): string => (Array.isArray(value) ? JSON.stringify([...(value as string[])].sort()) : String(value));
 export const draftOf = (rows: readonly RuleRow[], scope: string | null): Draft =>
-  Object.fromEntries(rows.filter((r) => r.branch_id === scope && (LATE_KEYS as readonly string[]).includes(r.key)).map((r) => [rowId(r.key, r.category_id, r.item_id), String(r.value)]));
+  Object.fromEntries(rows.filter((r) => r.branch_id === scope && isRuleKey(r.key)).map((r) => [rowId(r.key, r.category_id, r.item_id), textOf(r.value)]));
 
 export interface Sold {
   items: Array<{ item_id: string; category_id: string }>;
@@ -86,13 +95,13 @@ export function valuesOf(view: View, draft: Draft, t: Target, without = false): 
 }
 
 /** What is typed for the target itself: text, null = nothing, 'differs' = its sizes do not agree. */
-export function ownText(draft: Draft, t: Target, key: LateKey): { text: string } | { differs: true } | null {
+export function ownText(draft: Draft, t: Target, key: RuleKey): { text: string } | { differs: true } | null {
   const texts = new Set(rowsOf(t, key).map((id) => draft[id]));
   if (texts.size > 1) return { differs: true };
   const [text] = texts;
   return text === undefined ? null : { text };
 }
-export function setOwn(draft: Draft, t: Target, key: LateKey, text: string | null): Draft {
+export function setOwn(draft: Draft, t: Target, key: RuleKey, text: string | null): Draft {
   const next = { ...draft };
   for (const id of rowsOf(t, key)) {
     if (text === null) delete next[id];
@@ -100,8 +109,8 @@ export function setOwn(draft: Draft, t: Target, key: LateKey, text: string | nul
   }
   return next;
 }
-export const backToUsual = (draft: Draft, t: Target): Draft => LATE_KEYS.reduce((d, key) => setOwn(d, t, key, null), draft);
-export const hasOwn = (draft: Draft, t: Target, keys: readonly LateKey[] = LATE_KEYS): boolean => keys.some((k) => rowsOf(t, k).some((id) => draft[id] !== undefined));
+export const backToUsual = (draft: Draft, t: Target, keys: readonly RuleKey[] = LATE_KEYS): Draft => keys.reduce<Draft>((d, key) => setOwn(d, t, key, null), draft);
+export const hasOwn = (draft: Draft, t: Target, keys: readonly RuleKey[] = LATE_KEYS): boolean => keys.some((k) => rowsOf(t, k).some((id) => draft[id] !== undefined));
 
 /** "Different for …": who has values of its own; sizes that all have the same stand in one line. */
 export function differentOnes(sold: Sold, draft: Draft, keys: readonly LateKey[] = LATE_KEYS): Target[] {
@@ -131,7 +140,7 @@ export function changesOf(stored: Draft, draft: Draft): PutRulesRequest['changes
     const [key, category_id, item_id] = parts(id);
     const was = stored[id] === undefined ? null : parse(key as RuleKey, stored[id]);
     const value = draft[id] === undefined ? null : parse(key as RuleKey, draft[id]);
-    return was === value ? [] : [{ key, category_id, item_id, value }];
+    return sameRuleValue(was, value) ? [] : [{ key, category_id, item_id, value: typeof value === 'object' && value !== null ? [...value] : value }];
   });
 }
 /** someone else saved first: what was typed here, on top of what stands there now */
@@ -143,6 +152,22 @@ export function carryOver(stored: Draft, draft: Draft, theirs: Draft): Draft {
     else next[id] = draft[id];
   }
   return next;
+}
+
+/** 24 T-8: what the restaurant or the branch has now for a setting of "Giving out", as text */
+export function givingText(view: View, draft: Draft, key: GivingKey, without = false): string {
+  const own = without ? null : ownText(draft, ALL, key);
+  if (own !== null && 'text' in own) return own.text;
+  const above = ownText(aboveOf(view), ALL, key);
+  return above !== null && 'text' in above ? above.text : textOf(RULES[key].default);
+}
+export const setGiving = (view: View, draft: Draft, key: GivingKey, text: string): Draft => setOwn(draft, ALL, key, text === givingText(view, draft, key, true) ? null : text);
+/** The roles chosen that are still there; null = everybody (also when none is left, as on the hub). */
+export function chosenRoles(text: string, roles: readonly string[]): string[] | null {
+  if (!text.startsWith('[')) return null;
+  const ids = JSON.parse(text) as string[];
+  const there = ids.filter((id) => roles.includes(id));
+  return ids.length > 0 && there.length === 0 ? null : there;
 }
 
 const MINUTE = 60_000;

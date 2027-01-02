@@ -93,6 +93,7 @@ export type OwnerRoute =
   | { name: 'table_qr' } // 02q §6.6
   | { name: 'type_prices' } // 20 §5
   | { name: 'rules' } // 23 §2
+  | { name: 'rules_giving' } // 24 T-8
   | { name: 'rules_late'; branch: string | null };
 
 const FIXED: Record<string, OwnerRoute> = {
@@ -122,6 +123,7 @@ const FIXED: Record<string, OwnerRoute> = {
   '/table-qr': { name: 'table_qr' },
   '/type-prices': { name: 'type_prices' },
   '/rules': { name: 'rules' },
+  '/rules/giving-out': { name: 'rules_giving' },
   '/rules/late': { name: 'rules_late', branch: null },
 };
 
