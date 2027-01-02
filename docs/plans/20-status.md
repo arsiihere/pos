@@ -26,6 +26,8 @@ Way of working: `08e-loop.md`, with the order and the PRs of `20-order-changes-p
 
 2027-01-02: start with task 0 of Step 1 in the plan. Questions for the lead: under "FOR THE LEAD" here, push, and go on with what does not depend on it.
 
+2027-01-02, second note: **refresh QA's folder now** (prompt, spec 20 v0.4, pictures), QA waits for it to work out the paper sums.
+
 ## FOR THE LEAD
 
 Nothing here stops me; each is built as written here, say so if you want it another way.
